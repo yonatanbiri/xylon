@@ -13,11 +13,14 @@ export function createOverlay(app) {
   app.on("started", () => bodyState("live", true));
   // however playback starts (button, Space, resume after reload), the overlay goes
   el.addEventListener("playing", () => bodyState("live", true));
-  el.addEventListener("error", () => {
+  const showMissing = () => {
     error.hidden = false;
     error.textContent = "The mix is not on this site";
     fileBtn.hidden = false;
-  });
+  };
+  el.addEventListener("error", showMissing);
+  // the mix request can fail before this overlay is wired, so a missed error still offers the file picker
+  if (el.error) showMissing();
   fileBtn.addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
     const file = input.files && input.files[0];

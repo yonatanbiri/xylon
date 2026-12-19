@@ -36,7 +36,10 @@ export function createEmber(app) {
   let zoomPhase = 0;
   let punch = 0;
   let rest = 1;
+  let sceneRest = 1; // pause shrinks Ember, but the swarm stays itself
   let idleT = 0; // seconds, drives the paused bloom
+  let held = null;
+  let played = false;
 
   pointNet(2).then((net) => {
     pixels = net;
@@ -107,18 +110,14 @@ export function createEmber(app) {
     const wLead = 0.12 + lead * 1.25;
     const wPad = 0.18 + pad * 0.95;
     const wHat = 0.08 + hats * 0.85;
-    // at rest (paused or silent) the points leave the picture for an oscilloscope figure: three nested
-    // strands on a 3:2 Lissajous whose phase drifts, so it slowly turns from a pretzel into a bow
-    const wInv = (1 - rest) / (wKick + wLead + wPad + wHat);
+    // pause keeps the swarm's own ring / spiral / ribbon / burst form, only smaller and slower
+    const wInv = 1 / (wKick + wLead + wPad + wHat);
     mc.nKick = wKick * wInv;
     mc.nLead = wLead * wInv;
     mc.nPad = wPad * wInv;
     mc.nHat = wHat * wInv;
-    mc.rest = rest;
-    mc.lisD = idleT * 0.22;
-    mc.lisC = Math.cos(idleT * 0.05);
-    mc.lisS = Math.sin(idleT * 0.05);
-    mc.keep = Math.max(0.06, 1 - evolution * 0.94) * (1 - rest) + 0.04 * rest;
+    mc.rest = 0;
+    mc.keep = Math.max(0.06, 1 - evolution * 0.94);
     return mc;
   }
 
@@ -134,21 +133,44 @@ export function createEmber(app) {
     const spiralR = (0.14 + rad * m.spiralK + amp * m.spiralAmp) * m.nLead;
     const ribbonY = hy * m.ribY + amp * m.ribAmp + fsin(hx * 7 + m.ribT) * m.ribWave;
     const burstR = (0.16 + rad * m.burstK + seed * 0.08) * m.nHat;
-    let tx = fcos(ringA) * ringR + fcos(spiralAng) * spiralR + hx * m.ribX * m.nPad + fcos(ang + seed) * burstR;
-    let ty = fsin(ringA) * ringR + fsin(spiralAng) * spiralR + ribbonY * m.nPad + fsin(ang + seed) * burstR;
-    if (m.rest > 0.002) {
-      const strand = (seed * 3) | 0;
-      const u = ang + ((rad * 3.7 + seed * 11) % 1) * 6.2832; // spread evenly along the figure
-      const sk = (0.82 + strand * 0.07) * m.rest;
-      const lx = fsin(3 * u + m.lisD + strand * 0.22) * 0.9 * sk;
-      const ly = fsin(2 * u) * 0.78 * sk;
-      tx += lx * m.lisC - ly * m.lisS;
-      ty += lx * m.lisS + ly * m.lisC;
-    }
+    const tx = fcos(ringA) * ringR + fcos(spiralAng) * spiralR + hx * m.ribX * m.nPad + fcos(ang + seed) * burstR;
+    const ty = fsin(ringA) * ringR + fsin(spiralAng) * spiralR + ribbonY * m.nPad + fsin(ang + seed) * burstR;
     const keep = m.keep;
     out.x = hx * keep + tx * (1 - keep);
     out.y = hy * keep + ty * (1 - keep);
     return out;
+  }
+
+  function holdLevels(levels) {
+    if (!held) {
+      held = {
+        intensity: 0.55, drive: 0.5, kick: 0, bass: 0.5, pad: 0.42, lead: 0.4, hats: 0.32,
+        treble: 0.3, leadPitch: 0.5, leadFlash: 0, dropFlash: 0, beat: false, leadNote: false, music: false,
+      };
+    }
+    if (!audio.paused) {
+      played = true;
+      held.intensity = levels.intensity || 0;
+      held.drive = levels.drive || 0;
+      held.kick = levels.kick || 0;
+      held.bass = levels.bass || 0;
+      held.pad = levels.pad || 0;
+      held.lead = levels.lead || 0;
+      held.hats = levels.hats || 0;
+      held.treble = levels.treble || 0;
+      held.leadPitch = levels.leadPitch == null ? 0.5 : levels.leadPitch;
+      held.leadFlash = levels.leadFlash || 0;
+      held.dropFlash = levels.dropFlash || 0;
+      held.music = !!levels.music;
+      return levels;
+    }
+    if (!played) return held;
+    held.kick += (0 - held.kick) * Math.min(1, 0.085 * app.frameDt);
+    held.dropFlash += (0 - held.dropFlash) * Math.min(1, 0.085 * app.frameDt);
+    held.leadFlash += (0 - held.leadFlash) * Math.min(1, 0.085 * app.frameDt);
+    held.beat = false;
+    held.leadNote = false;
+    return held;
   }
 
   // on play, start from a lively morph instead of the still sigil
@@ -202,6 +224,8 @@ export function createEmber(app) {
 
   function frame(levels) {
     rest = app.rest;
+    sceneRest = rest * 0.18;
+    levels = holdLevels(levels);
     if (levels.music && levels.beat) {
       phase += 1;
       punch = 0.55 + levels.kick * 0.5;
@@ -217,36 +241,37 @@ export function createEmber(app) {
     let by1 = 0;
     if (!pixels) return;
 
-    driveLook(look, app.lookUser, levels, { dynamic: app.lookDynamic, rest, punch, variant: "ember" });
+    driveLook(look, app.lookUser, levels, { dynamic: app.lookDynamic, rest: sceneRest, punch, variant: "ember" });
     const progress = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
-    const heat = levels.intensity * (1 - rest * 0.82);
-    const live = levels.drive * (1 - rest * 0.86);
-    const motion = 1 - rest * 0.75; // at rest it is the look in a quiet breakdown: calm, never frozen
+    const heat = levels.intensity * (1 - sceneRest * 0.82);
+    const live = levels.drive * (1 - sceneRest * 0.86);
+    const motion = 1 - sceneRest * 0.75; // at rest it is the look in a quiet breakdown: calm, never frozen
     const morphCycle = 0.5 + 0.5 * Math.sin(time * (0.08 + motion * 2.32) + phase * 0.55);
-    const evolution = Math.min(1, (0.66 + morphCycle * 0.2 + heat * 0.16 + progress * 0.08) * look.morph) * (1 - rest * 0.1);
+    const evolution = Math.min(1, (0.66 + morphCycle * 0.2 + heat * 0.16 + progress * 0.08) * look.morph) * (1 - sceneRest * 0.1);
     const dt = app.frameDt; // 1 at 60 fps: the same pace at any frame rate
-    time += ((0.03 + heat * 0.05 + live * 0.024 + (levels.lead || 0) * 0.02) * motion + 0.004 * rest) * dt;
-    zoomPhase += ((0.024 + heat * 0.034 + (levels.kick || 0) * 0.026) * motion + 0.014 * rest) * dt;
+    time += ((0.03 + heat * 0.05 + live * 0.024 + (levels.lead || 0) * 0.02) * motion + 0.004 * sceneRest) * dt;
+    zoomPhase += ((0.024 + heat * 0.034 + (levels.kick || 0) * 0.026) * motion + 0.014 * sceneRest) * dt;
     punch *= Math.pow(audio.paused ? 0.28 : 0.72, app.frameDt);
     const breath = Math.sin(zoomPhase);
     const kick = levels.kick || 0;
     const drop = levels.dropFlash || 0;
     const playZoom = Math.max(0.84, Math.min(1.24, (0.92 + heat * 0.14 + breath * (0.1 + heat * 0.08) + kick * 0.2 + (levels.bass || 0) * 0.1 + punch * 0.16 + drop * 0.12) * look.zoom));
     const idleZoom = Math.max(0.2, Math.min(0.3, (0.25 + breath * 0.012) * look.zoom)); // small, like the other pauses
-    zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, ((0.52 + heat * 0.28 + kick * 0.16) * (1 - rest) + 0.62 * rest) * dt);
-    spin += ((0.007 + heat * 0.018 + (levels.lead || 0) * 0.014 + punch * (0.028 + heat * 0.024)) * motion * look.spin + 0.0012 * rest * Math.max(look.spin, 0.6)) * dt;
+    if (audio.paused) zoom += (idleZoom - zoom) * Math.min(1, 0.09 * dt);
+    else zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, ((0.52 + heat * 0.28 + kick * 0.16) * (1 - rest) + 0.62 * rest) * dt);
+    spin += ((0.007 + heat * 0.018 + (levels.lead || 0) * 0.014 + punch * (0.028 + heat * 0.024)) * motion * look.spin + 0.0012 * sceneRest * Math.max(look.spin, 0.6)) * dt;
 
     // on screen: the old square field's size and dot size, now in screen pixels
     const side = Math.min(W, H) * zoom;
     const body = side * (0.56 + kick * 0.14 + heat * 0.1 + (levels.bass || 0) * 0.08 + punch * 0.1 + drop * 0.08);
     const cx = W / 2;
     const cy = H / 2;
-    const homePull = 0.3 - heat * 0.06 + (1 - evolution) * 0.05 + rest * 0.5;
-    const damping = (0.74 - heat * 0.08 - (levels.lead || 0) * 0.03) * (1 + rest * 0.22);
-    const speedCap = (0.14 + heat * 0.07) * (1 - rest * 0.92);
-    const shimmer = look.color * (1 + rest * 0.6); // a fuller colour flow at rest
+    const homePull = 0.3 - heat * 0.06 + (1 - evolution) * 0.05 + sceneRest * 0.5;
+    const damping = (0.74 - heat * 0.08 - (levels.lead || 0) * 0.03) * (1 + sceneRest * 0.22);
+    const speedCap = (0.14 + heat * 0.07) * (1 - sceneRest * 0.92);
+    const shimmer = look.color * (1 + sceneRest * 0.6); // a fuller colour flow at rest
     const sat = 1.55 + look.color * 1.05;
-    const pixel = Math.max(1, Math.round((look.pixel * zoom) / 1.697 + rest * 1.2)); // solid strands at rest
+    const pixel = Math.max(1, Math.round((look.pixel * zoom) / 1.697 + sceneRest * 1.2));
     const limX = W - pixel;
     const limY = H - pixel;
     const { px: PX, py: PY, vx: VX, vy: VY, r: R, g: G, b: B } = pixels;
@@ -264,7 +289,7 @@ export function createEmber(app) {
     const lvBass = levels.bass || 0;
     const beatOn = !!levels.beat;
     const leadOn = !!levels.leadNote;
-    const mm = motion * look.motion * (1 - rest * 0.9);
+    const mm = motion * look.motion * (1 - sceneRest * 0.9);
     const swirlLead = (0.01 + heat * 0.024 + lvLead * 0.032) * mm;
     const swirlPad = (0.01 + heat * 0.024 + lvPad * 0.012) * mm;
     const burstBass = beatOn ? (0.03 + heat * 0.045) * look.motion : 0;
@@ -275,9 +300,9 @@ export function createEmber(app) {
     const radKick = (lvKick - 0.32) * (0.024 + heat * 0.034);
     const radBass = (lvBass - 0.32) * (0.024 + heat * 0.034);
     const ampK = 0.042 + heat * 0.05;
-    const glowK = (1 + rest * 0.6) * look.glow;
+    const glowK = (1 + sceneRest * 0.6) * look.glow;
     const glowBase = 0.66 + heat * 0.22 + live * 0.1 + punch * 0.12;
-    const hueBase = idleT * 6 * rest + time * 18 + evolution * 50 + lvTreble * 28 + lvLead * 36;
+    const hueBase = idleT * 6 * sceneRest + time * 18 + evolution * 50 + lvTreble * 28 + lvLead * 36;
     const shR = (28 + heat * 34) * shimmer;
     const shG = (18 + heat * 24) * shimmer;
     const shB = (32 + heat * 36) * shimmer;
