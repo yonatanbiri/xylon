@@ -6,3 +6,5 @@ archive/
 .DS_Store
 __pycache__/
 .claude/
+.wrangler/
+worker/.wrangler/

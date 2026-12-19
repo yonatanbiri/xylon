@@ -68,6 +68,8 @@ The site is static and is meant to be served by GitHub Pages from `main` of an `
 your GitHub account (custom domain in `CNAME`). DNS at GoDaddy: four A records for `@` to
 185.199.108.153, .109.153, .110.153, .111.153 and a CNAME `www` to `<your-account>.github.io`.
 
-The mix is not in the repo (1.2 GB, and the tracks belong to their labels). On the site, if
-`mixV1.wav` is missing, the start screen offers "Choose the mix file" so a visitor can play
-their own copy; the visuals sync to it from the music map. Push to `main` to update the site.
+The mix is not in the repo (1.2 GB). It is published as the GitHub release asset
+`mixV1.wav` and streamed to the hosted player through `https://xylon-mix.savory-channel.workers.dev/mixV1.wav`,
+which adds CORS and byte ranges so seeking and the visuals work. Locally, `server.py` still
+serves `../mixV1.wav`. If the hosted mix cannot be loaded, the start screen offers
+"Choose the mix file". Push to `main` to update the site.

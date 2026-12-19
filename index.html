@@ -78,6 +78,21 @@
       <input class="overlay-input" type="file" accept="audio/*" hidden />
     </div>
 
-    <audio id="audio" src="mixV1.wav" preload="metadata"></audio>
+    <audio id="audio" preload="metadata"></audio>
+    <script>
+      // Local playback stays on this machine's mix. The hosted site streams the same WAV
+      // through a CORS endpoint so Web Audio can hear it, including seeks.
+      (function () {
+        var audio = document.getElementById("audio");
+        var host = location.hostname;
+        var local = host === "127.0.0.1" || host === "localhost" || host === "[::1]";
+        if (local) {
+          audio.src = "mixV1.wav";
+        } else {
+          audio.crossOrigin = "anonymous";
+          audio.src = "https://xylon-mix.savory-channel.workers.dev/mixV1.wav";
+        }
+      })();
+    </script>
   </body>
 </html>
