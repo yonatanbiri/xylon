@@ -1,0 +1,204 @@
+/* Components: icon button, range, switch, panel, list, text button. */
+
+/* icon button: 28 px hit area, 15 px icon; two-state icons swap with .is-alt */
+.icon-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  color: var(--ink-3);
+  transition: color var(--t-fast) ease;
+}
+.icon-btn:hover,
+.icon-btn.is-on {
+  color: var(--ink-1);
+}
+.icon-btn .icon {
+  width: var(--icon);
+  height: var(--icon);
+  fill: currentColor;
+}
+.icon-btn .icon-b,
+.icon-btn.is-alt .icon-a {
+  display: none;
+}
+.icon-btn.is-alt .icon-b {
+  display: block;
+}
+.icon-btn-lg {
+  color: var(--ink-1);
+}
+.icon-btn-lg .icon {
+  width: 17px;
+  height: 17px;
+}
+/* tooltip, only where data-tip is set */
+.icon-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + var(--sp-2));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--sp-1) var(--sp-2);
+  background: rgba(0, 0, 0, 0.82);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--track-m);
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-fast) ease;
+}
+.icon-btn[data-tip]:hover::after,
+.icon-btn[data-tip]:focus-visible::after {
+  opacity: 1;
+}
+
+/* range: hairline track filled to the value (--p, set by JS), small round thumb */
+.range {
+  --p: 0%;
+  --fill: var(--ink-3);
+  --rest: var(--ink-6);
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.range::-webkit-slider-runnable-track {
+  height: 1px;
+  background: linear-gradient(to right, var(--fill) var(--p), var(--rest) var(--p));
+}
+.range::-moz-range-track {
+  height: 1px;
+  background: linear-gradient(to right, var(--fill) var(--p), var(--rest) var(--p));
+}
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 8px;
+  height: 8px;
+  margin-top: -3.5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink-1);
+}
+.range::-moz-range-thumb {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink-1);
+}
+
+/* switch: label on the left, a small pill on the right */
+.switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px auto;
+  gap: var(--sp-3);
+  align-items: center;
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.switch-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border: 1px solid var(--ink-6);
+  border-radius: 8px;
+  transition: border-color var(--t-fast) ease;
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-4);
+  transition: transform var(--t-fast) ease, background var(--t-fast) ease;
+}
+.switch input:checked + .switch-track {
+  border-color: var(--ink-4);
+}
+.switch input:checked + .switch-track::after {
+  transform: translateX(12px);
+  background: var(--ink-1);
+}
+
+/* field: label + control on one row */
+.field {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: center;
+}
+
+/* panel: full-height side sheet with a header (title + close) */
+.panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 8;
+  overflow-y: auto;
+  padding: var(--sp-4) var(--sp-4) 132px;
+  background: var(--scrim);
+  backdrop-filter: blur(12px);
+}
+.panel-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--hit);
+  margin: 0 calc(var(--sp-2) * -1) var(--sp-3) 0;
+}
+.panel-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.panel-meta {
+  letter-spacing: var(--track-m);
+}
+
+/* list: rows of text buttons; the current row is bright */
+.list button {
+  display: block;
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--sp-1) 0;
+  color: var(--ink-4);
+  text-align: left;
+  transition: color var(--t-fast) ease;
+}
+.list button:hover,
+.list .current button {
+  color: var(--ink-1);
+}
+
+/* text button: outlined, small caps */
+.btn {
+  min-height: var(--hit);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  color: var(--ink-4);
+  font-size: var(--fs-s);
+  letter-spacing: var(--track-l);
+  text-transform: uppercase;
+  transition: color var(--t-fast) ease, border-color var(--t-fast) ease;
+}
+.btn:hover {
+  border-color: var(--ink-5);
+  color: var(--ink-2);
+}

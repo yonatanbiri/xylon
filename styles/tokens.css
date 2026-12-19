@@ -1,0 +1,49 @@
+/* Design tokens: one font, one white at falling strengths, 4 px spacing, three motion speeds. */
+:root {
+  color-scheme: dark;
+
+  /* type */
+  --font: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --fs-xs: 9px;
+  --fs-s: 10px;
+  --fs-m: 11px;
+  --fs-l: 12px;
+  --fs-title: clamp(16px, 2.2vw, 22px);
+  --track-xl: 0.38em; /* the XYLON mark */
+  --track-l: 0.28em; /* labels, headings */
+  --track-m: 0.16em; /* controls, small caps */
+  --track-s: 0.08em; /* numbers, titles */
+  --track-xs: 0.04em; /* list text */
+
+  /* ink: white at falling strengths, nothing else */
+  --ink-1: rgba(255, 255, 255, 0.94);
+  --ink-2: rgba(255, 255, 255, 0.82);
+  --ink-3: rgba(255, 255, 255, 0.62);
+  --ink-4: rgba(255, 255, 255, 0.42);
+  --ink-5: rgba(255, 255, 255, 0.28);
+  --ink-6: rgba(255, 255, 255, 0.16);
+  --line: rgba(255, 255, 255, 0.12);
+  --scrim: rgba(0, 0, 0, 0.58);
+
+  /* space */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --edge: var(--sp-5); /* inset from the screen edge */
+  --hit: 28px; /* every clickable control */
+  --icon: 15px;
+  --time-w: 7ch; /* h:mm:ss */
+  --panel-left: min(240px, 78vw);
+  --panel-right: min(320px, 86vw);
+
+  /* motion */
+  --t-fast: 0.16s;
+  --t-base: 0.45s;
+  --t-in: 1.6s;
+  --t-out: 2.4s;
+}

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>XYLON research · Canopies</title>
+<link rel="stylesheet" href="board.css" />
+</head>
+<body>
+<header>
+  <h1>Canopies</h1>
+  <p>100 psytrance canopies, hand-picked from about 1,200 image-search results. Only the canopy shows: no crowds, product diagrams, hardware or messy party shots. Images are linked from their sources, not copied. Click a picture for the full-size original and the caption for its source page.</p>
+  <p>What they share, as cues for new looks: <b>radial symmetry</b> (6, 8, 12 or 24 petals around a centre), <b>stretched petals and triangles</b> that meet at a ring, <b>UV-fluorescent ink on black</b> (cyan, magenta, acid green, orange) and <b>layering</b>, with smaller shapes floating under bigger ones. By day they read as coloured shade sails against the sky.</p>
+  <nav><a class="on" href="canopies.html">Canopies</a><a href="vj.html">VJ art</a><a href="mapping.html">Stage &amp; mapping</a></nav>
+</header>
+<section><h2>Outdoor and by day · <span id="nO"></span></h2><div class="grid" id="o"></div></section>
+<section><h2>UV, at night, hung in venues · <span id="nU"></span></h2><div class="grid" id="u"></div></section>
+<footer>Images © their makers (Etsy shops, Fractalika, ShivaOm Art, Behance and Pinterest posters, festival photographers). Linked for private research only.</footer>
+<script>
+const P = { E: "https://i.etsystatic.com/", L: "https://www.etsy.com/listing/", F: "https://fractalika.com/image/cache/catalog/", FP: "https://fractalika.com/psychedelic-stage-and-dj-booth-canopy-fractal-flower", S: "https://shivaom-art.com/wp-content/uploads/2025/02/", B: "https://mir-s3-cdn-cf.behance.net/project_modules/", BR: "https://www.behance.net/gallery/56203839/Revolution-Festival-2017-stage-canopy-lycra-deco", I: "https://i.pinimg.com/" };
+const x = (s) => s.replace(/^(E|L|FP|F|S|BR|B|I):/, (m, k) => P[k]);
+const D = [
+["o","E:14355690/r/il/9930f6/3996958134/il_680x540.3996958134_ig5k.jpg","https://www.etsy.com/ca/listing/1258151380/208x208m-uv-festival-canopy-sacral-star","fa27BieTWVLPMlqcv-vqNgHaF4","Sacral Star XXL, 20.8 m"],
+["o","E:18313442/r/il/93ddf1/6651877312/il_1080xN.6651877312_8vrw.jpg","L:1295923484/canopy-blacklight-uv-active-the-power-of","lpUC5lbJx-uXJvvRh1ESfAHaHa","The Power of Fire"],
+["o","E:14355690/r/il/7f0451/3427715578/il_fullxfull.3427715578_fwke.jpg","L:1096299796/uv-reactive-psychedelic-lycra-canopy","AKKhVGfkdLfk6sNXXFyeOAHaE8","UV lycra canopy"],
+["o","E:18313442/r/il/1461dc/7173081140/il_1080xN.7173081140_auec.jpg","L:4364298879/canopy-blacklight-uv-active-australia","wcz117yxTj9DqkMBv-571wHaHa","Mushroom Dance, star 12"],
+["o","E:47805679/r/il/8ab8a9/5932884776/il_1080xN.5932884776_s92j.jpg","L:1703914130/lycra-canopy-indian-purple-ceiling","9-eJOskogGTQLjihD6cgCwHaFj","Indian Purple"],
+["o","E:47805679/r/il/6cc2d1/5655022901/il_1080xN.5655022901_a20c.jpg","L:1625181676/uv-canopy-spirit-psychedelic-lycra-party","gHi9MSWBd1lCySMmMeSXagHaFj","Spirit"],
+["o","E:47805679/r/il/9ffb63/5980975617/il_1080xN.5980975617_8tyt.jpg","L:1703915132/lycra-canopy-indian-orange-ceiling","jZYBTYEhYdvjP67CdZ4HDQHaFj","Indian Orange"],
+["o","E:13899434/r/il/30f1dd/6899977976/il_794xN.6899977976_6po8.jpg","L:784541623/uv-canopy-psychedelic-psytrance-deco","QSK39mQbH4CGpiyadh6roQHaHa","Psytrance deco canopy"],
+["o","E:18313442/r/il/339051/4954893878/il_fullxfull.4954893878_i8tm.jpg","L:1436504322/uv-active-psychedelic-lycra-canopy","Wiet4WklHsuA-A1z7srSswHaE2","Fractal sacred geometry"],
+["o","E:18313442/r/il/1a2606/4954890876/il_794xN.4954890876_mnoy.jpg","https://www.etsy.com/uk/listing/1436504322/uv-active-psychedelic-lycra-canopy","tT3DioVI3HJGRubMqiwPiAHaHe","Fractal sacred geometry, sky"],
+["o","E:14355690/r/il/60a3b1/7197265455/il_794xN.7197265455_sn4h.jpg","https://www.etsy.com/au/listing/1708736708/uv-psychedelic-dj-stage-set-canopy-lycra","seqE6dlc-xB7Bc2YkPhLNgHaHa","Stage set canopy"],
+["o","E:14355690/r/il/663b8d/2698243397/il_fullxfull.2698243397_qntv.jpg","L:876606259/uv-reactive-psychedelic-canopy-dj-stage","ZhgjoHE9DFS7yohZAiFIEAHaE7","Stage canopy in trees"],
+["o","E:14355690/r/il/10f67b/5082514702/il_1080xN.5082514702_h9dg.jpg","L:1507586730/uv-reactive-psychedelic-canopy-trippy","sgCtihHt9xwoCpIpu8B6AQHaJ4","Giant stage set, 35 m"],
+["o","E:14355690/r/il/e33094/7679880896/il_1080xN.7679880896_hgsu.jpg","L:4453109787/dj-stage-ceiling-decoration-festival","1cgyktDHmpvHHqBlyV2w4wHaJ4","12 / 6 petal set"],
+["o","E:14355690/r/il/cc68d3/5577791049/il_fullxfull.5577791049_bs0o.jpg","L:1602787672/6x6m-canopy-2-dj-stage-prints-ceiling","IZLcvragH5ff2Tm6pta1fAHaFj","6 × 6 m canopy"],
+["o","F:products/UV-active-Festival-Decor/Psychedelic-Stage-and-DJ-Booth-Canopy-Fractal-Flower-500x685.jpg","FP","Q7ztR6UHXpZW_R2gDuKFFAHaKJ","Fractal Flower, Fractalika"],
+["o","E:18130733/r/il/218a92/7886262224/il_fullxfull.7886262224_j9s4.jpg","L:4484472942/tent-canopy-decor-set-solar-feathers","YrPxaWaq57WRlR-0xt3R_AHaFj","Solar Feathers stretch set"],
+["o","B:1400/27ba6e56203839.59a513a53826e.jpg","BR","gfx4ZA-7xmHX8K1hQJ2smwHaE7","Revolution Festival 2017"],
+["o","F:psychedelic-stage-deco-fractal-flower-500x685.jpg","FP","w5gdVBdyaEPNUJhcAL3E0AHaKJ","Fractal Flower, stage"],
+["o","F:daylight-dj-boost-deco-fractal-flower-800x1096.jpg","FP","nywWvctxJpLGUWjjFNIdjwHaKJ","Fractal Flower, daylight"],
+["o","I:originals/ce/ab/0d/ceab0d655b6f4de589de1abe1e7a5584.jpg","https://in.pinterest.com/pin/ozora-festival-2014--5207355796403368/","4t5kAGwSE1HfbXc15K_QdgHaGu","Ozora 2014"],
+["o","https://trancentral.tv/wp-content/uploads/2015/08/Gotticon-Photography.jpg","https://trancentral.tv/2015/08/ozora-festival-2015-photos/","IQfQeq_etphEJ7cz-IRqPgHaE8","Ozora 2015"],
+["o","I:originals/e5/d5/b8/e5d5b8822d853978fe1c70a9daa52574.jpg","https://www.pinterest.com/pin/ozora-festival--375769162664369032/","AW7cjEaUFpEpyuUs3-9z6AHaLG","Ozora"],
+["o","https://fineartshippers.com/wp-content/uploads/2022/10/OZORAFEST-4-e1665184455880.jpg","https://fineartshippers.com/inside-ozora-festival-an-intro-to-psytrance-culture/","A_eChkQbk0EMdnQgds0iPAHaHZ","Ozora, structure"],
+["o","I:originals/fb/c5/84/fbc584fbe016719581610828c524c4ab.jpg","https://www.pinterest.com/pin/316307573803878082/","i87IVUffUqNEa0u5gTMe3gHaHm","Ozora installation"],
+["o","B:max_1200/33110157562965.59db39871a070.jpeg","https://www.behance.net/gallery/57562965/OZORA-festival","Xw8q72Ocsw_t0h40bNVEeQHaEL","Ozora, Behance"],
+["o","I:originals/01/9d/8d/019d8d8f6506d50af5481f3249d7642a.jpg","https://www.pinterest.com/pin/ozora-festival-stock-images--187673509462558775/","bMXVYgKG5Pz-1MW8RaNbLwHaDi","Ozora string art"],
+["o","B:max_1200/60d95b57562965.59db398719d90.jpg","https://www.behance.net/gallery/57562965/OZORA-festival","3LTwHJSJ7zHHOOVLOM8UmAHaE8","Ozora dome, UV"],
+["o","E:47805679/r/il/38c7be/5500770311/il_fullxfull.5500770311_2itp.jpg","L:1584476664/uv-canopy-dragon-psychedelic-lycra-party","id_JBLxA5kRl6Tgn7rh4OQHaFj","Dragon"],
+["o","E:47805679/r/il/baa517/5655022907/il_794xN.5655022907_i80q.jpg","L:1625181676/uv-canopy-spirit-psychedelic-lycra-party","mMxC3kvwg8fegOOCODY8hQHaJ4","Spirit, from below"],
+["o","I:736x/9d/ee/90/9dee90f92f70b2ee29cb7c3d7ac39762.jpg","https://www.pinterest.com/pin/375628425154734527/","3f2r7zLoqF9rg8pDrnAfrwHaLH","White sail canopy"],
+["o","https://madcanopies.com/wp-content/uploads/elementor/thumbs/SOL-Event-Canopy-ok3c6niimdy4bz0a3hypi31oio96582j90ck2pldo0.jpg","https://madcanopies.com/stretch-canopies/","salJ3oXHseyZ6ebfEMZ5DgHaFS","SOL event stretch canopy"],
+["o","E:13899434/r/il/b31a25/3330984928/il_794xN.3330984928_p6wn.jpg","L:770663450/party-psytrance-deco-uv-psychedelic","p8J2gZMlwkxW6HyCRjKomQHaGk","Wooden roof canopy"],
+["u","E:13899434/r/il/1dfe07/2215686058/il_1588xN.2215686058_5fuh.jpg","L:784541231/psychedelic-festival-deco-uv-canopy","xmJ2gCXn1y9iAt3h5xf4qgHaFj","Stage canopy, UV"],
+["u","E:13899434/r/il/319819/3330955446/il_fullxfull.3330955446_bxft.jpg","L:770663834/psychedelic-festival-deco-uv-canopy","MgUr5EuuYlCPdT2fe3ggUAHaE8","Six-petal star"],
+["u","E:13899434/r/il/664c8c/3378650705/il_794xN.3378650705_czkx.jpg","L:770663834/psychedelic-festival-deco-uv-canopy","8HNWeZMhwkOUgfMNFUTS3AHaHa","Six-petal star, detail"],
+["u","S:il_fullxfull.3123721186_q65k.jpg","https://shivaom-art.com/index.php/product/uv-reactive-canopy-decor-flower-of-life-ceiling-psychedelic-deco-festival-art-trippy-party-lycra-psytrance-fluorescent-glow-blacklight/","_Eaf39zVKq54EQOxaZaZ1wHaFj","Flower of Life"],
+["u","E:13899434/r/il/2ccb88/3378650713/il_fullxfull.3378650713_k80e.jpg","L:770663834/psychedelic-festival-deco-uv-canopy","Tn7D9et7tX_eBqJAXFKp9wHaE8","Six petals, ring"],
+["u","E:18313442/r/il/e02bdb/4867445808/il_1080xN.4867445808_e2gf.jpg","L:1473117335/canopy-blacklight-uv-active-manipura","IlKPplZvKUUIMffej6I_HQHaHa","Manipura"],
+["u","E:14355690/r/il/c5e1de/4939388291/il_fullxfull.4939388291_h17t.jpg","L:1180345207/uv-reactive-dj-stage-decoration-merkaba","_9nIOADNXup-phfY7D8T3AHaJ4","Merkaba"],
+["u","E:13899434/r/il/d8789c/3330955420/il_fullxfull.3330955420_gc5a.jpg","L:770663834/psychedelic-festival-deco-uv-canopy","qPEqg5w62Pg1be8JnmlYzgHaE8","Petals in a room"],
+["u","E:18313442/r/il/a5be90/7221068861/il_1080xN.7221068861_5agm.jpg","L:4364289370/canopy-blacklight-uv-active-australia","rBuJiypkxQSJ4LtTAKvwmwHaHa","Mushroom Dance"],
+["u","E:13899434/r/il/140a60/3576019505/il_794xN.3576019505_fd0t.jpg","L:784541231/psychedelic-festival-deco-uv-canopy","wjzxEKwyYSz3fS14FP0VnAHaHa","Hexagon field"],
+["u","E:18313442/r/il/c6080e/4600486520/il_fullxfull.4600486520_nn4w.jpg","L:1397371742/canopy-blacklight-uv-active-cyber-star","RcUrDocrO07CGsoq6kgMJQHaE8","Cyber Star"],
+["u","E:18313442/r/il/4ddf37/6244673879/il_1080xN.6244673879_h1ec.jpg","L:1764021466/canopy-blacklight-uv-active-jellyfish","igZwVWcO5JrD9LL_mO9u2wHaHa","Jellyfish"],
+["u","E:18313442/r/il/a96496/6057103898/il_1080xN.6057103898_6g20.jpg","L:1746823025/canopy-blacklight-uv-active-flower","coU8fmUu-1DH6Kk4-gmEXQHaHa","Flower"],
+["u","E:18313442/r/il/11a062/6627393804/il_fullxfull.6627393804_dii4.jpg","https://www.etsy.com/au/listing/1295923484/canopy-blacklight-uv-active-the-power-of","DiwW2vMrETRyQiy9k3ZgJAHaHa","The Power of Fire, UV"],
+["u","E:18313442/r/il/236f5c/6293301460/il_1080xN.6293301460_920e.jpg","L:1798771037/canopy-blacklight-uv-active-kaleidoscope","gGg4QGxCyKW_xmHM6pyJHAHaHa","Kaleidoscope, 13 parts"],
+["u","E:18313442/r/il/d4fe46/6261549010/il_fullxfull.6261549010_f6g0.jpg","L:1397371742/canopy-blacklight-uv-active-cyber-star","b7GuKvo2TDNz5_CKAHfLJAHaHa","Cyber Star, centre"],
+["u","E:14355690/r/il/14ffe5/7289212350/il_1080xN.7289212350_8q38.jpg","L:4387399922/14x14m-big-festival-canopy-psychedelic","UmixwC3Gk6Sq0NNlQsFFegHaHX","14 × 14 m festival canopy"],
+["u","E:18313442/r/il/de5e9c/6783382338/il_1080xN.6783382338_bdhk.jpg","L:1887285622/canopy-blacklight-uv-active-flower-of","A1KI1EQdbpbnGKojbQjdTAHaHa","Flower of Life, star"],
+["u","E:18313442/r/il/dfc373/6309597357/il_fullxfull.6309597357_gbps.jpg","L:1397371742/canopy-blacklight-uv-active-cyber-star","ED4qUFB243k7Uede_xitlQHaHa","Cyber Star, arms"],
+["u","E:18313442/r/il/52800c/5755407394/il_1080xN.5755407394_7izn.jpg","L:1677046201/canopy-blacklight-uv-active-wandering","dwZJ_w_xyj5Y-ppwYZ3BsgHaHa","Wandering Lights"],
+["u","E:14355690/r/il/4ab431/7246346072/il_1080xN.7246346072_9s57.jpg","L:4379270854/14x14m-big-festival-canopy-dj-stage-pool","teUsqmXS57JULzc8wB-OFQHaHa","14 × 14 m, twelve arms"],
+["u","E:13899434/r/il/6e7183/3528382518/il_1080xN.3528382518_othf.jpg","https://www.etsy.com/in-en/listing/784541231/psychedelic-festival-deco-uv-canopy","C03oqcfAUZlbqDYBHZxBNAHaHZ","Star, deep blue"],
+["u","E:18313442/r/il/c4e018/5003156295/il_1080xN.5003156295_qf8a.jpg","L:1436504322/uv-active-psychedelic-lycra-canopy","FRa4OIZL_4vZ4W2YfmZcCgHaFi","Sacred geometry, close"],
+["u","E:13899434/r/il/c0a117/3378685277/il_794xN.3378685277_qzhs.jpg","L:784542341/uv-canopy-trippy-psytrance-deco-lycra","t4d7zZJctUxE1bc1EaG4ogHaE7","Trippy deco, eight arms"],
+["u","E:18313442/r/il/51a09c/6608839810/il_fullxfull.6608839810_3j7t.jpg","L:1852883632/uv-blacklight-lycra-canopy-psychedelic","d-xP6AuGKAaQn7zBvh_YfwHaHa","Lizards"],
+["u","E:13899434/r/il/5750c7/3331009924/il_1080xN.3331009924_55ir.jpg","L:784542003/uv-canopy-trippy-psytrance-deco-lycra","_S82jfCPb7yHRiqLUJE8xAHaE8","Trippy deco"],
+["u","E:13899434/r/il/f9d955/3378685165/il_1080xN.3378685165_1xcr.jpg","L:784542341/uv-canopy-trippy-psytrance-deco-lycra","JEI85_YgIJeRoZIZqDfJgAHaFj","Trippy deco, star"],
+["u","E:47805679/r/il/7da1c9/5497184005/il_fullxfull.5497184005_n2ey.jpg","L:1584476664/uv-canopy-dragon-psychedelic-lycra-party","xXF_mZT6t3IsNybH5Iv38AHaJ4","Dragon, UV"],
+["u","E:47805679/r/il/a8e4c3/5449056888/il_fullxfull.5449056888_l7bc.jpg","L:1584476664/uv-canopy-dragon-psychedelic-lycra-party","VuIuxcZQbYsodmlY8iJcbAHaGd","Dragon, wide"],
+["u","E:13899434/r/il/b52b91/2297501581/il_fullxfull.2297501581_ee4a.jpg","L:778425768/party-psytrance-deco-uv-psychedelic","YdogqiuPcqbxYl0iVXzHNAHaHa","Party deco, rays"],
+["u","E:47805679/r/il/59247f/5449055840/il_fullxfull.5449055840_i849.jpg","L:1584476664/uv-canopy-dragon-psychedelic-lycra-party","KLXBsZu2pG2bIK56HK4CZgHaJ4","Dragon, petals"],
+["u","E:13899434/r/il/37b2f6/3330980770/il_794xN.3330980770_gsly.jpg","L:770663450/party-psytrance-deco-uv-psychedelic","29KReQb3Ogsk0ny9KnJ9tgHaFW","Party deco, star"],
+["u","E:13899434/r/il/4f76f6/2297498033/il_1080xN.2297498033_gu68.jpg","L:792308929/party-psytrance-deco-uv-psychedelic","3f1YH8MWMsEAadhPanke0wHaHa","Party deco, flower"],
+["u","S:il_fullxfull.5392757183_8gth.jpg","https://shivaom-art.com/index.php/product/uv-reactive-dj-stage-sacral-eyes-1-canopy-metatron-psychedelic-fluorescent-canopy-festival-blacklight-psytrance-decor-trippy-hippie-goa/","HJnq44O4KvJ6LtwDOQUpvwHaFj","Sacral Eyes and Metatron"],
+["u","B:1400/abc48956203839.59a513a538f93.jpg","BR","hl-03A8XdGpsunoJI_-Q8QHaEK","Revolution 2017, UV"],
+["u","E:14355690/r/il/cd5e26/6112680435/il_1588xN.6112680435_wj7r.jpg","L:1748562527/uv-reactive-psychedelic-festival-canopy","PUwBwuIaW-ccXmHOe2KE3gHaFj","Festival canopy setup"],
+["u","S:il_fullxfull.6112680099_tr5r.jpg","https://shivaom-art.com/index.php/product/festival-canopy-set-24-petals-7-triangles-psychedelic-ceiling-tapestries-dj-stages-uv-reactive-trippy-decoration/","8mmaYD5SSEDsz2p1HbqTPgHaNK","24 petals and 7 triangles"],
+["u","E:14355690/r/il/c3e687/6064613914/il_1080xN.6064613914_39e7.jpg","https://www.etsy.com/uk/listing/1748562527/uv-reactive-psychedelic-festival-canopy","Xk-yU1Y1rto1iNEeyPscdgHaJ4","Festival canopy, ring"],
+["u","E:14355690/r/il/e8ff21/2698244131/il_fullxfull.2698244131_6b1v.jpg","L:876606259/uv-reactive-psychedelic-canopy-dj-stage","Svih3NK4C4jHLo7EUwSIFAHaE8","Stage and canopy, UV"],
+["u","B:1400/3a2af656203839.59a513a538a2f.jpg","BR","CATb9yzqucu9MuMc0mw0egHaE8","Revolution 2017, ceiling"],
+["u","E:14355690/r/il/4c5657/7841873402/il_1080xN.7841873402_o2eq.jpg","L:4477530907/uv-psychedelic-dj-stage-decor-festival","OOJlg4-nK2u0Kz00RwauxAHaFj","Stage decor setup"],
+["u","S:il_fullxfull.6274704891_g12y.jpg","https://shivaom-art.com/index.php/product/13x13m-uv-ceiling-decor-hypnoflower-psychedelic-festival-glow-canopy-tent-trippy-installation-art-blacklight-psytrance-festival/","IwlWV8WXQlflIWLz6en-mQHaLw","Hypnoflower, 13 × 13 m"],
+["u","E:14355690/r/il/a0f71e/5223905785/il_1080xN.5223905785_t0v5.jpg","L:1541954655/uv-reactive-psychedelic-canopy-festival","EX4voCimFm7X78USth5jVAHaJ4","Festival canopy set"],
+["u","E:14355690/r/il/d55dd5/6112679915/il_794xN.6112679915_my3i.jpg","L:1748562527/uv-reactive-psychedelic-festival-canopy","Oee-RsmB3yR3ncAbl1M-5AHaNK","Petal ring, tall"],
+["u","E:14355690/r/il/bee2d2/5344580604/il_fullxfull.5344580604_7epd.jpg","L:1563278880/uv-reactive-dj-stage-canopy-psychedelic","b7iU-2qxA3rdojcqDoKXjwHaJ4","Stage canopy, petals"],
+["u","E:14355690/r/il/53f3aa/3902769248/il_fullxfull.3902769248_p1k7.jpg","https://www.etsy.com/uk/listing/1240796801/uv-festival-canopy-with-dj-stage","FFTlxLf_fnzCR2XEsV2U0gHaD3","Canopy with triangles"],
+["u","S:il_fullxfull.5814266178_9gmu.jpg","https://shivaom-art.com/index.php/product/dj-stages-atlant-star-uv-psychedelic-decoration-fluorescent-canopy-festival-art-blacklight-glow-trippy-psytrance-hippie-goa/","DoYoBB3bd6PPgwxNosh5QgHaFj","Atlant Star"],
+["u","E:14355690/r/il/2e581f/5080731585/il_fullxfull.5080731585_apv5.jpg","L:1510743917/uv-reactive-psychedelic-canopy-lycra","yRGimpIfn2YSsKvgiq3C3wHaJ4","Lycra satin canopy"],
+["u","E:14355690/r/il/93ee1c/7082962582/il_1080xN.7082962582_1lhy.jpg","L:1327149705/uv-reactive-psychedelic-canopy-sacralis","m9rZ16dyWWZoEMiCzxhFmAHaJ4","Dragon Tales set"],
+["u","E:14355690/r/il/d0578b/5032507788/il_fullxfull.5032507788_3h8g.jpg","L:1510743917/uv-reactive-psychedelic-canopy-lycra","O5O9HFDQ89f0YUkprE1rEwHaJ4","Lycra satin, centre"],
+["u","E:14355690/r/il/97bdbe/2698252647/il_1080xN.2698252647_4xfk.jpg","L:888118670/uv-reactive-psychedelic-canopy-tribal","hRvcMVDzXQ5C7VkPQ4mK0QHaE8","Tribal stage"],
+["u","E:14355690/r/il/285f7e/6532475436/il_1080xN.6532475436_plel.jpg","L:1836797318/uv-reactive-psychedelic-canopy-set","dVnfpX0VUsM9fpZ6pFIewgHaJ4","Pole canopy set"],
+["u","E:14355690/r/il/dcd08c/5819712898/il_1080xN.5819712898_sj9k.jpg","L:1677073190/uv-psychedelic-dj-stage-atlant-star","UNLH-7Uv-BgAbHcIDGFgNAHaFj","Atlant Star, stage"],
+["u","E:14355690/r/il/1c4352/5841203920/il_1080xN.5841203920_5xib.jpg","L:1696812895/uv-reactive-psychedelic-canopy-many-eyes","Si9b9QtecVSSaOtAuVXxeAHaJ4","Many Eyes"],
+["u","S:il_fullxfull.5862350963_84ku.jpg","https://shivaom-art.com/index.php/product/dj-stages-atlant-star-uv-psychedelic-decoration-fluorescent-canopy-festival-art-blacklight-glow-trippy-psytrance-hippie-goa/","dbrsH-vBOzhzbv1kppkHVwHaJ4","Atlant Star, petals"],
+["u","E:14355690/r/il/f05168/7682526436/il_fullxfull.7682526436_nuo9.jpg","L:4453524164/many-eyes-uv-reactive-psychedelic-canopy","HCQpxnfbZBZxC3WX4efRjwHaJ4","Many Eyes, six petals"],
+["u","F:night-dancefloor-deco-fractal-flower-800x1096.jpg","FP","Q6PbAnIH9N80LARNIyoXQQHaKJ","Fractal Flower, dancefloor"],
+["u","E:14355690/r/il/1dd58c/5963966800/il_fullxfull.5963966800_sngr.jpg","L:1710996692/6x6m-black-light-festival-canopy-uv","uHDDWFkpiJX9hmPxIEEAUwHaHa","6 × 6 m black light"],
+["u","E:14355690/r/il/21e33f/6075963701/il_1080xN.6075963701_6rft.jpg","L:1740074085/uv-reactive-psychedelic-canopy-festival","adujyb-igsTFS7MCmRUmwwHaHK","Lycra ceiling"],
+["u","F:festival-shade-canopy1-fractal-flower-800x1096.jpg","FP","VPc6QK2rCHsgKyHPuYO1JwHaKJ","Fractal Flower, shade"],
+["u","F:Festival-Uv-Canopy-fractal-flower-800x1096.jpg","FP","u_TvzwXtif6IhrwvWBxtwwHaKJ","Fractal Flower, UV"],
+["u","https://fractalika.com/image/cache/catalog/%20New/night-forest-party-deco-800x1096.jpg","FP","e4DUP4f709wZ-SmtrBXrvwHaKJ","Night forest party"],
+["u","E:25793749/r/il/6abb99/5665576073/il_fullxfull.5665576073_hji8.jpg","L:1628892302/spectral-lake-stretch-trippy-psychedelic","GUInQ8Vstu5uOjyvq7pGFgHaHa","Spectral Lake, 12 petals"],
+["u","E:14355690/r/il/1596a1/6128609217/il_1080xN.6128609217_28qg.jpg","L:1737858064/uv-reactive-psychedelic-festival-canopy","jRTVmFfIfREJyvJG4aCGQwHaHS","Trippy lycra stage"],
+["u","E:47805679/r/il/6df5cc/5980975641/il_fullxfull.5980975641_g01d.jpg","L:1703915132/lycra-canopy-indian-orange-ceiling","deQIuisuI4ELUXeZNIFOYgHaJ4","Indian Orange, centre"],
+["u","E:14355690/r/il/8a99c6/5344582844/il_1588xN.5344582844_2ibm.jpg","L:1563278880/uv-reactive-dj-stage-canopy-psychedelic","2wVQOsr_RaJPHyMVNAgUVAHaFj","Stage canopy, wide"],
+["u","E:14355690/r/il/f10cea/2597698161/il_fullxfull.2597698161_aj0a.jpg","L:876606259/uv-reactive-psychedelic-canopy-dj-stage","Ggh8NHOo1YXkpy_UIgGPWAHaE7","Stage canopy, side"],
+];
+let n = { o: 0, u: 0 };
+D.forEach(([g, img, page, tid, title], i) => {
+  const thumb = `https://tse1.mm.bing.net/th?id=OIP.${tid}&pid=Api`;
+  const full = x(img);
+  const src = /\.(jpe?g|png|webp)(\?|$)/i.test(full) ? full : thumb;
+  const host = (() => { try { return new URL(x(page) === "FP" ? P.FP : x(page) === "BR" ? P.BR : x(page)).hostname.replace("www.", ""); } catch (e) { return ""; } })();
+  const href = page === "FP" ? P.FP : page === "BR" ? P.BR : x(page);
+  const fig = document.createElement("figure");
+  fig.className = "card";
+  fig.innerHTML = `<a href="${full}" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="${src}" alt="${title}"></a><figcaption><span><a href="${href}" target="_blank" rel="noopener">${title}</a> · ${host}</span><b>${String(i + 1).padStart(3, "0")}</b></figcaption>`;
+  fig.querySelector("img").onerror = function () { if (this.src !== thumb) this.src = thumb; };
+  document.getElementById(g).appendChild(fig);
+  n[g] += 1;
+});
+document.getElementById("nO").textContent = n.o;
+document.getElementById("nU").textContent = n.u;
+</script>
+</body>
+</html>

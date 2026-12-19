@@ -1,0 +1,322 @@
+/* Layout: where each piece sits, and how it shows with the body state classes
+   (live = playing has started, chrome-on, ident-on, panel-open, visuals-open, tracks-open). */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: none;
+}
+body.chrome-on .stage {
+  cursor: default;
+}
+
+/* corners: XYLON mark (left), set clock (right) */
+.corner {
+  position: fixed;
+  top: var(--sp-4);
+  z-index: 5;
+  pointer-events: none;
+  color: var(--ink-5);
+  transition: opacity var(--t-base) ease, color var(--t-base) ease, right var(--t-base) ease;
+}
+.corner-left {
+  left: var(--edge);
+  letter-spacing: var(--track-xl);
+}
+.corner-right {
+  right: var(--edge);
+}
+.clock {
+  display: flex;
+  gap: var(--sp-2);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-m);
+}
+.clock-now {
+  color: var(--ink-4);
+}
+body.chrome-on .corner,
+body.panel-open .corner,
+body.ident-on .corner {
+  color: var(--ink-4);
+}
+body.chrome-on .clock-now,
+body.panel-open .clock-now,
+body.ident-on .clock-now {
+  color: var(--ink-3);
+}
+body.visuals-open .corner-left,
+body:not(.live) .corner-right {
+  opacity: 0;
+}
+body.tracks-open .corner-right {
+  right: calc(var(--panel-right) + var(--edge));
+}
+
+.note {
+  position: fixed;
+  top: calc(var(--sp-4) + var(--sp-5));
+  right: var(--edge);
+  z-index: 5;
+  pointer-events: none;
+  color: var(--ink-4);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-m);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.note.on {
+  opacity: 1;
+  transition-duration: 0.12s;
+}
+
+/* now playing: fades in over 1.6 s, holds 10 s, fades out over 2.4 s */
+.ident {
+  position: fixed;
+  left: var(--edge);
+  bottom: var(--sp-6);
+  z-index: 5;
+  max-width: min(70vw, 560px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity var(--t-out) ease-in-out, transform var(--t-out) ease-in-out, bottom 0.4s ease;
+}
+body.ident-on .ident,
+body.tracks-open .ident {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity var(--t-in) ease-in-out, transform var(--t-in) ease-out, bottom 0.4s ease;
+}
+body.chrome-on .ident,
+body.panel-open .ident {
+  bottom: 136px;
+}
+body.visuals-open .ident,
+body:not(.live) .ident {
+  opacity: 0;
+}
+.ident > .label {
+  display: block;
+  margin-bottom: var(--sp-2);
+}
+.ident-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-title);
+  font-weight: 400;
+  letter-spacing: var(--track-s);
+  line-height: 1.15;
+}
+.ident-num {
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-m);
+}
+.ident-artist {
+  display: block;
+  margin-top: var(--sp-1);
+  letter-spacing: var(--track-m);
+}
+.ident-link {
+  display: inline-block;
+  margin-top: var(--sp-2);
+  text-decoration: none;
+  transition: color var(--t-fast) ease;
+}
+.ident-link:hover {
+  color: var(--ink-1);
+}
+
+/* dock: transport and tools, then the timeline */
+.dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-10) var(--sp-6) var(--sp-4);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.98), rgba(0, 0, 0, 0.9) 58%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease, left var(--t-base) ease, right var(--t-base) ease;
+}
+body.live.chrome-on .dock,
+body.live.panel-open .dock {
+  opacity: 1;
+  pointer-events: auto;
+}
+.dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.dock-row .group:first-child .icon-btn:first-child::after {
+  left: 0;
+  transform: none;
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.volume .range {
+  width: 72px;
+}
+.volume .icon-btn {
+  color: var(--ink-3);
+}
+
+/* timeline: elapsed | bar | total; the same gap either side of the bar */
+.timeline {
+  display: grid;
+  grid-template-columns: var(--time-w) minmax(0, 1fr) var(--time-w);
+  gap: var(--sp-4);
+  align-items: center;
+  color: var(--ink-3);
+}
+.time-now {
+  text-align: right;
+}
+.seek {
+  position: relative;
+}
+.seek .range {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+.ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ticks i {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 7px;
+  margin-top: -3.5px;
+  background: var(--ink-5);
+}
+
+/* panels: Visuals on the left, Tracks on the right */
+.panel-left {
+  left: 0;
+  width: var(--panel-left);
+  border-right: 1px solid var(--line);
+}
+.panel-right {
+  right: 0;
+  width: var(--panel-right);
+  border-left: 1px solid var(--line);
+}
+@media (min-width: 721px) {
+  body.visuals-open .dock {
+    left: var(--panel-left);
+  }
+  body.tracks-open .dock {
+    right: var(--panel-right);
+  }
+}
+.picks {
+  padding-bottom: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line);
+}
+.picks button {
+  font-size: var(--fs-m);
+  letter-spacing: var(--track-m);
+  text-transform: uppercase;
+}
+.tune {
+  display: grid;
+  gap: var(--sp-2);
+}
+.tune .btn {
+  margin-top: var(--sp-3);
+}
+.tracks button {
+  display: grid;
+  grid-template-columns: var(--sp-6) minmax(0, 1fr) auto;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-1) 0;
+  font-size: var(--fs-l);
+  letter-spacing: var(--track-xs);
+}
+.tracks .num {
+  color: var(--ink-5);
+}
+.tracks .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* start overlay */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--sp-3);
+  background: rgba(0, 0, 0, 0.34);
+}
+body.live .overlay {
+  display: none;
+}
+.overlay-play {
+  width: 56px;
+  height: 56px;
+  color: var(--ink-2);
+}
+.overlay-play .icon {
+  width: 28px;
+  height: 28px;
+}
+.overlay-file {
+  padding: var(--sp-2) 0;
+  color: var(--ink-2);
+  border-bottom: 1px solid currentColor;
+}
+.overlay-file:hover {
+  color: var(--ink-1);
+}
+
+@media (max-width: 720px) {
+  .dock {
+    padding: var(--sp-8) var(--sp-4) var(--sp-4);
+  }
+  .group {
+    gap: var(--sp-3);
+  }
+  .volume .range {
+    width: 56px;
+  }
+  body.chrome-on .ident,
+  body.panel-open .ident {
+    bottom: 146px;
+  }
+  body.tracks-open .ident {
+    opacity: 0;
+  }
+}

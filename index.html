@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>XYLON</title>
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/components.css" />
+    <link rel="stylesheet" href="styles/layout.css" />
+    <script type="module" src="src/main.js"></script>
+  </head>
+  <body>
+    <main class="scene">
+      <canvas id="stage" class="stage"></canvas>
+    </main>
+
+    <div class="corner corner-left label" aria-hidden="true">XYLON</div>
+    <div class="corner corner-right clock" aria-hidden="true">
+      <span id="clockNow" class="clock-now">0:00</span><span>/</span><span id="clockTotal">0:00</span>
+    </div>
+    <div class="note" id="note" aria-live="polite"></div>
+
+    <section class="ident" id="ident" aria-live="polite">
+      <small class="label">Now playing</small>
+      <strong class="ident-line"><span class="ident-num">01</span><span class="ident-title"></span></strong>
+      <em class="ident-artist label" hidden></em>
+      <a class="ident-link label" target="_blank" rel="noopener noreferrer" hidden></a>
+    </section>
+
+    <footer class="dock">
+      <div class="dock-row">
+        <div class="group">
+          <button id="prevBtn" class="icon-btn" type="button" data-icon="prev" aria-label="Previous track" data-tip="Previous"></button>
+          <button id="playBtn" class="icon-btn icon-btn-lg" type="button" data-icon="play|pause" aria-label="Play"></button>
+          <button id="nextBtn" class="icon-btn" type="button" data-icon="next" aria-label="Next track" data-tip="Next"></button>
+        </div>
+        <div class="group">
+          <button id="visualsBtn" class="icon-btn" type="button" data-icon="visuals" aria-label="Visuals" data-tip="Visuals"></button>
+          <button id="tracksBtn" class="icon-btn" type="button" data-icon="list" aria-label="Tracks" data-tip="Tracks"></button>
+          <button id="fullBtn" class="icon-btn" type="button" data-icon="full|unfull" aria-label="Full screen" data-tip="Full"></button>
+          <div class="volume" id="volume">
+            <button class="icon-btn" type="button" data-icon="volume|mute" aria-label="Mute"></button>
+          </div>
+        </div>
+      </div>
+      <div class="timeline" id="timeline">
+        <span class="time time-now" id="timeNow">0:00</span>
+        <div class="seek"><div class="ticks" aria-hidden="true"></div></div>
+        <span class="time" id="timeTotal">0:00</span>
+      </div>
+    </footer>
+
+    <aside class="panel panel-left" id="visualsPanel" hidden>
+      <header class="panel-head">
+        <strong class="label">Visuals</strong>
+        <button class="icon-btn panel-close" type="button" data-icon="close" aria-label="Close visuals"></button>
+      </header>
+      <ol class="list picks"></ol>
+      <div class="tune"></div>
+    </aside>
+
+    <aside class="panel panel-right" id="tracksPanel" hidden>
+      <header class="panel-head">
+        <strong class="label">Tracks</strong>
+        <span class="panel-tools">
+          <small class="label panel-meta"></small>
+          <button class="icon-btn panel-close" type="button" data-icon="close" aria-label="Close tracks"></button>
+        </span>
+      </header>
+      <ol class="list tracks"></ol>
+    </aside>
+
+    <div class="overlay" id="overlay" hidden>
+      <button class="icon-btn overlay-play" type="button" data-icon="play" aria-label="Play"></button>
+      <p class="overlay-error label" hidden></p>
+      <button class="overlay-file label" type="button" hidden>Choose the mix file</button>
+      <input class="overlay-input" type="file" accept="audio/*" hidden />
+    </div>
+
+    <audio id="audio" src="mixV1.wav" preload="metadata"></audio>
+  </body>
+</html>

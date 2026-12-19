@@ -1,0 +1,61 @@
+/* Base: reset and the two text styles everything uses (.label and .time). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: var(--ink-2);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible + .switch-track,
+.range:focus-visible {
+  outline: 1px solid var(--ink-4);
+  outline-offset: 2px;
+}
+
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* small caps label: headings, field names, captions */
+.label {
+  color: var(--ink-4);
+  font-size: var(--fs-s);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: var(--track-l);
+  text-transform: uppercase;
+}
+
+/* numbers that tick: fixed-width digits */
+.time,
+.num {
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-s);
+}

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>XYLON research · Stage &amp; mapping</title>
+<link rel="stylesheet" href="board.css" />
+</head>
+<body>
+<header>
+  <h1>Stage &amp; mapping</h1>
+  <p>How a psytrance stage is put together, how video mapping onto it works, and what that means for projecting XYLON onto a venue ceiling.</p>
+  <nav><a href="canopies.html">Canopies</a><a href="vj.html">VJ art</a><a class="on" href="mapping.html">Stage &amp; mapping</a></nav>
+</header>
+
+<section>
+  <h2>1 · Anatomy of a psytrance stage</h2>
+  <table>
+    <tr><th>Layer</th><th>What it is</th><th>Why it matters for visuals</th></tr>
+    <tr><td>Canopy</td><td>UV-printed lycra or spandex petals and triangles, stretched from masts, trees or truss over the dancefloor, often in 2–3 layers at different heights</td><td>The biggest surface in the space. Under black light the print glows on its own. Under projection, the light areas take the image and the black areas swallow it.</td></tr>
+    <tr><td>DJ booth / altar</td><td>The centrepiece the crowd faces: carved or 3D-printed sculpture, string art, mandala panels</td><td>The classic mapping target: hard shapes with clear edges, masked one by one</td></tr>
+    <tr><td>Deco</td><td>String art, hanging 3D forms (stars, mushrooms, sacred-geometry solids), banners on the sides</td><td>Small mapped "islands" that echo the main visual</td></tr>
+    <tr><td>UV light</td><td>UV LED bars and cannons washing the canopy and deco</td><td>Sets the base glow. Projection has to beat it, so keep projected blacks truly black.</td></tr>
+    <tr><td>Lights and lasers</td><td>Moving heads, washes, sometimes lasers through haze</td><td>They wash out projection. Mapped cues usually dim the stage lights to 30–50%.</td></tr>
+    <tr><td>Projection</td><td>One to several projectors on their own towers, aimed at the canopy, booth and deco; sometimes a dome or LED wall</td><td>The "screen" here is the stage itself, never a rectangle.</td></tr>
+    <tr><td>Sound</td><td>Stacks and subs in front of or under the booth</td><td>Bass shakes anything mounted near it. Projector towers stand apart from the stage scaffold so the image doesn't wobble.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>2 · How video mapping is done</h2>
+  <h3>1. Survey</h3><p>Measure the surfaces or build a quick 3D model (SketchUp or Blender) and pre-visualise the projector beams to check coverage, sight lines and shadows from the booth or deco.</p>
+  <h3>2. Choose the projectors</h3><p>Brightness scales with surface size, throw distance and ambient light. Vendor guides put festival-size surfaces (over about 5 m wide) at 6,000+ ANSI lumens per projector, and blended productions far higher. A dark, closed room needs much less. Pick the lens by throw ratio, so the image fills the surface from where the projector can actually hang.</p>
+  <h3>3. Place and overlap</h3><p>When several projectors cover one surface, overlap them by at least 15% (Resolume's recommendation) so the seam can be blended.</p>
+  <h3>4. Align</h3><p>Show a test card, then warp each output onto its surface. Use perspective warp (four corners) for flat panels, a linear grid for complex shapes, and Bezier handles for curved ones like a sagging lycra petal.</p>
+  <h3>5. Mask</h3><p>Cut the output to the exact outline of each petal, panel or sculpture, so no light spills onto the crowd, the truss or the sky. Masks are what turn "a projector pointed at a tent" into mapping.</p>
+  <h3>6. Blend</h3><p>Fade the overlap zones with edge blending, tuned with gamma (per colour channel), power (how steep the fade is) and luminance (brightness at the centre of the fade). Black-level compensation lifts the non-overlap blacks so the doubled black in the seam doesn't show as a grey band.</p>
+  <h3>7. Make content for the geometry</h3><p>Render to a template (a UV map) where every surface has its own region. Clips then land on the right petal automatically. Flat clips can be cut into slices per surface.</p>
+  <h3>8. Run it live</h3><p>A common rig has one or two VJ machines triggering clips and a master machine mixing their feeds and doing all the mapping. Tempo comes from Ableton Link, tap tempo or audio analysis, with a manual resync on the downbeat. Mapping presets switch by MIDI.</p>
+  <h3>9. Back up</h3><p>A second VJ machine, plus a blackout or pre-recorded feed in case the master crashes.</p>
+  <p>Tools: Resolume Arena (Advanced Output: slices, warps, masks, edge blending), MadMapper (surfaces, masks, grid warp), TouchDesigner (custom and generative work), HeavyM (beginner-friendly mapping).</p>
+</section>
+
+<section>
+  <h2>3 · Canopy and lycra specifics</h2>
+  <p>White or pale lycra takes projection best; dense UV prints compete with it. Stretch fabric moves with wind, rigging and bass, so keep content away from pixel-exact edges and feather the masks a little. Projecting from below at steep angles needs warping on every petal. Petals at different heights each get their own slice, which gives real depth because each layer can carry a different part of the music.</p>
+</section>
+
+<section>
+  <h2>4 · For XYLON on a venue ceiling</h2>
+  <h3>Simplest</h3><p>One projector on the floor or a low stand, pointing straight up through a short-throw lens, with XYLON full-screen in Chrome. Use the projector's own keystone or corner-pin, and keep its exhaust and cabling away from dancers. XYLON already centres its forms on black, which hides the edges of the frame on a dark ceiling.</p>
+  <h3>Mapped</h3><p>Send XYLON's window into MadMapper or Resolume (Syphon or NDI from a screen capture such as OBS) and warp, mask and blend there. This handles a ceiling with beams, ducts or a hung canopy.</p>
+  <h3>Built in (proposed)</h3><p>A small mapping mode inside XYLON: a corner-pin or grid warp of the WebGL output, plus petal-shaped masks drawn on top. That would let one laptop drive a whole canopy ceiling, with no extra software.</p>
+  <h3>New visual types for a mapped ceiling</h3><p><b>Canopy</b> looks whose petals match the real petals overhead. <b>Tunnel</b>, which reads as depth when you look straight up. <b>Geometry</b> line art for the sculpted parts. And per-layer audio, so each canopy layer listens to its own band.</p>
+</section>
+
+<section>
+  <h2>Sources</h2>
+  <ul>
+    <li><a href="https://resolume.com/article/54" target="_blank" rel="noopener">Resolume: Edge Blending</a>. 15% overlap, gamma, power, luminance, black-level compensation.</li>
+    <li><a href="https://resolume.com/article/52" target="_blank" rel="noopener">Resolume: Output Transformation</a>. Perspective, linear and Bezier warps, masks.</li>
+    <li><a href="https://resolume.com/article/21" target="_blank" rel="noopener">Resolume: Advanced Output</a></li>
+    <li><a href="https://resolume.com/blog/10112" target="_blank" rel="noopener">Resolume blog: Cubezoid, a projection-mapped stage at a Goa party</a>. Three projectors, VJ machines feeding a master mapping machine, UV-map content.</li>
+    <li><a href="https://resolume.com/article/63" target="_blank" rel="noopener">Resolume: Ableton Link</a> and <a href="https://resolume.com/article/38" target="_blank" rel="noopener">BPM sync</a></li>
+    <li><a href="https://madmapper.com/files/04-Masking.pdf" target="_blank" rel="noopener">MadMapper: Masking</a> and <a href="https://creativetechnologylab.github.io/Intro-to-Projection-Mapping-in-MadMapper" target="_blank" rel="noopener">Intro to Projection Mapping in MadMapper</a></li>
+    <li><a href="https://www.ticketfairy.com/blog/projection-surfaces-that-love-bass-stage-mapping-tips-for-bass-music-festivals" target="_blank" rel="noopener">Ticket Fairy: stage mapping tips for bass festivals</a>. Separate projector towers, dimming lights for mapped cues.</li>
+    <li><a href="https://www.heavym.net/projection-mapping-setup-from-first-test-to-professional-show/" target="_blank" rel="noopener">HeavyM: projection mapping setup</a></li>
+    <li><a href="https://www.4wall.com/help/help-how-many-lumens-projector-n-139" target="_blank" rel="noopener">4Wall: how many lumens</a> and <a href="https://seenebula.com/blogs/how-to-select/how-many-lumens-for-outdoor-projector" target="_blank" rel="noopener">outdoor lumen guide</a>. Rough brightness ranges (vendor guides; treat as estimates).</li>
+    <li><a href="https://2014.mappingfestival.com/en/events/conferenceblendydome/" target="_blank" rel="noopener">Mapping Festival: Blendy Dome VJ</a>. Fulldome VJing across up to six projectors.</li>
+  </ul>
+  <p>The anatomy table and the lycra notes summarise common practice at psytrance festivals. I found no single source for them; check them against the crew of the venue you use.</p>
+</section>
+<footer>XYLON research · December 2026</footer>
+</body>
+</html>
