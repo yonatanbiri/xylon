@@ -280,7 +280,7 @@ export function createSwarm(app, presetName) {
     const kickBass = sm.kbS;
     const playZoom = (0.68 + heat * 0.14 + breathAmt + kickBass * 0.1 + punch * (0.14 + heat * 0.16) + flood * 0.34 - (L.tension || 0) * 0.2) * look.zoom;
     // paused: ease once, straight down to a small calm size (a fixed target, so it never swells back)
-    const idleZoom = (P.idle.form === "lace" ? 0.62 * Math.max(look.zoom, 0.9) : 0.5 * look.zoom) * (1 + 0.035 * Math.sin(idleT * 0.8)); // a slow breath
+    const idleZoom = (P.idle.form === "lace" ? 0.3 * Math.max(look.zoom, 0.9) : 0.5 * look.zoom) * (1 + 0.035 * Math.sin(idleT * 0.8)); // a slow breath
     if (paused) zoom += (idleZoom - zoom) * Math.min(1, 0.09 * frameDt);
     else zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, (0.28 + heat * 0.12) * frameDt);
     const calm = P.calm;

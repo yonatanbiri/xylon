@@ -232,7 +232,7 @@ export function createEmber(app) {
     const kick = levels.kick || 0;
     const drop = levels.dropFlash || 0;
     const playZoom = Math.max(0.84, Math.min(1.24, (0.92 + heat * 0.14 + breath * (0.1 + heat * 0.08) + kick * 0.2 + (levels.bass || 0) * 0.1 + punch * 0.16 + drop * 0.12) * look.zoom));
-    const idleZoom = Math.max(0.56, Math.min(0.72, (0.62 + breath * 0.03) * look.zoom));
+    const idleZoom = Math.max(0.2, Math.min(0.3, (0.25 + breath * 0.012) * look.zoom)); // small, like the other pauses
     zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, ((0.52 + heat * 0.28 + kick * 0.16) * (1 - rest) + 0.62 * rest) * dt);
     spin += ((0.007 + heat * 0.018 + (levels.lead || 0) * 0.014 + punch * (0.028 + heat * 0.024)) * motion * look.spin + 0.0012 * rest * Math.max(look.spin, 0.6)) * dt;
 
