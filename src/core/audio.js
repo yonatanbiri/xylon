@@ -12,6 +12,7 @@
 
 import { spectrum } from "./spectrum.js";
 import { store } from "./util.js";
+import { log, describeError } from "./log.js";
 
 export const VISUAL_LEAD = 0.03; // s: show hits slightly early to cancel display latency
 const SYNC_KEY = "zenon:syncOffset";
@@ -59,6 +60,7 @@ export function createAudio(el, onWant = () => {}) {
   let lastProgressAt = 0;
   let lastReopen = 0;
   let onReopened = null;
+  let reopens = 0;
 
   function setGain(g) {
     gain = g;
@@ -107,6 +109,7 @@ export function createAudio(el, onWant = () => {}) {
     source = ctx.createMediaStreamSource(new MediaStream([track]));
     source.connect(delay);
     sourceTrack = track;
+    log("listen-attached", { outputLatency: ctx.outputLatency, baseLatency: ctx.baseLatency });
   }
 
   function listen() {
@@ -114,16 +117,18 @@ export function createAudio(el, onWant = () => {}) {
     try {
       if (!ctx) {
         ctx = new AudioContext();
+        ctx.addEventListener("statechange", () => log("listen-state", { state: ctx.state }));
         analyser = ctx.createAnalyser();
         analyser.fftSize = 2048;
         analyser.smoothingTimeConstant = 0.28;
         delay = ctx.createDelay(1);
         delay.connect(analyser);
       }
-      if (ctx.state !== "running") ctx.resume().catch(() => {});
+      if (ctx.state !== "running") ctx.resume().catch((error) => log("listen-resume-failed", describeError(error)));
       attach();
     } catch (error) {
       // no listening copy: the music map carries the visuals on its own
+      log("listen-failed", describeError(error));
     }
   }
 
@@ -140,18 +145,26 @@ export function createAudio(el, onWant = () => {}) {
   // the stream dropped or stalled: load it again and carry on from the same moment
   function reopen() {
     const at = reopenAt >= 0 ? reopenAt : el.currentTime || 0;
+    log("stream-reopen", { pos: Math.round(at * 100) / 100, error: el.error && el.error.code, ready: el.readyState, network: el.networkState });
     lastReopen = performance.now();
     lastProgressAt = lastReopen;
     reopenAt = at;
     if (onReopened) el.removeEventListener("loadedmetadata", onReopened);
     onReopened = () => {
       onReopened = null;
+      log("stream-reopened", { pos: Math.round(at * 100) / 100 });
       el.currentTime = at;
       reopenAt = -1;
       if (want) start().catch(() => {});
     };
     el.addEventListener("loadedmetadata", onReopened, { once: true });
-    el.load();
+    // ask for the stream afresh: the browser can hold on to a failed response for the same address
+    const src = el.currentSrc || el.src;
+    if (/^https?:/.test(src)) {
+      const url = new URL(src);
+      url.searchParams.set("r", String(++reopens));
+      el.src = url.href;
+    } else el.load();
   }
 
   function start() {
@@ -166,6 +179,7 @@ export function createAudio(el, onWant = () => {}) {
         if (want) ramp(1, FADE_IN);
       },
       (error) => {
+        log("play-rejected", describeError(error));
         // the browser wants a tap first (autoplay after a reload): stay paused, at full volume
         if (error && error.name === "NotAllowedError") {
           want = false;
@@ -178,6 +192,7 @@ export function createAudio(el, onWant = () => {}) {
   }
 
   function play() {
+    log("play-request", { pos: Math.round((el.currentTime || 0) * 100) / 100, ready: el.readyState });
     want = true;
     lastProgressAt = performance.now();
     listen();
@@ -197,6 +212,7 @@ export function createAudio(el, onWant = () => {}) {
   }
 
   function pause() {
+    log("pause-request", { pos: Math.round((el.currentTime || 0) * 100) / 100 });
     want = false;
     if (el.paused) return;
     ramp(0, FADE_OUT, () => {
@@ -209,6 +225,7 @@ export function createAudio(el, onWant = () => {}) {
   el.addEventListener("play", () => {
     // started by something else (media keys, the system's own controls): follow it
     if (!want) {
+      log("system-play");
       want = true;
       listen();
       onWant();
@@ -226,6 +243,7 @@ export function createAudio(el, onWant = () => {}) {
     // A pause that comes with a stream error is not one of those: the stream is reopened instead.
     setTimeout(() => {
       if (!want || !el.paused || el.error || reopenAt >= 0) return;
+      log("system-pause");
       want = false;
       onWant();
     }, 60);
@@ -237,8 +255,21 @@ export function createAudio(el, onWant = () => {}) {
     lastProgressAt = performance.now();
   });
   el.addEventListener("error", () => {
+    log("stream-error", { code: el.error && el.error.code, message: el.error && el.error.message, src: (el.currentSrc || "").slice(0, 80), want });
     if (want && performance.now() - lastReopen > 4000) reopen();
   });
+  // the element's own story, minus the every-frame noise
+  const pos = () => Math.round((el.currentTime || 0) * 100) / 100;
+  // seconds buffered ahead of the playhead
+  const ahead = () => {
+    const t = el.currentTime || 0;
+    for (let i = 0; i < el.buffered.length; i += 1) if (el.buffered.start(i) <= t && t <= el.buffered.end(i)) return Math.round(el.buffered.end(i) - t);
+    return 0;
+  };
+  for (const type of ["playing", "waiting", "stalled", "ended", "emptied", "seeked", "loadedmetadata"]) {
+    el.addEventListener(type, () => log(`media-${type}`, { pos: pos(), ready: el.readyState, ahead: ahead() }));
+  }
+  log("audio-mode", { listen: canListen ? "capture" : "map", fade: canFade });
   // watchdog: a failed stream is retried every 4 s, a stalled one after 9 s without progress
   setInterval(() => {
     if (!want || el.ended) return;

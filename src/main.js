@@ -1,5 +1,6 @@
 // XYLON: entry point. Builds the app, mounts the UI and resumes where a reload left off.
 
+import { watchPage, log } from "./core/log.js";
 import { createApp } from "./core/app.js";
 import { DEFAULT_LOOK, lookById } from "./looks/index.js";
 import { hydrateIcons } from "./ui/icons.js";
@@ -15,9 +16,11 @@ import { createOverlay } from "./ui/overlay.js";
 import { createKeys } from "./ui/keys.js";
 import { createSession } from "./ui/session.js";
 import { createPull } from "./ui/pull.js";
+import { createLogView } from "./ui/logview.js";
 
 const RESUME_KEY = "zenon:resume";
 
+watchPage();
 hydrateIcons();
 const audioEl = $("#audio");
 const app = createApp({ stage: $("#stage"), audioEl });
@@ -32,6 +35,8 @@ createOverlay(app);
 createKeys(app, { chrome, transport, volume });
 createSession(app, transport);
 createPull();
+createLogView();
+window.xylon = Object.assign(window.xylon || {}, { app }); // for the console: xylon.app.audio, xylon.app.look...
 
 // the page always opens on Prism; a ?look= link opens that look once, then the address is cleaned so
 // a reload is back on Prism
@@ -54,7 +59,8 @@ try {
   if (resume && resume.t > 0) {
     const apply = () => {
       audioEl.currentTime = resume.t;
-      if (resume.playing) app.play().catch(() => {});
+      log("resume", { pos: Math.round(resume.t), playing: resume.playing });
+    if (resume.playing) app.play().catch(() => {});
     };
     if (audioEl.readyState >= 1) apply();
     else audioEl.addEventListener("loadedmetadata", apply, { once: true });

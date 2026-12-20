@@ -8,10 +8,20 @@
     <link rel="stylesheet" href="styles/base.css" />
     <link rel="stylesheet" href="styles/components.css" />
     <link rel="stylesheet" href="styles/layout.css" />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <script>
+      // errors before the app starts (a script that fails to load) are kept for the event log (log.js)
+      window.__xylonEarly = [];
+      addEventListener("error", function (e) {
+        var t = e.target;
+        __xylonEarly.push({ at: new Date().toISOString(), type: "early-error", message: e.message || (t && (t.src || t.href)) || "error", source: e.filename });
+      }, true);
+    </script>
     <script type="module" src="src/main.js"></script>
     <!-- fetch everything the first frame needs at once, instead of module by module: the scripts, the
          sigil the point looks are made of and the small data files (the big music map follows on its own,
          so it doesn't hold up the first frame on a slow connection) -->
+    <link rel="modulepreload" href="src/core/log.js" />
     <link rel="modulepreload" href="src/core/spectrum.js" />
     <link rel="modulepreload" href="src/core/util.js" />
     <link rel="modulepreload" href="src/core/audio.js" />
@@ -43,6 +53,7 @@
     <link rel="modulepreload" href="src/ui/keys.js" />
     <link rel="modulepreload" href="src/ui/session.js" />
     <link rel="modulepreload" href="src/ui/pull.js" />
+    <link rel="modulepreload" href="src/ui/logview.js" />
     <link rel="preload" href="assets/sigil.jpg" as="image" fetchpriority="high" />
     <link rel="preload" href="data/tracks.json" as="fetch" crossorigin />
     <link rel="preload" href="data/music.json" as="fetch" crossorigin />

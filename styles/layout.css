@@ -350,3 +350,51 @@ body.live .overlay {
     opacity: 0;
   }
 }
+
+/* event log (open the site with #log): newest first, one line per event */
+.log-view {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-5) var(--edge);
+  background: rgba(0, 0, 0, 0.92);
+  color: var(--ink-3);
+  font-size: var(--fs-s);
+}
+.log-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+.log-tools {
+  display: flex;
+  gap: var(--sp-4);
+}
+.log-tools button:hover {
+  color: var(--ink-1);
+}
+.log-list {
+  flex: 1;
+  overflow: auto;
+  padding-top: var(--sp-3);
+}
+.log-list li {
+  display: grid;
+  grid-template-columns: 9ch 18ch 1fr;
+  gap: var(--sp-3);
+  padding: 3px 0;
+  line-height: 1.4;
+  word-break: break-all;
+}
+.log-list .time {
+  white-space: nowrap;
+}
+.log-list strong {
+  color: var(--ink-2);
+  font-weight: 500;
+}

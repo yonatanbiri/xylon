@@ -7,6 +7,7 @@
 
 import { SECTION, clamp01, smoothstep, lastIndexAtOrBefore, fetchData } from "./util.js";
 import { spectrum } from "./spectrum.js";
+import { log, describeError } from "./log.js";
 
 export function createMusic() {
   let map = null;
@@ -49,9 +50,11 @@ export function createMusic() {
         secType,
         secIdx,
       };
+      log("music-map-ready", { kicks: map.kickT.length, sections: map.sections.length });
     })
-    .catch(() => {
+    .catch((error) => {
       map = null;
+      log("music-map-failed", describeError(error));
     });
 
   Promise.all([fetchData("data/envelope.json"), fetchData("data/envelope.bin", "arrayBuffer")])

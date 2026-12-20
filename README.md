@@ -30,7 +30,8 @@ src/
     settings.js       per-look slider settings (saved), CONTROLS mapping
     drive.js          Dynamic mode: the music drives the slider values
     sigil.js          the point net sampled from assets/sigil.jpg
-    util.js           clamp, smoothstep, store, formatTime...
+    util.js           clamp, smoothstep, store, formatTime, fetchData (retries)...
+    log.js            the event log: errors, playback, stream, tracks, looks, slow frames
   gfx/
     flavour.js        per-track colour flavour, blended on track change
     points-gl.js      shared WebGL point renderer (MAX blend)
@@ -42,7 +43,8 @@ src/
     relic-shapes.js   Relic's endless shape families
   ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
                       volume, playlist, ident, visuals panel, overlay, keys,
-                      session (lock screen and media keys), pull (pull to refresh)
+                      session (lock screen and media keys), pull (pull to refresh),
+                      logview (the event log on screen, #log)
 data/                 tracks.json, music.json/bin, envelope.json/bin
 assets/sigil.jpg      the point source for every look
 analysis/             offline scripts that build data/ from the WAV
@@ -63,9 +65,17 @@ have none and draw that texture from the music map, so every browser follows the
 Pause and play fade over a fifth of a second, and a stream that stalls is reopened where it stopped.
 On touch screens, drag down on the visual to refresh.
 
+## Event log
+
+Everything that matters for a bug report is logged as it happens and kept across reloads in the
+browser (last 500 events): uncaught errors, failed loads and retries, play/pause requests, system
+pauses, stream errors, stalls and reopens, track and look changes, resolution steps, long frames and
+crashed frames (a look that throws no longer stops the loop). Shift+D downloads it; on a phone open
+`xylon.live/#log` to read, copy or save it; in the console, `xylon.log()`.
+
 ## Keys
 
-Space play/pause · F fullscreen · V visuals · L tracks · M mute · Esc close · `[` `]` sync −/+10 ms · `{` `}` ±50 ms · `\` reset sync · C canopy ink (swarm looks).
+Space play/pause · F fullscreen · V visuals · L tracks · M mute · Esc close · `[` `]` sync −/+10 ms · `{` `}` ±50 ms · `\` reset sync · C canopy ink (swarm looks) · Shift+D save the event log.
 
 ## Rebuilding the music map
 

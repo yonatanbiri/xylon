@@ -1,4 +1,6 @@
-// Small shared helpers: math, lookup, time formatting, storage.
+// Small shared helpers: math, lookup, time formatting, storage, data fetch.
+
+import { log, describeError } from "./log.js";
 
 export const SECTION = { none: 0, full: 1, break: 2, build: 3, groove: 4, fill: 5 };
 
@@ -67,7 +69,8 @@ export function fetchData(url, as = "json", tries = 4) {
       if (!response.ok) throw new Error(`${url}: ${response.status}`);
       return response[as]();
     })
-    .catch((error) =>
-      tries > 1 ? new Promise((resolve) => setTimeout(resolve, 1200)).then(() => fetchData(url, as, tries - 1)) : Promise.reject(error)
-    );
+    .catch((error) => {
+      log(tries > 1 ? "data-retry" : "data-failed", { url, ...describeError(error) });
+      return tries > 1 ? new Promise((resolve) => setTimeout(resolve, 1200)).then(() => fetchData(url, as, tries - 1)) : Promise.reject(error);
+    });
 }

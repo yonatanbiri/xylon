@@ -12,6 +12,7 @@ import { createSettings } from "./settings.js";
 import { createListener, PAUSED_LEVELS } from "./listen.js";
 import { createIntro } from "./intro.js";
 import { clamp, clamp01 } from "./util.js";
+import { log, describeError } from "./log.js";
 
 const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
 const SLOW_FRAME = 25; // ms: median frame time that counts as falling behind
@@ -71,6 +72,7 @@ export function createApp({ stage, audioEl }) {
     perf.frames.length = 0;
     app.look = look;
     app.applySettings();
+    log("look", { id: look.id });
     app.engine = look.create(app);
     resize(true);
     if (app.tracks.current >= 0) app.engine.track(app.tracks.current, true);
@@ -127,6 +129,7 @@ export function createApp({ stage, audioEl }) {
   const intro = createIntro();
 
   const onTrack = (index, first) => {
+    log("track", { index, number: app.tracks.list[index] && app.tracks.list[index].number, pos: Math.round(app.audio.position()) });
     app.engine.track(index, first);
     app.emit("track", index, first);
   };
@@ -156,7 +159,9 @@ export function createApp({ stage, audioEl }) {
     perf.frames.length = 0;
     if (perf.pending) {
       perf.pending = false;
-      if (median > perf.before * 0.9) {
+      const kept = median <= perf.before * 0.9;
+      log("render-scale", { level: perf.level, scale: SCALES[perf.level], before: Math.round(perf.before), after: Math.round(median), kept });
+      if (!kept) {
         perf.level -= 1;
         perf.locked = true;
         resize(true);
@@ -165,6 +170,7 @@ export function createApp({ stage, audioEl }) {
     }
     const next = perf.level + 1;
     if (median < SLOW_FRAME) return;
+    log("slow-frames", { median: Math.round(median), look: app.look.id, level: perf.level });
     if (next >= SCALES.length || baseDpr() * SCALES[next] < 1) {
       perf.locked = true;
       return;
@@ -175,10 +181,32 @@ export function createApp({ stage, audioEl }) {
     resize(true);
   }
 
+  // a look that throws must not stop the loop: the next frame is booked first, the error is logged
+  // (the first one in full, then a count every 10 s)
   let last = 0;
+  let crashes = 0;
+  let crashLoggedAt = -1e9;
+  function crashed(where, error, now) {
+    crashes += 1;
+    if (now - crashLoggedAt < 10000) return;
+    crashLoggedAt = now;
+    log("frame-crash", { where, look: app.look && app.look.id, count: crashes, ...describeError(error) });
+  }
+
   function frame(now) {
-    if (last) judge(now - last);
-    app.frameDt = last ? clamp((now - last) / (1000 / 60), 0.5, 3.2) : 1;
+    requestAnimationFrame(frame);
+    try {
+      step(now);
+    } catch (error) {
+      crashed("loop", error, now);
+    }
+  }
+
+  function step(now) {
+    const interval = last ? now - last : 0;
+    if (interval > 400 && !document.hidden && !audioEl.paused) log("long-frame", { ms: Math.round(interval), look: app.look.id });
+    if (last) judge(interval);
+    app.frameDt = last ? clamp(interval / (1000 / 60), 0.5, 3.2) : 1;
     last = now;
     let levels = app.intro ? intro(app.frameDt) : PAUSED_LEVELS;
     if (!audioEl.paused) {
@@ -188,10 +216,14 @@ export function createApp({ stage, audioEl }) {
     app.levels = levels;
     const goal = restGoal(audioEl, levels);
     app.rest += (goal - app.rest) * Math.min(1, (goal < app.rest ? 0.42 : goal > 0.6 ? 0.18 : 0.16) * app.frameDt);
-    app.engine.frame(levels);
+    // the look draws on its own: if it throws, the clock, tracks and controls carry on
+    try {
+      app.engine.frame(levels);
+    } catch (error) {
+      crashed("look", error, now);
+    }
     app.tracks.update(app.audio.position(), onTrack);
     app.emit("tick", levels);
-    requestAnimationFrame(frame);
   }
 
   app.start = (lookId) => {
