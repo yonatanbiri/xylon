@@ -44,8 +44,8 @@ src/
   ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
                       volume, playlist, ident, visuals panel, overlay, keys,
                       session (lock screen and media keys), pull (pull to refresh),
-                      logview (the event log on screen, #log), loading (until the
-                      visuals and the stream are ready; the stream status after a play)
+                      logview (the event log on screen, #log), loading (the seed that
+                      grows with the download, ~10 s of the mix; the stream status after a play)
 data/                 tracks.json, music.json/bin, envelope.json/bin
 assets/sigil.jpg      the point source for every look
 analysis/             offline scripts that build data/ from the WAV

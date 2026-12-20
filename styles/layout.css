@@ -300,24 +300,26 @@ body.live.panel-open .dock {
   white-space: nowrap;
 }
 
-/* loading: a line breathes at the centre while the page and the stream get ready, then it resolves
-   into the opening visual, which grows in with the play button (ui/loading.js) */
+/* loading: the opening visual starts as a small seed at the centre and grows with the download
+   (--load, 0 to 1), a tiny "loading" under it; then it blooms to full size with the play button
+   (ui/loading.js). After a play, a wait for the stream shows at the top. */
 .loading-mark,
 .stream-status {
   position: fixed;
   z-index: 8;
-  display: grid;
-  justify-items: center;
-  gap: var(--sp-3);
   margin: 0;
-  color: var(--ink-3);
+  color: var(--ink-4);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--track-l);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.5s ease;
+  transition: opacity 0.6s ease;
 }
 .loading-mark {
-  inset: 0;
-  place-content: center;
+  left: 0;
+  right: 0;
+  top: calc(50% + 13vmin);
+  text-align: center;
 }
 body.loading .loading-mark {
   opacity: 1;
@@ -325,6 +327,9 @@ body.loading .loading-mark {
 .stream-status {
   top: var(--sp-4);
   left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
   transform: translateX(-50%);
 }
 body.buffering .stream-status {
@@ -332,7 +337,7 @@ body.buffering .stream-status {
 }
 .loading-line {
   display: block;
-  width: 64px;
+  width: 40px;
   height: 1px;
   background: currentColor;
   animation: loading-breathe 1.6s ease-in-out infinite;
@@ -349,11 +354,10 @@ body.buffering .stream-status {
   }
 }
 canvas {
-  transition: opacity 0.9s ease, transform 1.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 body.loading canvas {
-  opacity: 0;
-  transform: scale(0.5);
+  transform: scale(calc(0.08 + 0.42 * var(--load, 0)));
 }
 body.loading .overlay-play {
   opacity: 0;
