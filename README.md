@@ -41,13 +41,14 @@ src/
     ember.js          Ember
     relic.js          Relic
     relic-shapes.js   Relic's endless shape families
+    portal.js         Portal: a sculpted geodesic dome of lit pyramids in black leading, a finer web behind the glass, per pixel on the GPU (C: petals)
   ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
                       volume, playlist, ident, visuals panel, overlay, keys,
                       session (lock screen and media keys), pull (pull to refresh),
                       logview (the event log on screen, #log), loading (the seed that
                       grows with the download, ~10 s of the mix; the stream status after a play)
 data/                 tracks.json, music.json/bin, envelope.json/bin
-assets/sigil.jpg      the point source for every look
+assets/sigil.jpg      the point source for the point looks (Portal draws its own geometry)
 analysis/             offline scripts that build data/ from the WAV
 research/             canopy board, VJ art board, stage and mapping notes
 archive/legacy-app/   the previous app and every restore-v* build, untouched
