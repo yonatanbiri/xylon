@@ -6,7 +6,6 @@ import { store } from "../core/util.js";
 const KEY = "zenonVolume";
 
 export function createVolume(app) {
-  const el = app.audio.el;
   const root = $("#volume");
   const button = $("button", root);
   const saved = store.get(KEY, null) || {};
@@ -16,7 +15,7 @@ export function createVolume(app) {
   root.append(fader);
 
   function apply() {
-    el.volume = muted ? 0 : level;
+    app.audio.setVolume(muted ? 0 : level);
     setRange(fader, muted ? 0 : level);
     const silent = muted || level === 0;
     button.classList.toggle("is-alt", silent);

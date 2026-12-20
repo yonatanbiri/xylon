@@ -76,6 +76,36 @@ body.tracks-open .corner-right {
   transition-duration: 0.12s;
 }
 
+/* pull to refresh (touch screens): a label and a hairline that fills as you pull */
+.pull {
+  position: fixed;
+  top: var(--sp-4);
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, calc(var(--pull, 0) * 24px - 6px));
+  transition: opacity var(--t-fast) ease, color var(--t-fast) ease;
+}
+.pull.on {
+  opacity: 1;
+}
+.pull.armed {
+  color: var(--ink-2);
+}
+.pull-bar {
+  display: block;
+  width: 64px;
+  height: 1px;
+  background: linear-gradient(to right, var(--ink-3) calc(var(--pull, 0) * 100%), var(--ink-6) calc(var(--pull, 0) * 100%));
+}
+.pull.armed .pull-bar {
+  background: var(--ink-2);
+}
+
 /* now playing: fades in over 1.6 s, holds 10 s, fades out over 2.4 s */
 .ident {
   position: fixed;

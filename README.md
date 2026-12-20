@@ -18,11 +18,14 @@ styles/
 src/
   main.js             wires the app and UI together; opens on Prism
   core/               no DOM, no drawing
-    app.js            the frame loop: levels -> rest -> look.frame -> tracks -> "tick"
-    audio.js          audio graph, output-latency offset, sync nudge ([ ] { } \)
-    music.js          precomputed music map (kicks, bands, sections, drops, tempo)
+    app.js            the frame loop: levels -> rest -> look.frame -> tracks -> "tick";
+                      steps the resolution down if a device can't keep up
+    audio.js          playback straight from <audio> (keeps going locked or in the background),
+                      pause/play fades, stall recovery, the listening copy, sync nudge ([ ] { } \)
+    music.js          precomputed music map (kicks, bands, sections, drops, tempo), and the
+                      texture it stands in with where there is no listening copy (Safari, Firefox)
     listen.js         live analyser + music map -> the levels every look reads
-    spectrum.js       24 log bands from the live FFT
+    spectrum.js       24 log bands from the live FFT (or from the map)
     tracks.js         track list and current track
     settings.js       per-look slider settings (saved), CONTROLS mapping
     drive.js          Dynamic mode: the music drives the slider values
@@ -38,7 +41,8 @@ src/
     relic.js          Relic
     relic-shapes.js   Relic's endless shape families
   ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
-                      volume, playlist, ident, visuals panel, overlay, keys
+                      volume, playlist, ident, visuals panel, overlay, keys,
+                      session (lock screen and media keys), pull (pull to refresh)
 data/                 tracks.json, music.json/bin, envelope.json/bin
 assets/sigil.jpg      the point source for every look
 analysis/             offline scripts that build data/ from the WAV
@@ -48,7 +52,16 @@ archive/legacy-app/   the previous app and every restore-v* build, untouched
 
 ## Adding a look
 
-Write `src/looks/<name>.js` exporting `create<Name>(app)`, returning `{ look, frame(levels), resize, play, track, key, dispose }`. Then add an entry to `LOOKS` in `src/looks/index.js`, with the sliders it uses and its Reset defaults.
+Write `src/looks/<name>.js` exporting `create<Name>(app)`, returning `{ look, frame(levels), resize, play, track, key, dispose }`. Then add an entry to `LOOKS` in `src/looks/index.js`, with the sliders it uses and its Reset defaults, and a `modulepreload` line for the new file in `index.html` (it loads with the rest instead of after them).
+
+## Playback
+
+The mix plays straight from the `<audio>` element, so it keeps playing with the phone locked or the
+browser in the background; the lock screen shows the track with play, pause, previous and next track.
+The visuals listen to a copy of the sound (`captureStream`, Chrome/Edge/Android); Safari and Firefox
+have none and draw that texture from the music map, so every browser follows the same kicks and bands.
+Pause and play fade over a fifth of a second, and a stream that stalls is reopened where it stopped.
+On touch screens, drag down on the visual to refresh.
 
 ## Keys
 

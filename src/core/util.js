@@ -58,3 +58,16 @@ export const store = {
     }
   },
 };
+
+// fetch a data file, retrying a few times: a dropped request on a phone must not leave the visuals
+// without their music map for the whole visit
+export function fetchData(url, as = "json", tries = 4) {
+  return fetch(url)
+    .then((response) => {
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      return response[as]();
+    })
+    .catch((error) =>
+      tries > 1 ? new Promise((resolve) => setTimeout(resolve, 1200)).then(() => fetchData(url, as, tries - 1)) : Promise.reject(error)
+    );
+}

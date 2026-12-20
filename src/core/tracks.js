@@ -1,12 +1,13 @@
 // Track list (cue times, artists, links) and the current track. update() runs once per frame and
 // fires onChange(index, first) when the playhead crosses into another track.
 
+import { fetchData } from "./util.js";
+
 export function createTracks() {
   const state = {
     list: [],
     current: -1,
-    loaded: fetch("data/tracks.json")
-      .then((r) => r.json())
+    loaded: fetchData("data/tracks.json")
       .then((data) => {
         state.list = data.tracks || [];
       })

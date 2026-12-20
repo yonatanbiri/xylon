@@ -1,6 +1,9 @@
 // The app: owns audio, music map, tracks, settings and the current look, and runs the frame loop.
 // Each frame: levels (map at the audible time + live texture) -> rest (0 playing, 1 paused/silent)
 // -> look.frame -> track change -> "tick" for the UI. Looks swap with setLook(id).
+// Render scale: full device resolution (up to 2x) unless the device can't keep up. While playing,
+// frames slower than ~40 fps step the canvas resolution down until they aren't; a step that doesn't
+// help (a 30 fps cap, a busy processor) is undone and the scale stays put. A new look starts sharp.
 
 import { createAudio } from "./audio.js";
 import { createMusic } from "./music.js";
@@ -9,6 +12,10 @@ import { createSettings } from "./settings.js";
 import { createListener, PAUSED_LEVELS } from "./listen.js";
 import { createIntro } from "./intro.js";
 import { clamp, clamp01 } from "./util.js";
+
+const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
+const SLOW_FRAME = 25; // ms: median frame time that counts as falling behind
+const JUDGE_FRAMES = 90;
 import { LOOKS, lookById } from "../looks/index.js";
 
 // how "at rest" the scene should be: 1 when paused or silent, 0 when the music is heard
@@ -27,7 +34,7 @@ export function createApp({ stage, audioEl }) {
   const app = {
     stage,
     looks: LOOKS,
-    audio: createAudio(audioEl),
+    audio: createAudio(audioEl, () => app.emit("intent")),
     music: createMusic(),
     tracks: createTracks(),
     settings: createSettings(),
@@ -53,10 +60,15 @@ export function createApp({ stage, audioEl }) {
     app.lookDynamic = app.settings.get(app.look).dynamic !== false;
   };
 
+  const perf = { level: 0, locked: false, pending: false, before: 0, frames: [] };
+  const baseDpr = () => Math.min(window.devicePixelRatio || 1, 2);
+
   app.setLook = (id) => {
     const look = lookById(id) || LOOKS[0];
     if (app.look === look) return;
     if (app.engine) app.engine.dispose();
+    Object.assign(perf, { level: 0, locked: false, pending: false });
+    perf.frames.length = 0;
     app.look = look;
     app.applySettings();
     app.engine = look.create(app);
@@ -65,19 +77,31 @@ export function createApp({ stage, audioEl }) {
     app.emit("look", look);
   };
 
-  app.play = async () => {
-    await app.audio.play();
-    app.emit("started");
+  // "intent" fires the moment play or pause is asked for, so the button answers before the fade ends
+  app.play = () => {
+    const started = app.audio.play();
+    app.emit("intent");
+    return started.then(
+      () => app.emit("started"),
+      (error) => {
+        app.emit("intent");
+        throw error;
+      }
+    );
   };
-
-  app.toggle = () => (audioEl.paused ? app.play() : audioEl.pause());
+  app.pause = () => {
+    app.audio.pause();
+    app.emit("intent");
+  };
+  // by what was asked, not el.paused, which trails a pause by its short fade
+  app.toggle = () => (app.audio.wanted ? (app.pause(), Promise.resolve()) : app.play().catch(() => {}));
 
   function resize(force) {
     const rect = stage.getBoundingClientRect();
     const v = app.view;
     const width = Math.max(1, Math.round(rect.width));
     const height = Math.max(1, Math.round(rect.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.max(1, baseDpr() * SCALES[perf.level]);
     const changed = width !== v.width || height !== v.height || dpr !== v.dpr;
     if (!changed && !force) return;
     Object.assign(v, { width, height, dpr, pxW: Math.floor(width * dpr), pxH: Math.floor(height * dpr) });
@@ -102,13 +126,58 @@ export function createApp({ stage, audioEl }) {
   });
   const intro = createIntro();
 
+  const onTrack = (index, first) => {
+    app.engine.track(index, first);
+    app.emit("track", index, first);
+  };
+  // with the screen locked or the tab hidden there are no frames: follow the tracks from the element's
+  // own clock so the lock screen still names the one playing
+  audioEl.addEventListener("timeupdate", () => {
+    if (document.hidden) app.tracks.update(app.audio.position(), onTrack);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) last = 0; // the first frame back is not one long frame
+  });
+
   function listen() {
     const profile = app.look.listen || "standard";
     return (listeners[profile] || (listeners[profile] = createListener(app, profile)))();
   }
 
+  // falling behind while playing? step the resolution down, and keep the step only if it helped
+  function judge(interval) {
+    if (perf.locked || audioEl.paused || document.hidden || interval > 250) {
+      perf.frames.length = 0;
+      return;
+    }
+    perf.frames.push(interval);
+    if (perf.frames.length < JUDGE_FRAMES) return;
+    const median = perf.frames.sort((a, b) => a - b)[JUDGE_FRAMES >> 1];
+    perf.frames.length = 0;
+    if (perf.pending) {
+      perf.pending = false;
+      if (median > perf.before * 0.9) {
+        perf.level -= 1;
+        perf.locked = true;
+        resize(true);
+      }
+      return;
+    }
+    const next = perf.level + 1;
+    if (median < SLOW_FRAME) return;
+    if (next >= SCALES.length || baseDpr() * SCALES[next] < 1) {
+      perf.locked = true;
+      return;
+    }
+    perf.before = median;
+    perf.level = next;
+    perf.pending = true;
+    resize(true);
+  }
+
   let last = 0;
   function frame(now) {
+    if (last) judge(now - last);
     app.frameDt = last ? clamp((now - last) / (1000 / 60), 0.5, 3.2) : 1;
     last = now;
     let levels = app.intro ? intro(app.frameDt) : PAUSED_LEVELS;
@@ -120,10 +189,7 @@ export function createApp({ stage, audioEl }) {
     const goal = restGoal(audioEl, levels);
     app.rest += (goal - app.rest) * Math.min(1, (goal < app.rest ? 0.42 : goal > 0.6 ? 0.18 : 0.16) * app.frameDt);
     app.engine.frame(levels);
-    app.tracks.update(audioEl.currentTime || 0, (index, first) => {
-      app.engine.track(index, first);
-      app.emit("track", index, first);
-    });
+    app.tracks.update(app.audio.position(), onTrack);
     app.emit("tick", levels);
     requestAnimationFrame(frame);
   }

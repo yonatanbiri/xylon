@@ -13,6 +13,8 @@ import { createIdent } from "./ui/ident.js";
 import { createVisuals } from "./ui/visuals.js";
 import { createOverlay } from "./ui/overlay.js";
 import { createKeys } from "./ui/keys.js";
+import { createSession } from "./ui/session.js";
+import { createPull } from "./ui/pull.js";
 
 const RESUME_KEY = "zenon:resume";
 
@@ -28,6 +30,8 @@ createIdent(app);
 createVisuals(app, chrome);
 createOverlay(app);
 createKeys(app, { chrome, transport, volume });
+createSession(app, transport);
+createPull();
 
 // the page always opens on Prism; a ?look= link opens that look once, then the address is cleaned so
 // a reload is back on Prism
@@ -39,7 +43,7 @@ app.start(lookById(wanted) ? wanted : DEFAULT_LOOK);
 // keep the mix going across reloads in this tab: position and play state
 window.addEventListener("pagehide", () => {
   try {
-    sessionStorage.setItem(RESUME_KEY, JSON.stringify({ t: audioEl.currentTime || 0, playing: !audioEl.paused }));
+    sessionStorage.setItem(RESUME_KEY, JSON.stringify({ t: app.audio.position(), playing: app.audio.wanted }));
   } catch (error) {
     // storage unavailable: nothing to resume
   }

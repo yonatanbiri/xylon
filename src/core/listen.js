@@ -88,7 +88,8 @@ export function createListener(app, profile = "standard") {
   }
 
   return function read() {
-    if (!audio.read()) return SILENT;
+    // no listening copy (Safari, Firefox, or not started yet): the map draws the texture
+    if (!audio.read()) return music.ready ? { ...SILENT, ...music.texture(audio.audibleTime(), app.frameDt, wave, freq) } : SILENT;
     const frameDt = app.frameDt;
     const kickBand = bandStats(35, 110);
     const bassBand = bandStats(80, 240);
@@ -159,7 +160,8 @@ export function createListener(app, profile = "standard") {
       hatN = clamp01(hatAbs * 0.34 + hatRel * 0.66);
     }
     const raw = clamp01(rmsN * 0.74 + kickRel * 0.12 + leadN * 0.08 + hatRel * 0.06);
-    const shaped = music.waveShape(audio.el.currentTime || 0, tracks.list[tracks.indexAt(audio.el.currentTime || 0)]);
+    const now = audio.position();
+    const shaped = music.waveShape(now, tracks.list[tracks.indexAt(now)]);
     const waveN = shaped ? shaped.energy : raw;
     let instant;
     if (ember) {

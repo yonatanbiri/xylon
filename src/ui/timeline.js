@@ -57,7 +57,7 @@ export function createTimeline(app) {
 
   app.on("tick", () => {
     if (seeking || !duration()) return;
-    setRange(seek, Math.round((el.currentTime / duration()) * 1000));
-    showTime(el.currentTime);
+    setRange(seek, Math.round((app.audio.position() / duration()) * 1000));
+    showTime(app.audio.position());
   });
 }

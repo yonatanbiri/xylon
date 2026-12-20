@@ -2,9 +2,11 @@
 // clock, six band envelopes at 100 Hz, sections (full / break / build / groove / fill), drops and a
 // tempo grid. Plus the older loudness envelope (envelope.bin) used for waveform shaping.
 // levels() turns the map into this frame's musical levels, read at the audible time, so hits land
-// exactly with the sound.
+// exactly with the sound. texture() stands in for the live analyser where the browser has no
+// listening copy (Safari, Firefox): spectrum, lead pitch, lead notes and loudness from the same bands.
 
-import { SECTION, clamp01, smoothstep, lastIndexAtOrBefore } from "./util.js";
+import { SECTION, clamp01, smoothstep, lastIndexAtOrBefore, fetchData } from "./util.js";
+import { spectrum } from "./spectrum.js";
 
 export function createMusic() {
   let map = null;
@@ -16,10 +18,7 @@ export function createMusic() {
   let energyNow = 0.1;
   let dropFlash = 0;
 
-  const loaded = Promise.all([
-    fetch("data/music.json").then((r) => r.json()),
-    fetch("data/music.bin").then((r) => r.arrayBuffer()),
-  ])
+  const loaded = Promise.all([fetchData("data/music.json"), fetchData("data/music.bin", "arrayBuffer")])
     .then(([meta, buffer]) => {
       const view = new DataView(buffer);
       if (String.fromCharCode(...new Uint8Array(buffer, 0, 4)) !== "ZMU1") return;
@@ -55,7 +54,7 @@ export function createMusic() {
       map = null;
     });
 
-  Promise.all([fetch("data/envelope.json").then((r) => r.json()), fetch("data/envelope.bin").then((r) => r.arrayBuffer())])
+  Promise.all([fetchData("data/envelope.json"), fetchData("data/envelope.bin", "arrayBuffer")])
     .then(([meta, buffer]) => {
       const view = new DataView(buffer);
       if (String.fromCharCode(...new Uint8Array(buffer, 0, 4)) !== "GVZ1") return;
@@ -202,6 +201,65 @@ export function createMusic() {
     };
   }
 
+  // the live analyser's extras, drawn from the map: what Safari and Firefox see instead of a listening
+  // copy. Fills the shared spectrum, and the raw FFT bins and waveform the looks read directly: a
+  // stand-in waveform of four voices (sub, bass, low-mid, mid) at the bands' levels plus hat noise,
+  // rolling on in phase from frame to frame like the real one
+  const tex = { leadAvg: 0.1, leadHold: 0, leadFlash: 0, leadPitch: 0.5 };
+  const six = new Float32Array(6);
+  const VOICES = [52, 118, 420, 1500]; // Hz
+  const phase = new Float64Array(4);
+  const amps = new Float32Array(4);
+  const RATE = 48000;
+  const TAU = Math.PI * 2;
+  const logLo = Math.log(28);
+  const logSpan = Math.log(16000) - logLo;
+  function texture(t, frameDt, wave, freq) {
+    six[0] = band("sub", t);
+    six[1] = band("bass", t);
+    six[2] = band("lowmid", t);
+    six[3] = band("mid", t);
+    six[4] = band("presence", t);
+    six[5] = band("high", t);
+    spectrum.fromBands(six);
+    if (freq) {
+      const hzPerBin = RATE / 2 / freq.length;
+      for (let i = 0; i < freq.length; i += 1) {
+        const r = (Math.log((i + 0.5) * hzPerBin) - logLo) / logSpan;
+        const v = r < 0 ? spectrum.at(0) * 0.7 : r > 1 ? spectrum.at(1) * Math.max(0, 1 - (r - 1) * 6) : spectrum.at(r);
+        freq[i] = Math.round(v * 255);
+      }
+    }
+    if (wave) {
+      const ki = lastIndexAtOrBefore(map.kickT, t);
+      const kick = ki >= 0 && t - map.kickT[ki] < 0.5 ? Math.exp(-(t - map.kickT[ki]) / 0.1) : 0;
+      amps[0] = 0.4 * six[0] + 0.3 * kick;
+      amps[1] = 0.26 * six[1];
+      amps[2] = 0.12 * six[2];
+      amps[3] = 0.07 * six[3];
+      const dt = frameDt / 60;
+      for (let v = 0; v < 4; v += 1) phase[v] = (phase[v] + TAU * VOICES[v] * dt) % TAU;
+      const noise = 0.1 * six[5];
+      for (let i = 0; i < wave.length; i += 1) {
+        let x = (Math.random() - 0.5) * noise;
+        for (let v = 0; v < 4; v += 1) x += amps[v] * Math.sin(phase[v] + (TAU * VOICES[v] * i) / RATE);
+        wave[i] = 128 + Math.max(-127, Math.min(127, Math.round(x * 127)));
+      }
+    }
+    const loud = clamp01(six[0] * 0.3 + six[1] * 0.25 + six[2] * 0.15 + six[3] * 0.15 + six[5] * 0.15);
+    const lead = clamp01(six[3] * 0.7 + six[4] * 0.3);
+    tex.leadAvg += (lead - tex.leadAvg) * Math.min(1, 0.12 * frameDt);
+    const leadNote = tex.leadHold <= 0 && lead > tex.leadAvg * 1.12 && lead > 0.14;
+    if (leadNote) {
+      tex.leadHold = 3;
+      tex.leadFlash = 0.55 + lead * 0.45;
+    }
+    if (tex.leadHold > 0) tex.leadHold -= frameDt;
+    tex.leadFlash *= Math.pow(0.86, frameDt);
+    tex.leadPitch += (clamp01(0.5 + (six[4] - six[3]) * 0.9) - tex.leadPitch) * Math.min(1, 0.3 * frameDt);
+    return { rms: 0.03 + loud * 0.3, leadPitch: tex.leadPitch, leadFlash: tex.leadFlash, leadNote, wave: loud };
+  }
+
   return {
     loaded,
     get ready() {
@@ -209,5 +267,6 @@ export function createMusic() {
     },
     waveShape,
     levels,
+    texture,
   };
 }

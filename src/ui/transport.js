@@ -15,7 +15,7 @@ export function createTransport(app) {
   const step = (delta) => seekToTrack(Math.max(0, Math.min(tracks.list.length - 1, tracks.indexAt(el.currentTime || 0) + delta)));
 
   function syncPlay() {
-    const playing = !el.paused;
+    const playing = app.audio.wanted;
     playBtn.classList.toggle("is-alt", playing);
     playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
   }
@@ -34,9 +34,10 @@ export function createTransport(app) {
   fullBtn.addEventListener("click", toggleFull);
   el.addEventListener("play", syncPlay);
   el.addEventListener("pause", syncPlay);
+  app.on("intent", syncPlay);
   document.addEventListener("fullscreenchange", syncFull);
   syncPlay();
   syncFull();
 
-  return { seekToTrack, toggleFull };
+  return { seekToTrack, step, toggleFull };
 }

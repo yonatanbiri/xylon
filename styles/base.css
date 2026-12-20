@@ -10,6 +10,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none; /* our own pull-to-refresh (pull.js) is the only one */
   background: #000;
   color: var(--ink-2);
   font-family: var(--font);
