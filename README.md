@@ -91,6 +91,8 @@ node analysis/export-music.mjs <workdir> data/tracks.json data
 The site is static and is meant to be served by GitHub Pages from `main` of an `xylon` repo on
 your GitHub account (custom domain in `CNAME`). DNS at GoDaddy: four A records for `@` to
 185.199.108.153, .109.153, .110.153, .111.153 and a CNAME `www` to `<your-account>.github.io`.
+Pages lets browsers keep each file for 10 minutes, so every release raises `?v=` on the styles and
+`src/main.js` in `index.html`: a phone that kept the old page never pairs it with new files, or the reverse.
 
 The mix is not in the repo (1.2 GB). It is published as the GitHub release asset
 `mixV1.wav` and streamed to the hosted player through `https://xylon-mix.savory-channel.workers.dev/mixV1.wav`,
