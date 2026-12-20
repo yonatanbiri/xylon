@@ -99,10 +99,11 @@ export function createApp({ stage, audioEl }) {
   app.toggle = () => (app.audio.wanted ? (app.pause(), Promise.resolve()) : app.play().catch(() => {}));
 
   function resize(force) {
-    const rect = stage.getBoundingClientRect();
     const v = app.view;
-    const width = Math.max(1, Math.round(rect.width));
-    const height = Math.max(1, Math.round(rect.height));
+    // layout size, not the bounding rect: the loader scales the canvas with a transform, and that
+    // scaled rect must not become the drawing-buffer size
+    const width = Math.max(1, Math.round(stage.clientWidth));
+    const height = Math.max(1, Math.round(stage.clientHeight));
     const dpr = Math.max(1, baseDpr() * SCALES[perf.level]);
     const changed = width !== v.width || height !== v.height || dpr !== v.dpr;
     if (!changed && !force) return;
