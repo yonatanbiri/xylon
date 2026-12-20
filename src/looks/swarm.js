@@ -193,10 +193,13 @@ export function createSwarm(app, presetName) {
     // frame mode (Prism): on pause the look keeps the music's last state and plays on in slow motion,
     // so the pause is a small, living frame of what was on screen (a typical groove before any play)
     const frameMode = P.idle.form === "frame";
-    const hold = frameMode && paused;
+    // before the first play: the look lives small on the intro heartbeat (Prism and Canopy alike)
+    const introMode = paused && !!app.intro;
+    const moving = !paused || introMode;
+    const hold = frameMode && paused && !introMode;
     // Pause shrinks Prism, but the scene stays the same living form instead of falling to rest.
-    const sceneRest = frameMode ? rest * 0.18 : rest;
-    const lvRate = paused ? (hold ? 0 : Math.min(1, 0.085 * frameDt)) : 1;
+    const sceneRest = introMode ? rest * 0.3 : frameMode ? rest * 0.18 : rest;
+    const lvRate = moving ? 1 : hold ? 0 : Math.min(1, 0.085 * frameDt);
     const lv = sm.lv || (sm.lv = frameMode
       ? { kick: 0, bass: 0.5, pad: 0.42, lead: 0.4, hats: 0.32, treble: 0.3, leadPitch: 0.5, leadFlash: 0, beatLen: 60 / 145 }
       : { kick: 0, bass: 0, pad: 0, lead: 0, hats: 0, treble: 0, leadPitch: 0.5, leadFlash: 0, beatLen: 60 / 145 });
@@ -217,13 +220,21 @@ export function createSwarm(app, presetName) {
     const trebleL = lv.treble;
     const leadPitch = lv.leadPitch;
     const leadNote = !!L.leadNote;
-    const beatNow = !!L.beat && !paused;
+    const beatNow = !!L.beat && moving;
     sinceKickT = beatNow ? 0 : sinceKickT + frameDt / 60;
 
     const progress = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
-    flavour.blend(Math.min(1, (paused ? 0.14 : 0.1) * frameDt));
-    const glide = hold ? 0 : Math.min(1, (paused ? 0.085 : 0.4) * frameDt);
-    if (frameMode && !sm.played) {
+    // the intro walks through the tracks' forms: a new one every 8 heartbeats, its fold count
+    // changing on the beat itself
+    const tl = app.tracks;
+    if (introMode && L.beat && L.count > 0 && L.count % 8 === 0 && tl.list.length > 1) {
+      sm.introTrack = ((sm.introTrack == null ? Math.max(0, tl.current) : sm.introTrack) + 1) % tl.list.length;
+      flavour.setTrack(tl.list[sm.introTrack], sm.introTrack, false);
+      flavour.snap(["folds"]);
+    }
+    flavour.blend(Math.min(1, (introMode ? 0.03 : paused ? 0.14 : 0.1) * frameDt));
+    const glide = hold ? 0 : Math.min(1, (introMode ? 0.2 : paused ? 0.085 : 0.4) * frameDt);
+    if (frameMode && !sm.played && !introMode) {
       if (paused) {
         sm.heat = 0.55;
         sm.live = 0.5;
@@ -237,8 +248,8 @@ export function createSwarm(app, presetName) {
     const wait = sceneRest;
 
     // beat clock, frozen on pause; each real kick pulls it onto the beat over ~0.15 s
-    beatPos += (frameDt / 60 / lv.beatLen) * (paused ? 0.3 : 1);
-    if (beatNow) sm.beatCorr = -(beatPos - Math.round(beatPos)) * 0.7;
+    beatPos += (frameDt / 60 / lv.beatLen) * (introMode ? 0.25 : moving ? 1 : 0.3);
+    if (beatNow && !introMode) sm.beatCorr = -(beatPos - Math.round(beatPos)) * 0.7;
     if (sm.beatCorr) {
       const c = sm.beatCorr * Math.min(1, 0.12 * frameDt);
       beatPos += c;
@@ -266,7 +277,7 @@ export function createSwarm(app, presetName) {
     // between kicks (breakdowns) the colour keeps flowing with the pads and lead
     hueFlowTarget += (0.05 + padL * 0.25 + leadL * 0.35) * (1 - sceneRest) * frameDt;
     hueFlow += (hueFlowTarget - hueFlow) * Math.min(1, 0.09 * frameDt);
-    punch *= Math.pow(paused ? 0.28 : 0.76, frameDt);
+    punch *= Math.pow(moving ? 0.76 : 0.28, frameDt);
 
     // zoom breathing, phase-locked to the bar (out on the downbeat) while kicks play
     const beatLen = lv.beatLen;
@@ -275,7 +286,7 @@ export function createSwarm(app, presetName) {
     const freeRate = (0.038 + heat * 0.052) * 60;
     const locked = L.music && (L.beatPhase || 1) < 1 && heat > 0.3;
     breathLock += ((locked ? 1 : 0) - breathLock) * Math.min(1, 0.05 * frameDt);
-    if (!paused) zoomPhase += (breathRate * breathLock + freeRate * (1 - breathLock)) * (frameDt / 60);
+    if (moving) zoomPhase += (breathRate * breathLock + freeRate * (1 - breathLock)) * (frameDt / 60);
     if (beatNow && locked) {
       const quarter = Math.PI / (2 * barsPerBreath);
       zoomPhase += (Math.round(zoomPhase / quarter) * quarter - zoomPhase) * 0.35;
@@ -294,7 +305,7 @@ export function createSwarm(app, presetName) {
     const kickBass = sm.kbS;
     const playZoom = (0.68 + heat * 0.14 + breathAmt + kickBass * 0.1 + punch * (0.14 + heat * 0.16) + flood * 0.34 - (L.tension || 0) * 0.2) * look.zoom;
     // paused: ease once, straight down to a small calm size (a fixed target, so it never swells back)
-    const idleZoom = (P.idle.form === "frame" ? 0.24 * Math.max(look.zoom, 0.9) : 0.5 * look.zoom) * (1 + 0.035 * Math.sin(idleT * 0.8)); // a slow breath
+    const idleZoom = (introMode || frameMode ? 0.24 * Math.max(look.zoom, 0.9) : 0.5 * look.zoom) * (1 + 0.035 * Math.sin(idleT * 0.8)); // a slow breath
     if (paused) zoom += (idleZoom - zoom) * Math.min(1, 0.09 * frameDt);
     else zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, (0.28 + heat * 0.12) * frameDt);
     const calm = P.calm;
@@ -333,27 +344,29 @@ export function createSwarm(app, presetName) {
     const wHat = Math.pow((0.05 + hatsL * 1.35) * fl.burst, 1.9);
     // at rest (paused or silent) the points leave the picture for an abstract form: a slowly turning
     // spiral galaxy with a soft ripple running outward
-    const wInv = (frameMode ? 1 : 1 - rest) / (wKick + wLead + wPad + wHat);
+    const wInv = (frameMode || introMode ? 1 : 1 - rest) / (wKick + wLead + wPad + wHat);
     const nKick = wKick * wInv;
     const nLead = wLead * wInv;
     const nPad = wPad * wInv;
     const nHat = wHat * wInv;
     const restRot = idleT * 0.12;
     const restRip = idleT * 1.1;
-    const keep = frameMode ? 1 - evolution * 0.82 : (1 - evolution * 0.82) * (1 - rest) + 0.04 * rest;
+    const keep = frameMode || introMode ? 1 - evolution * 0.82 : (1 - evolution * 0.82) * (1 - rest) + 0.04 * rest;
 
 
     // per-role forces
-    const still = frameMode ? 1 - sceneRest * 0.35 : 1; // pause stays crisp, still slowly alive
+    const still = frameMode || introMode ? 1 - sceneRest * 0.35 : 1; // pause stays crisp, still slowly alive
     const swirlBase = (0.01 + heat * 0.024) * motion * look.motion * fl.swirlMul * still;
     const swirlLead = leadL * 0.032 * motion * look.motion * fl.swirlMul;
     const swirlPad = padL * 0.012 * motion * look.motion * fl.swirlMul;
-    const burstBass = beatNow ? (0.03 + heat * 0.045) * look.motion : 0;
-    const burstAll = beatNow ? (0.016 + heat * 0.024) * look.motion : 0;
+    // (the intro heartbeat bursts nothing: it shows as glow, colour and a small turn)
+    const burstBass = beatNow && !introMode ? (0.03 + heat * 0.045) * look.motion : 0;
+    const burstAll = beatNow && !introMode ? (0.016 + heat * 0.024) * look.motion : 0;
     const leadKick = leadNote ? (0.016 + leadL * 0.024) * look.motion : 0;
     const noiseBase = (0.005 + heat * 0.01) * motion * look.motion * still;
-    const noiseHat = hatsL * 0.055 * motion * look.motion;
-    const noiseTreb = trebleL * 0.014 * motion * look.motion;
+    const crisp = introMode ? 0.3 : 1; // the intro keeps clean lines: little hi-hat jitter
+    const noiseHat = hatsL * 0.055 * motion * look.motion * crisp;
+    const noiseTreb = trebleL * 0.014 * motion * look.motion * crisp;
     const radK = motion * look.motion * fl.radialMul * still;
     const radKick = (kickL - 0.32) * (0.024 + heat * 0.034);
     const radBass = (bassL - 0.32) * (0.024 + heat * 0.034);
@@ -363,7 +376,7 @@ export function createSwarm(app, presetName) {
 
     // colour
     const restDim = 1 - sceneRest * 0.38;
-    const glowBase = (0.78 + heat * 0.24 + live * 0.12 + punch * 0.12) * restDim * look.glow;
+    const glowBase = (0.78 + heat * 0.24 + live * 0.12 + punch * 0.12) * restDim * look.glow * (introMode ? 1 + (L.pulse || 0) * 0.22 : 1);
     const glowLead = Math.max(leadL, 0.28) * 0.16 * restDim * look.glow;
     const glowHat = Math.max(hatsL, 0.22) * 0.12 * restDim * look.glow;
     const glowBand = 0.12 * restDim * look.glow;
@@ -385,7 +398,7 @@ export function createSwarm(app, presetName) {
     const kickPop = kickL * (1 - sceneRest);
     buildContrastLut(0.55 + heat * 0.45, 1 + kickPop * (0.3 + heat * 0.35));
     // kick flare: the centre flashes hot on each kick and fades with the punch
-    const flare = punch * (0.35 + heat * 0.4) * (1 - sceneRest);
+    const flare = punch * (0.35 + heat * 0.4) * (1 - sceneRest) * (introMode ? 0.4 : 1); // the heartbeat glows, never flashes
 
     // canopy inks and bands
     const nInk = INKS.length;
@@ -404,9 +417,9 @@ export function createSwarm(app, presetName) {
     // bands flow outward like lights in a tunnel: slow in breakdowns, fast in peaks, accelerating
     // through builds, with an eased surge on each kick
     const tensionL = (L.tension || 0) * (1 - sceneRest);
-    if (!paused || P.idle.bands) {
-      if (!paused) inkPos += (inkTarget - inkPos) * Math.min(1, 0.03 * frameDt);
-      bandTarget += ((paused ? P.idle.bands : 0.2 + heat * 1.1 + padL * 0.25 + leadL * 0.15 + tensionL * 1.1) / 60) * frameDt;
+    if (moving || P.idle.bands) {
+      if (moving) inkPos += (inkTarget - inkPos) * Math.min(1, 0.03 * frameDt);
+      bandTarget += ((moving ? 0.2 + heat * 1.1 + padL * 0.25 + leadL * 0.15 + tensionL * 1.1 : P.idle.bands) / 60) * frameDt;
       const prevPhase = bandPhase;
       bandPhase += (bandTarget - bandPhase) * Math.min(1, 0.2 * frameDt);
       sm.bandSpeed = ((bandPhase - prevPhase) / Math.max(0.5, frameDt)) * 60; // bands per second
@@ -442,7 +455,7 @@ export function createSwarm(app, presetName) {
     const lightAmt = (0.55 + heat * 0.3 + kickPop * 0.85 + hatsL * 0.15) * (1 - sceneRest * 0.45);
     // more, finer bands as the energy rises (eased, so the pattern never jumps)
     if (!sm.bandF) sm.bandF = 6;
-    if (!paused) sm.bandF += (5 + heat * 4 - sm.bandF) * Math.min(1, 0.006 * frameDt);
+    if (moving) sm.bandF += (5 + heat * 4 - sm.bandF) * Math.min(1, 0.006 * frameDt);
     const bandF = sm.bandF;
     const keyW = 0.17 - heat * 0.07; // black keyline between bands, thinner when hot
     const canopy = canopyMode;
@@ -508,7 +521,7 @@ export function createSwarm(app, presetName) {
       const bR = (0.16 + rad * burstK + seed * 0.08) * nHat;
       let tx0 = (cosA * ringC - sinA * ringS) * ringR + ST[(saI + SIN_Q) & SIN_M] * sR + hx * ribX * nPad + aCb[i] * bR;
       let ty0 = (sinA * ringC + cosA * ringS) * ringR + ST[saI & SIN_M] * sR + ribbonY * nPad + aSb[i] * bR;
-      if (rest > 0.002 && !frameMode) {
+      if (rest > 0.002 && !frameMode && !introMode) {
         const gI = ((ang + restRot + rad * 2.4) * SIN_K) | 0;
         const gR = (0.08 + rad * 0.84) * (1 + 0.045 * ST[((rad * 9 - restRip) * SIN_K) & SIN_M]) * rest;
         tx0 += ST[(gI + SIN_Q) & SIN_M] * gR;

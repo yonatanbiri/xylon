@@ -37,6 +37,10 @@ export function createFlavour({ sat = [0.86, 0.78, 0.58], satDefault = 1 } = {})
       target = make(track, index, sat);
       if (instant) KEYS.forEach((key) => (cur[key] = target[key]));
     },
+    // jump these keys to the target now (a fold count change landing on a beat)
+    snap(keys) {
+      keys.forEach((key) => (cur[key] = target[key]));
+    },
     blend(amount) {
       KEYS.forEach((key) => {
         if (key === "hueShift") {

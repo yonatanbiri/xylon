@@ -55,6 +55,7 @@ export function createRelic(app) {
   let blendTime = 0.6;
   let pump = 1;
   let shapeSection = -1;
+  let introTrack = -1; // the track whose colours the intro is showing
   let time = 0;
   let phase = 0;
   let frameDt = 1;
@@ -126,6 +127,14 @@ export function createRelic(app) {
     clock += step;
     shapeHold -= step;
     shapeBlend = Math.min(1, shapeBlend + step / blendTime);
+    if (app.intro && audio.paused) {
+      // before the first play: on the heartbeat, every four beats, a step to a neighbouring shape
+      if (shapeHold > 0 || shapeBlend < 1 || pool.size < 3 || !levels.beat) return;
+      const next = pool.next(shapeB, levels, 0.1, false);
+      if (next) arrive(next, 2);
+      shapeHold = 3.5;
+      return;
+    }
     if (rest > 0.55) {
       // paused or silent: drift slowly into a close neighbour every few seconds
       if (shapeHold > 0 || shapeBlend < 1 || pool.size < 3) return;
@@ -231,13 +240,21 @@ export function createRelic(app) {
   function frame(levels) {
     frameDt = app.frameDt;
     rest = app.rest;
+    // before the first play the intro heartbeat drives it, gently
+    const intro = app.intro && audio.paused;
+    const beatK = intro ? 0.4 : 1;
     // the beat kicks the turn: yaw forward, pitch and roll alternate
     if (levels.music && levels.beat) {
       phase += 1;
-      punch = 0.55 + levels.kick * 0.5;
-      yaw3 += 0.08 + levels.kick * 0.12;
-      pitch3 += (phase % 2 ? 1 : -1) * (0.05 + levels.kick * 0.07);
-      roll3 += (phase % 3 ? 1 : -1) * (0.04 + (levels.hats || 0) * 0.05);
+      punch = (0.55 + levels.kick * 0.5) * beatK;
+      yaw3 += (0.08 + levels.kick * 0.12) * beatK;
+      pitch3 += (phase % 2 ? 1 : -1) * (0.05 + levels.kick * 0.07) * beatK;
+      roll3 += (phase % 3 ? 1 : -1) * (0.04 + (levels.hats || 0) * 0.05) * beatK;
+    }
+    // and every eight heartbeats it takes on another track's colours
+    if (intro && levels.beat && levels.count > 0 && levels.count % 8 === 0 && app.tracks.list.length > 1) {
+      introTrack = ((introTrack < 0 ? Math.max(0, app.tracks.current) : introTrack) + 1) % app.tracks.list.length;
+      flavour.setTrack(app.tracks.list[introTrack], introTrack, false);
     }
     if ((levels.dropFlash || 0) > 0.55) punch = Math.max(punch, 0.88);
 
@@ -249,7 +266,7 @@ export function createRelic(app) {
     if (!shapeB) firstShape(levels);
 
     const progress = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
-    flavour.blend(Math.min(1, (audio.paused ? 0.14 : 0.1) * frameDt));
+    flavour.blend(Math.min(1, (intro ? 0.03 : audio.paused ? 0.14 : 0.1) * frameDt));
     driveLook(look, app.lookUser, levels, { dynamic: app.lookDynamic, rest, punch, variant: "relic" });
     const heat = levels.intensity * (1 - rest * 0.82);
     const live = levels.drive * (1 - rest * 0.86);
@@ -285,7 +302,7 @@ export function createRelic(app) {
     // the kick hits the whole object on its own frame (no spring in between), like the other looks
     const pop = kick * (1 - rest);
     const body = Math.min(W, H) * fit * (1 + pop * (0.07 + heat * 0.09));
-    const flare = 1 + pop * (0.3 + heat * 0.3);
+    const flare = 1 + pop * (0.3 + heat * 0.3) + (intro ? (levels.pulse || 0) * 0.22 : 0); // the intro heartbeat glows
     const pixelK = zoom / 1.697; // dots keep their old size on screen
     const cx = W / 2;
     const cy = H / 2;
@@ -295,7 +312,7 @@ export function createRelic(app) {
     const speedCap = (0.18 + heat * 0.08) * (1 - rest * 0.8);
     chooseShape(levels);
 
-    const shimmer = (1 - rest) * look.color;
+    const shimmer = (intro ? 0.6 : 1 - rest) * look.color; // the intro keeps its colour; a pause goes quiet
     const satAmt = (1.55 + look.color * 1.05) * fl.satMul;
     const shellScale = 1 + (0.08 + look.depth * 0.1 + kick * 0.05) * (1 - rest * 0.4);
     const { px: PX, py: PY, pz: PZ, vx: VX, vy: VY, vz: VZ, r: R, g: G, b: B } = pixels;

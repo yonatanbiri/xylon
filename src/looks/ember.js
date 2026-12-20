@@ -39,6 +39,7 @@ export function createEmber(app) {
   let sceneRest = 1; // pause shrinks Ember, but the swarm stays itself
   let idleT = 0; // seconds, drives the paused bloom
   let held = null;
+  let fitS = 1; // intro auto-fit: keeps the swirl one steady small size
   let played = false;
 
   pointNet(2).then((net) => {
@@ -164,6 +165,7 @@ export function createEmber(app) {
       held.music = !!levels.music;
       return levels;
     }
+    if (app.intro) return levels; // before the first play: the intro heartbeat
     if (!played) return held;
     held.kick += (0 - held.kick) * Math.min(1, 0.085 * app.frameDt);
     held.dropFlash += (0 - held.dropFlash) * Math.min(1, 0.085 * app.frameDt);
@@ -224,11 +226,11 @@ export function createEmber(app) {
 
   function frame(levels) {
     rest = app.rest;
-    sceneRest = rest * 0.18;
+    sceneRest = rest * (app.intro ? 0.3 : 0.18);
     levels = holdLevels(levels);
     if (levels.music && levels.beat) {
-      phase += 1;
-      punch = 0.55 + levels.kick * 0.5;
+      phase += app.intro ? 0.25 : 1; // the intro re-forms gently, over four heartbeats
+      punch = (0.55 + levels.kick * 0.5) * (app.intro ? 0.3 : 1); // the intro heartbeat stays soft
     }
     const { width, height } = app.view;
     const W = field.width;
@@ -247,11 +249,12 @@ export function createEmber(app) {
     const live = levels.drive * (1 - sceneRest * 0.86);
     const motion = 1 - sceneRest * 0.75; // at rest it is the look in a quiet breakdown: calm, never frozen
     const morphCycle = 0.5 + 0.5 * Math.sin(time * (0.08 + motion * 2.32) + phase * 0.55);
-    const evolution = Math.min(1, (0.66 + morphCycle * 0.2 + heat * 0.16 + progress * 0.08) * look.morph) * (1 - sceneRest * 0.1);
+    // (the intro stays fully in Ember's own forms: none of the picture shows through)
+    const evolution = app.intro ? 1 : Math.min(1, (0.66 + morphCycle * 0.2 + heat * 0.16 + progress * 0.08) * look.morph) * (1 - sceneRest * 0.1);
     const dt = app.frameDt; // 1 at 60 fps: the same pace at any frame rate
-    time += ((0.03 + heat * 0.05 + live * 0.024 + (levels.lead || 0) * 0.02) * motion + 0.004 * sceneRest) * dt;
+    time += ((0.03 + heat * 0.05 + live * 0.024 + (levels.lead || 0) * 0.02) * motion + 0.004 * sceneRest) * dt * (app.intro ? 0.3 : 1); // the intro turns slowly
     zoomPhase += ((0.024 + heat * 0.034 + (levels.kick || 0) * 0.026) * motion + 0.014 * sceneRest) * dt;
-    punch *= Math.pow(audio.paused ? 0.28 : 0.72, app.frameDt);
+    punch *= Math.pow(audio.paused && !app.intro ? 0.28 : 0.72, app.frameDt);
     const breath = Math.sin(zoomPhase);
     const kick = levels.kick || 0;
     const drop = levels.dropFlash || 0;
@@ -263,7 +266,17 @@ export function createEmber(app) {
 
     // on screen: the old square field's size and dot size, now in screen pixels
     const side = Math.min(W, H) * zoom;
-    const body = side * (0.56 + kick * 0.14 + heat * 0.1 + (levels.bass || 0) * 0.08 + punch * 0.1 + drop * 0.08);
+    let body = side * (0.56 + kick * 0.14 + heat * 0.1 + (levels.bass || 0) * 0.08 + punch * 0.1 + drop * 0.08);
+    // Ember's ring, spiral, ribbon and burst turn at different speeds, so their sum swells and
+    // shrinks; in the intro that would read as bubbling, so the size is held steady instead
+    let fitGoal = 1;
+    if (app.intro && audio.paused && lastBox[2] > lastBox[0]) {
+      // what was drawn last frame (its box, at the current fit) is steered to one size
+      const drawn = Math.max(lastBox[2] - lastBox[0], lastBox[3] - lastBox[1]) / 2;
+      if (drawn > 4) fitGoal = Math.max(0.2, Math.min(4, (fitS * Math.min(W, H) * 0.09) / drawn));
+    }
+    fitS += (fitGoal - fitS) * Math.min(1, 0.05 * dt);
+    body *= fitS;
     const cx = W / 2;
     const cy = H / 2;
     const homePull = 0.3 - heat * 0.06 + (1 - evolution) * 0.05 + sceneRest * 0.5;
@@ -287,7 +300,7 @@ export function createEmber(app) {
     const lvTreble = levels.treble || 0;
     const lvKick = levels.kick || 0;
     const lvBass = levels.bass || 0;
-    const beatOn = !!levels.beat;
+    const beatOn = !!levels.beat && !app.intro; // the intro heartbeat bursts nothing
     const leadOn = !!levels.leadNote;
     const mm = motion * look.motion * (1 - sceneRest * 0.9);
     const swirlLead = (0.01 + heat * 0.024 + lvLead * 0.032) * mm;
@@ -295,12 +308,12 @@ export function createEmber(app) {
     const burstBass = beatOn ? (0.03 + heat * 0.045) * look.motion : 0;
     const burstAll = beatOn ? (0.016 + heat * 0.024) * look.motion : 0;
     const leadKickK = leadOn ? (0.016 + lvLead * 0.024) * look.motion : 0;
-    const noiseHat = (0.005 + heat * 0.01 + lvHats * 0.055) * mm;
+    const noiseHat = (0.005 + heat * 0.01 + lvHats * 0.055) * mm * (app.intro ? 0.3 : 1);
     const noiseTreb = (0.005 + heat * 0.01 + lvTreble * 0.014) * mm;
     const radKick = (lvKick - 0.32) * (0.024 + heat * 0.034);
     const radBass = (lvBass - 0.32) * (0.024 + heat * 0.034);
     const ampK = 0.042 + heat * 0.05;
-    const glowK = (1 + sceneRest * 0.6) * look.glow;
+    const glowK = (1 + sceneRest * 0.6) * look.glow * (app.intro ? 1 + (levels.pulse || 0) * 0.22 : 1); // the intro heartbeat glows
     const glowBase = 0.66 + heat * 0.22 + live * 0.1 + punch * 0.12;
     const hueBase = idleT * 6 * sceneRest + time * 18 + evolution * 50 + lvTreble * 28 + lvLead * 36;
     const shR = (28 + heat * 34) * shimmer;

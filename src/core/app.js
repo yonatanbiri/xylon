@@ -7,6 +7,7 @@ import { createMusic } from "./music.js";
 import { createTracks } from "./tracks.js";
 import { createSettings } from "./settings.js";
 import { createListener, PAUSED_LEVELS } from "./listen.js";
+import { createIntro } from "./intro.js";
 import { clamp, clamp01 } from "./util.js";
 import { LOOKS, lookById } from "../looks/index.js";
 
@@ -33,6 +34,7 @@ export function createApp({ stage, audioEl }) {
     view: { width: 1, height: 1, dpr: 1, pxW: 1, pxH: 1 },
     frameDt: 1,
     rest: audioEl.paused ? 1 : 0,
+    intro: 1, // 1 until the first play: the looks hear a slow heartbeat instead of the mix
     look: null, // registry entry
     engine: null, // running look
     lookUser: {}, // slider values in engine units
@@ -91,8 +93,14 @@ export function createApp({ stage, audioEl }) {
 
   audioEl.addEventListener("play", () => {
     app.rest = 0;
+    if (app.intro) {
+      app.intro = 0;
+      // the intro walked through other tracks' forms: come back to the one that is playing
+      if (app.engine && app.tracks.current >= 0) app.engine.track(app.tracks.current, false);
+    }
     if (app.engine) app.engine.play();
   });
+  const intro = createIntro();
 
   function listen() {
     const profile = app.look.listen || "standard";
@@ -103,7 +111,7 @@ export function createApp({ stage, audioEl }) {
   function frame(now) {
     app.frameDt = last ? clamp((now - last) / (1000 / 60), 0.5, 3.2) : 1;
     last = now;
-    let levels = PAUSED_LEVELS;
+    let levels = app.intro ? intro(app.frameDt) : PAUSED_LEVELS;
     if (!audioEl.paused) {
       const live = listen();
       levels = app.music.ready ? app.music.levels(live, app.audio.audibleTime(), app.frameDt) : live;
