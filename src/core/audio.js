@@ -193,6 +193,8 @@ export function createAudio(el, onWant = () => {}) {
 
   function play() {
     log("play-request", { pos: Math.round((el.currentTime || 0) * 100) / 100, ready: el.readyState });
+    // the stream opens after the page has loaded (index.html); a play before that opens it now
+    if (!el.getAttribute("src") && el.dataset.src) el.src = el.dataset.src;
     want = true;
     lastProgressAt = performance.now();
     listen();

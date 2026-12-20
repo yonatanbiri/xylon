@@ -17,6 +17,7 @@ import { createKeys } from "./ui/keys.js";
 import { createSession } from "./ui/session.js";
 import { createPull } from "./ui/pull.js";
 import { createLogView } from "./ui/logview.js";
+import { createLoading } from "./ui/loading.js";
 
 const RESUME_KEY = "zenon:resume";
 
@@ -36,6 +37,7 @@ createKeys(app, { chrome, transport, volume });
 createSession(app, transport);
 createPull();
 createLogView();
+createLoading(app);
 window.xylon = Object.assign(window.xylon || {}, { app }); // for the console: xylon.app.audio, xylon.app.look...
 
 // the page always opens on Prism; a ?look= link opens that look once, then the address is cleaned so

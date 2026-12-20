@@ -300,6 +300,72 @@ body.live.panel-open .dock {
   white-space: nowrap;
 }
 
+/* loading: a line breathes at the centre while the page and the stream get ready, then it resolves
+   into the opening visual, which grows in with the play button (ui/loading.js) */
+.loading-mark,
+.stream-status {
+  position: fixed;
+  z-index: 8;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  color: var(--ink-3);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.loading-mark {
+  inset: 0;
+  place-content: center;
+}
+body.loading .loading-mark {
+  opacity: 1;
+}
+.stream-status {
+  top: var(--sp-4);
+  left: 50%;
+  transform: translateX(-50%);
+}
+body.buffering .stream-status {
+  opacity: 1;
+}
+.loading-line {
+  display: block;
+  width: 64px;
+  height: 1px;
+  background: currentColor;
+  animation: loading-breathe 1.6s ease-in-out infinite;
+}
+@keyframes loading-breathe {
+  0%,
+  100% {
+    transform: scaleX(0.12);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+canvas {
+  transition: opacity 0.9s ease, transform 1.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+body.loading canvas {
+  opacity: 0;
+  transform: scale(0.5);
+}
+body.loading .overlay-play {
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-line {
+    animation: none;
+  }
+}
+
 /* start overlay */
 .overlay {
   position: fixed;
@@ -318,6 +384,7 @@ body.live .overlay {
   width: 56px;
   height: 56px;
   color: var(--ink-2);
+  transition: opacity 0.7s ease 0.4s, transform 0.7s ease 0.4s;
 }
 .overlay-play .icon {
   width: 28px;
@@ -333,6 +400,9 @@ body.live .overlay {
 }
 
 @media (max-width: 720px) {
+  .stream-status {
+    top: calc(var(--sp-4) + 2.4em);
+  }
   .dock {
     padding: var(--sp-8) var(--sp-4) var(--sp-4);
   }

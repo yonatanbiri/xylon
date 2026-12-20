@@ -54,17 +54,20 @@
     <link rel="modulepreload" href="src/ui/session.js" />
     <link rel="modulepreload" href="src/ui/pull.js" />
     <link rel="modulepreload" href="src/ui/logview.js" />
+    <link rel="modulepreload" href="src/ui/loading.js" />
     <link rel="preload" href="assets/sigil.jpg" as="image" fetchpriority="high" />
     <link rel="preload" href="data/tracks.json" as="fetch" crossorigin />
     <link rel="preload" href="data/music.json" as="fetch" crossorigin />
     <link rel="preload" href="data/envelope.json" as="fetch" crossorigin />
   </head>
-  <body>
+  <body class="loading">
     <main class="scene">
       <canvas id="stage" class="stage"></canvas>
     </main>
 
     <div class="corner corner-left label" aria-hidden="true">XYLON</div>
+    <p class="loading-mark label" aria-live="polite"><i class="loading-line"></i><span>Loading the mix</span></p>
+    <p class="stream-status label" aria-live="polite"><i class="loading-line"></i><span>Loading the mix</span></p>
     <div class="corner corner-right clock" aria-hidden="true">
       <span id="clockNow" class="clock-now">0:00</span><span>/</span><span id="clockTotal">0:00</span>
     </div>
@@ -131,16 +134,20 @@
     <script>
       // Local playback stays on this machine's mix. The hosted site streams the same WAV
       // through a CORS endpoint so Web Audio can hear it, including seeks.
+      // The stream is asked for once the page has loaded: a loading stream holds up the page's load,
+      // and Safari's engine (every browser on an iPhone) draws nothing until then, so a slow answer
+      // from the stream meant a white screen. A tap on play before that opens it at once (audio.js).
       (function () {
         var audio = document.getElementById("audio");
         var host = location.hostname;
         var local = host === "127.0.0.1" || host === "localhost" || host === "[::1]";
-        if (local) {
-          audio.src = "mixV1.wav";
-        } else {
-          audio.crossOrigin = "anonymous";
-          audio.src = "https://xylon-mix.savory-channel.workers.dev/mixV1.wav";
+        if (!local) audio.crossOrigin = "anonymous";
+        audio.dataset.src = local ? "mixV1.wav" : "https://xylon-mix.savory-channel.workers.dev/mixV1.wav";
+        function open() {
+          if (!audio.getAttribute("src")) audio.src = audio.dataset.src;
         }
+        if (document.readyState === "complete") open();
+        else addEventListener("load", open, { once: true });
       })();
     </script>
   </body>
