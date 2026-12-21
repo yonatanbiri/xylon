@@ -3,6 +3,9 @@
 // folds stand in front of each other, cast shadows toward the lamp's far side, and the paper's cut edge
 // shows its zigzag profile. Long creases, faces lit in UV ink, deep shade, dark hairline valleys, ridges
 // that catch the light, and fine pleats riding up every face (density).
+// The sheet is whole columns and half rows with a leaf-shaped outline, so it always ends on a crease. It
+// changes size the way paper does: the whole sheet folds up or opens out (an accordion), never cut; a new
+// fold count folds whole columns and rows in or out at its edges.
 // Music: every column of the sheet listens to one band (bass in the middle, air at the edges): a loud
 // band folds its column taller and flattens its ridge into a glossy strip, and its high band deepens its
 // fine pleats. Sub deepens every fold; each kick sends a fold wave across the sheet and pumps it like an
@@ -11,7 +14,8 @@
 // shadows swing with it) and the sheet takes a new pose; each phrase it turns, refolds to a new count and
 // takes a new fold family: soft curved creases when calm, the sharp Miura as it builds, a finer chevron
 // inside the zigzag at the peaks, with more fine pleats the more intense it is. Builds tighten the folds;
-// a drop unfolds it over the whole screen. Calm: a floating sheet.
+// a drop unfolds it over the whole screen. Calm: a floating leaf. Its size follows the passage, eased,
+// so it never jitters; the kick squeezes it on the beat.
 // Pause: the sheet folds up into a small packet that turns slowly under the lamp; play unfolds it.
 
 import { hash01 } from "../core/util.js";
@@ -26,7 +30,8 @@ const RENDER = 1; // full resolution: the field is cheap and the creases must st
 const NSETS = 8;
 const CAMERA = 2.6; // eye distance, in units of half the shorter side
 const HEIGHT = 0.8; // the folds stand as real height now: a little lower than the old shading slope reads as paper
-const LEAN = 0.2; // the sheet always leans away a little, so its folds stand up in depth
+const LEAN = 0.2;
+const OUTLINE = 0.45; // the side columns are shorter: the sheet's outline is a leaf // the sheet always leans away a little, so its folds stand up in depth
 
 const VS = `#version 300 es
 void main() {
@@ -40,7 +45,8 @@ uniform vec2 uCenter;    // screen centre, px
 uniform float uUnit;     // px per unit (half the shorter side)
 uniform vec3 uTilt;      // the sheet's tilt about x and y, and the eye distance
 uniform vec2 uRot;       // the sheet's turn in its own plane (cos, sin)
-uniform vec2 uExt;       // the sheet's half size
+uniform vec4 uSheet;     // x: columns across the sheet
+uniform vec4 uRows[20];  // each column's half rows above and below the middle (columns -40..39, four to a vector)
 uniform vec2 uPer;       // fold period: across (columns) and along (rows)
 uniform float uSkew;     // how far the zigzag leans
 uniform float uDepth;    // fold steepness
@@ -86,7 +92,16 @@ float rowShift(float y, out float dS) {
   return uSkew * uPer.x * (z - 0.5) + mw * sin(y * 1.3 + uShape.w);
 }
 
-struct Fold { float fc; float col; float ti; float band; float hi; float wv; float amp; float top; float u; float mh; float h; float dS; };
+struct Fold { float fc; float col; float ti; float band; float hi; float wv; float amp; float top; float u; float mh; float h; float dS; float hr; float p; };
+
+// how present a cell of the sheet is. The sheet is whole columns and half rows, so it always ends on a
+// crease, never across a face; a column or row on its way in or out fades and lies down as a whole.
+float presence(float col, float hr) {
+  float pc = clamp(uSheet.x * 0.5 - abs(col + 0.5) + 0.5, 0.0, 1.0);
+  int i = int(clamp(col + 40.0, 0.0, 79.0));
+  float R = uRows[i >> 2][i & 3];
+  return pc * clamp(R - abs(hr + 0.5) + 0.5, 0.0, 1.0);
+}
 
 // the sheet at a point of its plane: which column, how far up its face, how tall
 Fold fold(vec2 q, float micro) {
@@ -105,13 +120,15 @@ Fold fold(vec2 q, float micro) {
   // fine pleats ride up each face, from the valley to the ridge (or the strip's edge)
   F.u = tc / F.top * uMicro.x;
   F.mh = uMicro.y * (0.35 + uMicro.z * F.hi) * micro * uPer.x * F.top / (4.0 * uMicro.x);
-  F.h = F.amp * uPer.x * 0.5 * tc + F.mh * (1.0 - abs(2.0 * fract(F.u) - 1.0));
+  F.hr = floor(q.y / uPer.y * 2.0);
+  F.p = presence(F.col, F.hr);
+  F.h = (F.amp * uPer.x * 0.5 * tc + F.mh * (1.0 - abs(2.0 * fract(F.u) - 1.0))) * F.p;
   return F;
 }
 
 float sheetH(vec2 q, float micro) {
-  if (abs(q.x) > uExt.x || abs(q.y) > uExt.y) return -1.0; // no paper here
-  return fold(q, micro).h;
+  Fold F = fold(q, micro);
+  return F.p < 0.004 ? -1.0 : F.h; // no paper here
 }
 
 void main() {
@@ -241,9 +258,11 @@ void main() {
 
   // the paper's edge: its cut face where the ray came in under it, and a fine bright rim
   if (wall) face = shade * 0.7;
-  float edge = min(uExt.x - abs(P.x), uExt.y - abs(P.y));
-  float inside = clamp(edge / pxq + 0.5, 0.0, 1.0);
-  face += wall ? vec3(0.0) : neonC * clamp(1.0 - edge / pxq / 1.2, 0.0, 1.0) * 0.45;
+  // the outline runs along the creases: a fine bright rim where a cell meets no paper
+  float rimC = max(0.0, F.p - presence(F.col + (F.fc < 0.5 ? -1.0 : 1.0), F.hr)) * clamp(1.0 - dv / 1.2, 0.0, 1.0);
+  float rimR = max(0.0, F.p - presence(F.col, F.hr + (fr2 < 0.5 ? -1.0 : 1.0))) * clamp(1.0 - dz / 1.2, 0.0, 1.0);
+  face += wall ? vec3(0.0) : neonC * max(rimC, rimR) * 0.5;
+  float inside = F.p;
 
   vec3 o = face * uGlow;
   o = mix(vec3(dot(o, vec3(0.299, 0.587, 0.114))), o, uSat);
@@ -260,7 +279,7 @@ function compile(gl, type, src) {
   return sh;
 }
 
-const UNIFORMS = ["uCol", "uShape", "uMicro", "uHMax", "uShadow", "uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uExt", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
+const UNIFORMS = ["uRows", "uCol", "uShape", "uMicro", "uHMax", "uShadow", "uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uSheet", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
 
 function createRenderer(stage) {
   const canvas = document.createElement("canvas");
@@ -340,8 +359,18 @@ export function createFold(app) {
   let flood = 0;
   let extX = 0.2; // the sheet's half size
   let extY = 0.2;
-  let cols = 11; // columns across the screen, refolding toward colsGoal
-  let colsGoal = 11;
+  // the sheet: whole columns and half rows. It folds up or out as one object; a new count folds whole
+  // columns and rows in or out at its edges
+  let sheetN = 6;
+  let sheetR = 3;
+  let phraseN = 10; // the sheet's column count, back after a pause
+  let phraseD = 9; // the phrase's fold density: columns across the screen's width
+  let phraseMin = 10; // and the fewest columns the sheet has, so a small sheet is still a leaf
+  let refold = true; // count the columns again (a new phrase, a drop)
+  let lastFixed = 0;
+  const rowsCol = new Float32Array(80).fill(3); // each column's half rows: whole numbers, so every edge is a crease
+  let rowsGoal = 3;
+  let coverS = 0.3; // how far the sheet is open: the music's energy, eased so it never jitters
   let rowRatio = 1; // row period over column period
   let rowGoal = 1;
   let angle = 0; // the sheet's turn, cut to a new angle each phrase
@@ -500,8 +529,10 @@ export function createFold(app) {
         // each phrase: the sheet turns to a new angle and refolds to a new count, more folds when intense
         if (kickBeats % 16 === 0) {
           angleGoal += (0.3 + hash01(kickBeats, 85) * 0.5) * (hash01(kickBeats, 86) > 0.5 ? 1 : -1) * Math.min(1.6, look.spin);
-          const options = heat > 0.6 ? [14, 17, 21] : heat > 0.35 ? [10, 12, 15] : [7, 9, 11];
-          colsGoal = options[Math.floor(hash01(kickBeats, 87) * 3) % 3];
+          const pick = Math.floor(hash01(kickBeats, 87) * 3) % 3;
+          phraseD = (heat > 0.6 ? [14, 17, 21] : heat > 0.35 ? [10, 12, 15] : [7, 9, 11])[pick];
+          phraseMin = [8, 10, 12][pick];
+          refold = true;
           rowGoal = 0.7 + hash01(kickBeats, 88) * 0.7;
           const fams = heat > 0.6 ? [[0, 1], [0, 0.7], [0.35, 1]] : heat > 0.35 ? [[0, 0], [0.45, 0], [0, 0.5]] : [[1, 0], [0.75, 0], [1, 0.4]];
           const fam = fams[Math.floor(hash01(kickBeats, 90) * 3) % 3];
@@ -523,6 +554,8 @@ export function createFold(app) {
       dropLatched = true;
       flood = Math.max(flood, 0.9);
       inkTarget = Math.round(inkTarget) + 2;
+      phraseD = Math.max(phraseD, 17); // a drop opens a big, finely folded sheet
+      refold = true;
       angleGoal += 0.6 * (hash01(kickBeats, 89) > 0.5 ? 1 : -1) * Math.min(1.6, look.spin);
       sunGoal = sunA + 2.2 * cue;
     }
@@ -543,9 +576,9 @@ export function createFold(app) {
     }
     wasHold = hold;
 
-    const fixed = app.lookUser.folds || 0; // Folds: a fixed count (4-16 -> 6-24 columns), or Auto
-    if (fixed) colsGoal = fixed * 1.5;
-    cols += (colsGoal - cols) * Math.min(1, 0.05 * dt * look.morph);
+    const fixed = app.lookUser.folds || 0; // Folds: a fixed density (4-16 -> 6-24 columns across the screen), or Auto
+    if (fixed !== lastFixed) refold = true;
+    lastFixed = fixed;
     rowRatio += (rowGoal - rowRatio) * Math.min(1, 0.04 * dt * look.morph);
     curve += (curveGoal - curve) * Math.min(1, 0.05 * dt * look.morph);
     chev += (chevGoal - chev) * Math.min(1, 0.05 * dt * look.morph);
@@ -586,20 +619,48 @@ export function createFold(app) {
     // peaks (~0.85+) and drops flood the screen
     const hs = Math.max(0, Math.min(1, (heat - 0.4) / 0.48));
     const cover = Math.max(0, Math.min(1, hs * hs * (3 - 2 * hs) * 0.92 + flood * 0.6 + sm.bass * 0.1 - tension * 0.25));
-    const playX = (0.5 * halfW + (diag * 1.3 - 0.5 * halfW) * cover) * look.zoom;
-    const playY = (0.32 + (diag * 1.3 - 0.32) * Math.pow(cover, 1.25)) * look.zoom;
+    // the sheet opens over about half a second and folds back a little slower: it follows the
+    // passage, not every flicker of the level (the kick still squeezes it on the beat)
+    coverS += (cover - coverS) * Math.min(1, (cover > coverS ? 0.035 : 0.024) * dt);
+    const playX = (0.5 * halfW + (diag * 1.3 - 0.5 * halfW) * coverS) * look.zoom;
+    const playY = (0.32 + (diag * 1.3 - 0.32) * Math.pow(coverS, 1.25)) * look.zoom;
     const idle = (intro ? 0.17 + (L.pulse || 0) * 0.02 : 0.2) * Math.max(look.zoom, 0.9) * (1 + 0.05 * Math.sin(idleT * 0.9));
     const k = Math.min(1, (hold ? 0.095 : 0.2) * dt);
     extX += (playX * (1 - rest) + idle * rest - extX) * k;
     extY += (playY * (1 - rest) + idle * rest - extY) * k;
     // fold size: set by the screen, squeezed by builds and the kick (an accordion), and when the sheet
     // is smaller than four columns it folds up with it
+    // the column count suits where the sheet is heading: the phrase's density over its width. A change in
+    // size squeezes or stretches the folds (an accordion); only when they are far off does the count follow
+    const nWant = Math.max(fixed ? 6 : phraseMin, ((fixed ? fixed * 1.5 : phraseD) * playX) / (halfW * Math.max(0.3, look.zoom)));
+    if (refold || Math.abs(nWant / phraseN - 1) > 0.35) {
+      phraseN = Math.min(72, Math.round(nWant));
+      refold = false;
+    }
+    // the counts: the sheet's columns (a small packet when paused), and rows to give the sheet the shape
+    // it should have now; a change folds whole columns and rows in or out at the edges
+    const nGoal = hold || intro ? 6 : phraseN;
+    // rows for the shape it should have now; a new count only once it is clearly needed, so rows never flicker
+    const rWant = (nGoal * (playY / playX)) / rowRatio;
+    if (hold || intro) rowsGoal = 3;
+    else if (Math.abs(rWant - rowsGoal) > 0.75) rowsGoal = Math.max(2, Math.min(40, Math.round(rWant)));
+    const rGoal = rowsGoal;
+    const kN = Math.min(1, (hold ? 0.09 : 0.06) * dt);
+    sheetN += (nGoal - sheetN) * kN;
+    sheetR += (rGoal - sheetR) * kN;
+    // the outline: the side columns are shorter (a leaf), each by whole half rows
+    for (let i = 0; i < 80; i += 1) {
+      const e = Math.min(1, Math.abs(i - 40 + 0.5) / Math.max(1, nGoal / 2));
+      const want = Math.max(1, Math.round(rGoal * (1 - OUTLINE * e * e)));
+      rowsCol[i] += (want - rowsCol[i]) * kN;
+    }
+    // its size comes from the fold period, never from cutting it: the whole sheet folds up or opens out
+    // (an accordion), and builds and the kick squeeze it
     const pump = 1 - sm.pop * 0.07 * look.motion;
-    const playPer = ((2 * halfW) / cols) * look.zoom * pump * (1 - tension * 0.22);
-    const perX = Math.min(playPer, extX / 2);
+    const perX = ((2 * extX) / Math.max(2, sheetN)) * pump * (1 - tension * 0.22);
     const perY = perX * rowRatio;
-    const bandW = Math.max(perX * 2, Math.min(extX, halfW));
-    const depth = (intro ? 0.85 + (L.pulse || 0) * 0.3 : 0.5 + sm.sub * 1.15 + sm.pop * 0.1) * look.depth * (hold ? 1.15 : 1) * HEIGHT;
+    const bandW = Math.max(perX * 2, Math.min(sheetN * perX * 0.5, halfW * 1.1));
+    const depth = (intro ? 0.85 + (L.pulse || 0) * 0.3 : 0.5 + sm.sub * 1.15 + sm.pop * 0.1) * look.depth * (hold ? 1.15 : 1) * (1 + 0.25 * (1 - cover) * (1 - rest)) * HEIGHT; // a folded-up sheet stands steeper
     const wavePos = (wv) => wv.dir * (-bandW - 2 * perX + (wv.age * (2 * bandW + 4 * perX)) / (lv.beatLen * 0.6));
     const waveE = (wv) => wv.e * Math.exp(-wv.age * 1.8) * (1 - rest);
     // fine pleats: deeper with the intensity and the air; each column's own high band deepens it further
@@ -644,7 +705,8 @@ export function createFold(app) {
       gl.uniform1f(u.uShadow, 0.85 * (1 - sceneRest * 0.3));
       gl.uniform4fv(u.uCol, colTab);
       gl.uniform2f(u.uRot, Math.cos(angle), Math.sin(angle));
-      gl.uniform2f(u.uExt, extX, extY);
+      gl.uniform4f(u.uSheet, sheetN, 0, 0, 0);
+      gl.uniform4fv(u.uRows, rowsCol);
       gl.uniform2f(u.uPer, perX, perY);
       gl.uniform1f(u.uSkew, skew);
       gl.uniform1f(u.uDepth, depth);

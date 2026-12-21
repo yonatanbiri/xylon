@@ -47,7 +47,7 @@ src/
     relic2.js         Relic V2
     relic-shapes.js   Relic's endless shape families
     portal.js         Portal: a sculpted geodesic dome of lit pyramids in black leading, a finer web behind the glass, per pixel on the GPU (C: petals)
-    fold.js           Fold: a zigzag-folded sheet (Miura-ori) under one lamp, ray-marched as real height (shadows, depth, fine pleats), each column on its own band
+    fold.js           Fold: a zigzag-folded sheet (Miura-ori) under one lamp, ray-marched as real height (shadows, depth, fine pleats), each column on its own band; a leaf-shaped sheet that ends on its creases and folds up or opens out like an accordion
   ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
                       volume, playlist, ident, visuals panel, overlay, keys,
                       session (lock screen and media keys), pull (pull to refresh),
