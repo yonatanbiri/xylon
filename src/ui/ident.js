@@ -1,10 +1,10 @@
-// The names: the XYLON mark and Now playing, both gathered out of floating dust (dust.js) and
-// settling into their regular type. The mark gathers once the page is up. Now playing gathers on each
-// track change (and on play), holds 10 s and dissolves; a new track arriving while it shows dissolves
-// the old name as the new one gathers. Every track has its own way of arriving and leaving, picked
-// from its name so it is always the same for that track and differs from the one before, and the
-// music of the moment sets the pace: calm brings it in slowly from close by, intense quickly from
-// far, and bursts and letters wait for the beat. Bandcamp / Spotify links open in a new tab.
+// The names: the XYLON mark and Now playing, both made of flocking dust (dust.js) that settles into
+// their regular type. The mark gathers once the page is up, and every minute it lifts off and comes
+// back a new way, on the beat. Now playing gathers on each track change (and on play), holds 10 s and
+// leaves; a new track arriving while it shows sends the old name off as the new one flies in. Every
+// track has its own way of arriving and leaving, picked from its name so it is always the same for
+// that track and differs from the one before, and the music of the moment sets the pace: calm flies
+// slowly, intense quickly. Bandcamp / Spotify links open in a new tab.
 
 import { $, bodyState } from "./dom.js";
 import { createDust, GATHERS, EXITS } from "./dust.js";
@@ -21,34 +21,66 @@ export function createIdent(app) {
   const link = $(".ident-link", root);
   let timer = 0;
   let current = -1;
-  let lastGather = "";
   const levels = () => app.levels;
-  const mark = createDust($(".corner-left"), { pad: 40, reach: 0.6, levels });
-  const dust = createDust(root, { pad: 120, reach: 1, levels });
+  const mark = createDust($(".corner-left"), { pad: 90, levels });
+  const dust = createDust(root, { pad: 140, levels });
   if (!mark) document.documentElement.classList.remove("dust-on"); // no dust: the plain mark shows
-  const MARK_WAYS = ["sweep", "vortex", "rise", "letters"];
-  if (mark) (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(() => mark.show({ gather: MARK_WAYS[Math.floor(Math.random() * MARK_WAYS.length)], energy: 0.35 })));
-  // time to the next beat, so a burst or the first letter lands on it
+  // time to the next beat, so an arrival or departure starts on it
   const toBeat = () => {
     const L = app.levels || {};
     return app.audio.wanted && L.beatLen ? Math.max(0, (1 - (L.beatPhase || 0)) * L.beatLen) : 0;
   };
-  // this track's arrival and departure, and the music's pace for them
-  function choreography(index) {
-    const track = app.tracks.list[index] || {};
-    const h = hash(`${track.title || ""}|${track.artist || ""}|${index}`);
-    let gather = GATHERS[h % GATHERS.length];
-    if (gather === lastGather) gather = GATHERS[(h + 1) % GATHERS.length];
-    lastGather = gather;
+  const energy = () => {
     const L = app.levels || {};
-    return { gather, exit: EXITS[(h >>> 5) % EXITS.length], energy: L.intensity != null ? L.intensity : 0.5, beat: L.beatLen || 0.42, toBeat: toBeat() };
+    return app.audio.wanted && L.intensity != null ? L.intensity : 0.35;
+  };
+  const pick = (list, not) => {
+    const ways = list.filter((w) => w !== not);
+    return ways[Math.floor(Math.random() * ways.length)];
+  };
+  // the mark: gathers when the page is up, then every minute lifts off and flies back in a new way
+  if (mark) {
+    let markIn = "";
+    let markOut = "";
+    const arrive = () => {
+      markIn = pick(GATHERS, markIn);
+      markOut = pick(EXITS, markOut);
+      mark.show({ gather: markIn, exit: markOut, energy: energy(), toBeat: toBeat() });
+    };
+    const cycle = () => {
+      mark.hide({ energy: energy(), toBeat: toBeat() });
+      setTimeout(arrive, 1500); // the new flock comes in while the old one is still flying off
+    };
+    const loop = () => {
+      cycle();
+      setTimeout(loop, 60000);
+    };
+    app.markCycle = cycle; // (for checking it by hand: xylon.app.markCycle())
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(() =>
+      requestAnimationFrame(() => {
+        arrive();
+        setTimeout(loop, 60000);
+      }),
+    );
+  }
+  // this track's arrival and departure, and the music's pace for them
+  let chosen = null;
+  function choreography(index) {
+    if (!chosen || chosen.index !== index) {
+      const track = app.tracks.list[index] || {};
+      const h = hash(`${track.title || ""}|${track.artist || ""}|${index}`);
+      let gather = GATHERS[h % GATHERS.length];
+      if (chosen && gather === chosen.gather) gather = GATHERS[(h + 1) % GATHERS.length];
+      chosen = { index, gather, exit: EXITS[(h >>> 5) % EXITS.length] };
+    }
+    return { gather: chosen.gather, exit: chosen.exit, energy: energy(), toBeat: toBeat() };
   }
   // the ident shows while its moment lasts, or while the track list is open
   const sync = () => {
     if (!dust) return;
     const on = document.body.classList.contains("ident-on") || document.body.classList.contains("tracks-open");
     if (on) dust.show(choreography(current));
-    else dust.hide({ toBeat: toBeat() });
+    else dust.hide({ toBeat: toBeat(), energy: energy() });
   };
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
