@@ -26,7 +26,7 @@ src/
                       texture it stands in with where there is no listening copy (Safari, Firefox)
     listen.js         live analyser + music map -> the levels every look reads
     spectrum.js       24 log bands from the live FFT (or from the map)
-    accents.js        each band against its own recent level: what just changed, instant attack (the V2 looks)
+    accents.js        each band against its own recent level: what just changed, instant attack (Prism, Ember, Relic and Canopy lock to the hits with it)
     tracks.js         track list and current track
     settings.js       per-look slider settings (saved), CONTROLS mapping
     drive.js          Dynamic mode: the music drives the slider values
@@ -42,9 +42,6 @@ src/
     swarm.js          Prism and Canopy
     ember.js          Ember
     relic.js          Relic
-    swarm2.js         Prism V2 and Canopy V2: the originals, locked to the music like Portal
-    ember2.js         Ember V2
-    relic2.js         Relic V2
     relic-shapes.js   Relic's endless shape families
     portal.js         Portal: a sculpted geodesic dome of lit pyramids in black leading, a finer web behind the glass, per pixel on the GPU (C: petals)
     fold.js           Fold: a zigzag-folded sheet (Miura-ori) under one lamp, ray-marched as real height (shadows, depth, fine pleats), each column on its own band; a leaf-shaped sheet that ends on its creases and folds up or opens out like an accordion

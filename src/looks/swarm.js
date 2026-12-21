@@ -3,6 +3,10 @@
 // into a kaleidoscope and drawn natively on the GPU as nested copies.
 // Locked to the music map: a beat clock snapped to real kicks drives the morph (widest on the kick),
 // bar-locked zoom breathing, a kick flash/pop and colour flow; builds close in, peaks and drops flood.
+// Locked to the hits the way Portal is: every radius listens to its band's accents (what just changed,
+// not the steady loudness), so each hit pops its own ring of points and lights it; the turn and the
+// forms' travel surge on each kick and settle between, instead of drifting at a steady rate. The intro
+// and the pause are unchanged by it.
 // Canopy ink ("c" key): fluorescent UV-canopy inks laid on the form as bands with black keylines that
 // flow outward like lights in a tunnel; each band keeps the ink set it was born with.
 // Prism and Canopy are two presets of this engine (colour, spin, dot size and ink default differ).
@@ -12,6 +16,7 @@ import { spectrum } from "../core/spectrum.js";
 import { pointNet } from "../core/sigil.js";
 import { driveLook } from "../core/drive.js";
 import { createFlavour } from "../gfx/flavour.js";
+import { createAccents } from "../core/accents.js";
 import { pointsGL } from "../gfx/points-gl.js";
 
 const PRESETS = {
@@ -64,6 +69,8 @@ const ST = new Float32Array(SIN_N);
 for (let k = 0; k < SIN_N; k += 1) ST[k] = Math.sin((k / SIN_N) * Math.PI * 2);
 
 export function createSwarm(app, presetName) {
+  const acc = createAccents();
+  let kp = 0; // the kick's surge: 1 on the beat, gone in about a fifth of a second
   const P = PRESETS[presetName];
   const audio = app.audio.el;
   const { wave, freq } = app.audio;
@@ -222,6 +229,14 @@ export function createSwarm(app, presetName) {
     const leadNote = !!L.leadNote;
     const beatNow = !!L.beat && moving;
     sinceKickT = beatNow ? 0 : sinceKickT + frameDt / 60;
+    acc.update(frameDt, moving, introMode ? 0.7 : sceneRest);
+    kp = beatNow && !introMode ? 1 : kp * Math.pow(0.88, frameDt);
+    // motion concentrates on the beat: fast right after each kick, slow in between (same average)
+    const surge = moving && !introMode && sinceKickT < 1.5 ? 0.3 + 2.4 * kp : 1; // without kicks: a steady drift
+    // the hit lock is live only while the music plays: the intro and the pause stay as they were
+    const accLive = moving && !introMode ? 1 - sceneRest : 0;
+    const popAmt = 0.16 * Math.min(1.6, look.motion) * accLive;
+    const hatAcc = acc.mean(20, 23); // the hats' own accents: the hat points sparkle and shake on each hit
 
     const progress = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
     // the intro walks through the tracks' forms: a new one every 8 heartbeats, its fold count
@@ -258,7 +273,7 @@ export function createSwarm(app, presetName) {
     // the form is at its widest on the kick and gathers in between
     const morphCycle = 0.5 - 0.5 * Math.cos(beatPos * Math.PI * 2);
     const evolution = Math.min(1, (0.18 + morphCycle * (0.04 + motion * 0.44) + heat * 0.22 + progress * 0.12) * look.morph) * (1 - sceneRest * 0.45);
-    time += ((0.048 + heat * 0.078 + live * 0.038 + leadL * 0.032) * (1 - sceneRest) + 0.014 * wait) * frameDt;
+    time += ((0.048 + heat * 0.078 + live * 0.038 + leadL * 0.032) * (1 - sceneRest) * surge + 0.014 * wait) * frameDt;
 
     // kick: punch, colour step, band surge; a bigger colour turn and a new ink set every 16 beats
     if (beatNow) {
@@ -313,7 +328,7 @@ export function createSwarm(app, presetName) {
     spin += ((calm
       ? (0.0038 + heat * 0.0085 + leadL * 0.0065 + punch * (0.005 + heat * 0.005) + (L.tension || 0) * 0.016) * (1 - sceneRest)
       : (0.007 + heat * 0.018 + leadL * 0.014 + punch * (0.028 + heat * 0.024) + (L.tension || 0) * 0.03) * (1 - sceneRest)) * look.spin +
-      (calm ? 0.0012 : 0.0015) * wait * Math.max(look.spin, 0.6)) * fl.spinMul * frameDt;
+      (calm ? 0.0012 : 0.0015) * wait * Math.max(look.spin, 0.6)) * fl.spinMul * frameDt * surge;
 
     const body = size * (0.5 + heat * 0.18 + kickBass * 0.06 + padL * 0.03);
     const homePull = 0.3 - heat * 0.06 + (1 - evolution) * 0.05 + sceneRest * 0.48;
@@ -356,16 +371,16 @@ export function createSwarm(app, presetName) {
 
     // per-role forces
     const still = frameMode || introMode ? 1 - sceneRest * 0.35 : 1; // pause stays crisp, still slowly alive
-    const swirlBase = (0.01 + heat * 0.024) * motion * look.motion * fl.swirlMul * still;
+    const swirlBase = (0.01 + heat * 0.024) * motion * look.motion * fl.swirlMul * still * surge;
     const swirlLead = leadL * 0.032 * motion * look.motion * fl.swirlMul;
     const swirlPad = padL * 0.012 * motion * look.motion * fl.swirlMul;
     // (the intro heartbeat bursts nothing: it shows as glow, colour and a small turn)
     const burstBass = beatNow && !introMode ? (0.03 + heat * 0.045) * look.motion : 0;
     const burstAll = beatNow && !introMode ? (0.016 + heat * 0.024) * look.motion : 0;
     const leadKick = leadNote ? (0.016 + leadL * 0.024) * look.motion : 0;
-    const noiseBase = (0.005 + heat * 0.01) * motion * look.motion * still;
+    const noiseBase = (0.005 + heat * 0.01) * motion * look.motion * still * (1 + (0.9 * kp - 0.65) * accLive); // jitter mostly on the hit
     const crisp = introMode ? 0.3 : 1; // the intro keeps clean lines: little hi-hat jitter
-    const noiseHat = hatsL * 0.055 * motion * look.motion * crisp;
+    const noiseHat = (hatsL * 0.055 + (hatAcc * 0.05 - hatsL * 0.055) * accLive) * motion * look.motion * crisp; // the hats shake their points on each hit, then still
     const noiseTreb = trebleL * 0.014 * motion * look.motion * crisp;
     const radK = motion * look.motion * fl.radialMul * still;
     const radKick = (kickL - 0.32) * (0.024 + heat * 0.034);
@@ -376,7 +391,7 @@ export function createSwarm(app, presetName) {
 
     // colour
     const restDim = 1 - sceneRest * 0.38;
-    const glowBase = (0.78 + heat * 0.24 + live * 0.12 + punch * 0.12) * restDim * look.glow * (introMode ? 1 + (L.pulse || 0) * 0.22 : 1);
+    const glowBase = (0.78 - 0.04 * accLive + heat * 0.24 + live * 0.12 + punch * 0.12 + kp * 0.28) * restDim * look.glow * (introMode ? 1 + (L.pulse || 0) * 0.22 : 1);
     const glowLead = Math.max(leadL, 0.28) * 0.16 * restDim * look.glow;
     const glowHat = Math.max(hatsL, 0.22) * 0.12 * restDim * look.glow;
     const glowBand = 0.12 * restDim * look.glow;
@@ -518,7 +533,7 @@ export function createSwarm(app, presetName) {
       const amp = waveS[((ang + Math.PI) * 0.15915494 * wl) | 0] * waveK;
       const fi = (rad * fScale) | 0;
       const liveBand = freq[fi < fl1 ? fi : fl1] / 255;
-      const specBand = spectrum.at(rad);
+      const specBand = accLive > 0 ? acc.at(rad) : spectrum.at(rad);
       const mapBand = rad < 0.18 ? kickL : rad < 0.36 ? bassL : rad < 0.55 ? padL : rad < 0.74 ? leadL : hatsL;
       const band = (specBand * bSpec + mapBand * bMap + liveBand * bLive) * motion;
 
@@ -570,12 +585,15 @@ export function createSwarm(app, presetName) {
       py = py < -1.2 ? -1.2 : py > 1.2 ? 1.2 : py;
       aPx[i] = px;
       aPy[i] = py;
-      const fx = px * bodyK;
-      const fy = py * bodyK;
+      // each band's hit pops its own ring outward on the frame it lands, straight in the drawing (not
+      // through the physics), so it is exact and leaves nothing behind
+      const popK = bodyK * (1 + (specBand - 0.3) * popAmt);
+      const fx = px * popK;
+      const fy = py * popK;
       if (fx <= 0 || fx > edgeK || (fy < 0 ? -fy : fy) > fx * tanHalf || fy > edgeK || fy < -edgeK) continue;
 
       // colour
-      const glow = glowBase + (band > 0.3 ? band : 0.3) * glowBand + (roleLead ? glowLead : 0) + (roleHat ? glowHat : 0);
+      const glow = glowBase * (1 + (0.9 * specBand - 0.38) * accLive) + (band > 0.3 ? band : 0.3) * glowBand + (roleLead ? glowLead : 0) + (roleHat ? glowHat * (1 + (2.2 * hatAcc - 0.6) * accLive) : 0);
       let hue = hueBase + ang * Hc.ang + rad * radialHue + specBand * Hc.spec + mapBand * Hc.map;
       if (rippleAmt > 0) {
         const d = rad - rippleR;

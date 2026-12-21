@@ -2,11 +2,15 @@
 // ring / spiral / ribbon / burst forms, written into a pixel field as solid squares (brightest
 // channel wins) and drawn centred; a faint kaleidoscope flashes over it on strong kicks and drops.
 // Motion runs per frame, as in the original.
+// Locked to the hits the way Portal is: every point listens to its band's accents (what just changed,
+// not the steady loudness), so each hit pushes and lights its own ring; the turn, the swirl and the
+// jitter surge on each kick and settle between. The intro and the pause are unchanged by it.
 
 import { clamp01 } from "../core/util.js";
 import { spectrum } from "../core/spectrum.js";
 import { pointNet } from "../core/sigil.js";
 import { driveLook } from "../core/drive.js";
+import { createAccents } from "../core/accents.js";
 
 // sine table for the per-point waves (Math.sin per point per frame was a large share of the frame)
 const SIN_N = 4096;
@@ -19,6 +23,9 @@ const fsin = (x) => ST[((x * SIN_K) | 0) & SIN_M];
 const fcos = (x) => ST[(((x * SIN_K) | 0) + SIN_Q) & SIN_M];
 
 export function createEmber(app) {
+  const acc = createAccents();
+  let kp = 0; // the kick's surge: 1 on the beat, gone in about a fifth of a second
+  let sinceKick = 9;
   const audio = app.audio.el;
   const { wave, freq } = app.audio;
   const canvas = app.stage;
@@ -252,7 +259,17 @@ export function createEmber(app) {
     // (the intro stays fully in Ember's own forms: none of the picture shows through)
     const evolution = app.intro ? 1 : Math.min(1, (0.66 + morphCycle * 0.2 + heat * 0.16 + progress * 0.08) * look.morph) * (1 - sceneRest * 0.1);
     const dt = app.frameDt; // 1 at 60 fps: the same pace at any frame rate
-    time += ((0.03 + heat * 0.05 + live * 0.024 + (levels.lead || 0) * 0.02) * motion + 0.004 * sceneRest) * dt * (app.intro ? 0.3 : 1); // the intro turns slowly
+    const playingLock = !audio.paused && !app.intro;
+    acc.update(dt, !audio.paused || !!app.intro, app.intro ? 0.7 : sceneRest);
+    sinceKick = levels.beat ? 0 : sinceKick + dt / 60;
+    kp = levels.beat && playingLock ? 1 : kp * Math.pow(0.88, dt);
+    // motion concentrates on the beat: fast right after each kick, slow in between (same average)
+    const surge = playingLock && sinceKick < 1.5 ? 0.3 + 2.4 * kp : 1;
+    const hatAcc = acc.mean(20, 23);
+    // the hit lock is live only while the music plays: the intro and the pause stay as they were
+    const accLive = playingLock ? 1 - sceneRest : 0;
+    const popAmt = 0.16 * Math.min(1.6, look.motion) * accLive;
+    time += ((0.03 + heat * 0.05 + live * 0.024 + (levels.lead || 0) * 0.02) * motion * surge + 0.004 * sceneRest) * dt * (app.intro ? 0.3 : 1); // the intro turns slowly
     zoomPhase += ((0.024 + heat * 0.034 + (levels.kick || 0) * 0.026) * motion + 0.014 * sceneRest) * dt;
     punch *= Math.pow(audio.paused && !app.intro ? 0.28 : 0.72, app.frameDt);
     const breath = Math.sin(zoomPhase);
@@ -265,7 +282,7 @@ export function createEmber(app) {
     const idleZoom = Math.max(0.2, Math.min(0.3, (0.25 + breath * 0.012) * look.zoom)); // small, like the other pauses
     if (audio.paused) zoom += (idleZoom - zoom) * Math.min(1, 0.09 * dt);
     else zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, ((0.52 + heat * 0.28 + kick * 0.16) * (1 - rest) + 0.62 * rest) * dt);
-    spin += ((0.007 + heat * 0.018 + (levels.lead || 0) * 0.014 + punch * (0.028 + heat * 0.024)) * motion * look.spin + 0.0012 * sceneRest * Math.max(look.spin, 0.6)) * dt;
+    spin += ((0.007 + heat * 0.018 + (levels.lead || 0) * 0.014 + punch * (0.028 + heat * 0.024)) * motion * look.spin * surge + 0.0012 * sceneRest * Math.max(look.spin, 0.6)) * dt;
 
     // on screen: the old square field's size and dot size, now in screen pixels
     const side = Math.min(W, H) * zoom;
@@ -306,18 +323,19 @@ export function createEmber(app) {
     const beatOn = !!levels.beat && !app.intro; // the intro heartbeat bursts nothing
     const leadOn = !!levels.leadNote;
     const mm = motion * look.motion * (1 - sceneRest * 0.9);
-    const swirlLead = (0.01 + heat * 0.024 + lvLead * 0.032) * mm;
-    const swirlPad = (0.01 + heat * 0.024 + lvPad * 0.012) * mm;
+    const swirlLead = (0.01 + heat * 0.024 + lvLead * 0.032) * mm * surge;
+    const swirlPad = (0.01 + heat * 0.024 + lvPad * 0.012) * mm * surge;
     const burstBass = beatOn ? (0.03 + heat * 0.045) * look.motion : 0;
     const burstAll = beatOn ? (0.016 + heat * 0.024) * look.motion : 0;
     const leadKickK = leadOn ? (0.016 + lvLead * 0.024) * look.motion : 0;
-    const noiseHat = (0.005 + heat * 0.01 + lvHats * 0.055) * mm * (app.intro ? 0.3 : 1);
-    const noiseTreb = (0.005 + heat * 0.01 + lvTreble * 0.014) * mm;
+    const jit = 1 + (1.6 * kp - 0.75) * accLive; // jitter mostly on the hit
+    const noiseHat = ((0.005 + heat * 0.01) * jit + lvHats * 0.055 + (hatAcc * 0.075 - lvHats * 0.055) * accLive) * mm * (app.intro ? 0.3 : 1); // the hats shake on each hit
+    const noiseTreb = ((0.005 + heat * 0.01) * jit + lvTreble * 0.014) * mm;
     const radKick = (lvKick - 0.32) * (0.024 + heat * 0.034);
     const radBass = (lvBass - 0.32) * (0.024 + heat * 0.034);
     const ampK = 0.042 + heat * 0.05;
     const glowK = (1 + sceneRest * 0.6) * look.glow * (app.intro ? 1 + (levels.pulse || 0) * 0.22 : 1); // the intro heartbeat glows
-    const glowBase = 0.66 + heat * 0.22 + live * 0.1 + punch * 0.12;
+    const glowBase = 0.66 - 0.04 * accLive + heat * 0.22 + live * 0.1 + punch * 0.12 + kp * 0.28;
     const hueBase = idleT * 6 * sceneRest + time * 18 + evolution * 50 + lvTreble * 28 + lvLead * 36;
     const shR = (28 + heat * 34) * shimmer;
     const shG = (18 + heat * 24) * shimmer;
@@ -330,7 +348,7 @@ export function createEmber(app) {
       const seed = pixels.seed[i];
       const amp = ((wave[waveAt[i]] - 128) / 128) * motion;
       const liveBand = freq[freqAt[i]] / 255;
-      const specBand = spectrum.at(specAt[i]);
+      const specBand = accLive > 0 ? acc.at(specAt[i]) : spectrum.at(specAt[i]);
       const band = (specBand * 0.75 + liveBand * 0.25) * motion;
       const m = morphTarget(i, mframe, amp);
       const tx = m.x;
@@ -362,7 +380,7 @@ export function createEmber(app) {
       PX[i] = nx < -1.2 ? -1.2 : nx > 1.2 ? 1.2 : nx;
       PY[i] = ny < -1.2 ? -1.2 : ny > 1.2 ? 1.2 : ny;
 
-      const glow = (glowBase + band * 0.12 + (roleLead ? lvLead * 0.16 : 0) + (roleHat ? lvHats * 0.12 : 0)) * glowK;
+      const glow = (glowBase * (1 + (0.9 * specBand - 0.38) * accLive) + band * 0.12 + (roleLead ? lvLead * 0.16 : 0) + (roleHat ? lvHats * 0.12 + (0.05 + hatAcc * 0.3 - lvHats * 0.12) * accLive : 0)) * glowK;
       const hue = hueBase + ang * 22 + specBand * 36;
       const r0 = R[i];
       const g0 = G[i];
@@ -380,8 +398,10 @@ export function createEmber(app) {
         cb *= k;
       }
       // a pixel-size square, brightest channel wins
-      const x = (cx + PX[i] * body) | 0;
-      const y = (cy + PY[i] * body) | 0;
+      // each band's hit pops its own ring outward on the frame it lands, straight in the drawing
+      const bodyP = body * (1 + (specBand - 0.3) * popAmt);
+      const x = (cx + PX[i] * bodyP) | 0;
+      const y = (cy + PY[i] * bodyP) | 0;
       if (x < 1 || y < 1 || x >= limX || y >= limY) continue;
       if (x < bx0) bx0 = x;
       if (x > bx1) bx1 = x;

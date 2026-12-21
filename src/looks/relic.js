@@ -6,6 +6,9 @@
 // wanders through every family. The sigil points flow between shapes, turn in 3D with yaw/pitch/roll
 // kicked by the beat, and are drawn as Lambert-lit pixel squares in three shells at screen
 // resolution, centred and sized to always fit the screen.
+// Locked to the hits the way Portal is: the form puffs out where its band's accents hit (what just
+// changed, not the steady loudness) and those shells light up; the turn steps on each kick and settles
+// between, instead of turning at a steady rate. The intro and the pause are unchanged by it.
 
 import { clamp01 } from "../core/util.js";
 
@@ -21,10 +24,16 @@ const fcos = (x) => ST[(((x * SIN_K) | 0) + SIN_Q) & SIN_M];
 import { spectrum } from "../core/spectrum.js";
 import { pointNet } from "../core/sigil.js";
 import { driveLook } from "../core/drive.js";
+import { createAccents } from "../core/accents.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { createShapePool, makeGenome, makeShape, pickFamily } from "./relic-shapes.js";
 
 export function createRelic(app) {
+  const acc = createAccents();
+  let kp = 0; // the kick's surge: 1 on the beat, gone in about a fifth of a second
+  let sinceKick = 9;
+  let surge = 1;
+  let accLive = 0;
   const audio = app.audio.el;
   const { wave, freq } = app.audio;
   const canvas = app.stage;
@@ -163,7 +172,9 @@ export function createRelic(app) {
     const t = shapeBlend * shapeBlend * (3 - 2 * shapeBlend);
     // the form puffs out where its frequency band is loud (sub at the core, air at the rim) and
     // pumps with the kick and bass
-    const inflate = (1 + (spectrum.at(rad) - 0.28) * (0.02 + (levels.kick || 0) * 0.02) + amp * 0.012) * pump;
+    const inflate = accLive > 0
+      ? (1 + ((acc.at(rad) - 0.25) * 0.11 * accLive + (spectrum.at(rad) - 0.28) * (0.02 + (levels.kick || 0) * 0.02) * (1 - accLive)) + amp * 0.012) * pump // each band's hit puffs out its shell
+      : (1 + (spectrum.at(rad) - 0.28) * (0.02 + (levels.kick || 0) * 0.02) + amp * 0.012) * pump;
     const tx = (shapeA.x[i] + (shapeB.x[i] - shapeA.x[i]) * t) * inflate;
     const ty = (shapeA.y[i] + (shapeB.y[i] - shapeA.y[i]) * t) * inflate;
     const tz = (shapeA.z[i] + (shapeB.z[i] - shapeA.z[i]) * t) * inflate;
@@ -276,6 +287,12 @@ export function createRelic(app) {
     const kick = levels.kick || 0;
     const bass = levels.bass || 0;
     const hats = levels.hats || 0;
+    const playingLock = !audio.paused && !intro;
+    acc.update(frameDt, !audio.paused || intro, intro ? 0.7 : rest);
+    sinceKick = levels.beat ? 0 : sinceKick + frameDt / 60;
+    kp = levels.beat && playingLock ? 1 : kp * Math.pow(0.88, frameDt);
+    surge = playingLock && sinceKick < 1.5 ? 0.3 + 2.4 * kp : 1; // the turn steps on the kick
+    accLive = playingLock ? 1 - rest : 0; // the intro and the pause stay exactly the original
     const morphCycle = 0.5 + 0.5 * Math.sin(time * (0.12 + motion * 3.45) + phase * 0.72);
     const evolution = Math.min(1, (0.18 + morphCycle * (0.04 + motion * 0.44) + heat * 0.22 + progress * 0.12) * look.morph) * (1 - rest);
     time += ((0.048 + heat * 0.078 + live * 0.038 + lead * 0.032) * (1 - rest) + 0.0012 * wait) * frameDt;
@@ -285,10 +302,10 @@ export function createRelic(app) {
     const playZoom = Math.max(0.78, Math.min(1.02, (0.82 + heat * 0.06 + breath * (0.08 + heat * 0.04) * fl.breathMul + Math.max(bass, kick) * 0.04 + punch * (0.05 + heat * 0.05)) * look.zoom));
     const idleZoom = Math.max(0.62, Math.min(0.8, (0.66 + breath * 0.02) * look.zoom));
     zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * ((0.28 + heat * 0.12) * (1 - rest) + 0.62 * rest);
-    spin += ((0.007 + heat * 0.018 + lead * 0.014 + punch * (0.028 + heat * 0.024)) * (1 - rest) + 0.0015 * wait) * look.spin * fl.spinMul * frameDt;
-    yaw3 += ((0.018 + heat * 0.028 + lead * 0.034 + punch * 0.045 + (levels.dropFlash || 0) * 0.07) * (1 - rest) + 0.0028 * wait) * look.spin * fl.spinMul * frameDt;
+    spin += ((0.007 + heat * 0.018 + lead * 0.014 + punch * (0.028 + heat * 0.024)) * (1 - rest) * surge + 0.0015 * wait) * look.spin * fl.spinMul * frameDt;
+    yaw3 += ((0.018 + heat * 0.028 + lead * 0.034 + punch * 0.045 + (levels.dropFlash || 0) * 0.07) * (1 - rest) * surge + 0.0028 * wait) * look.spin * fl.spinMul * frameDt;
     pitch3 += ((0.014 + bass * 0.022 + kick * 0.02 + punch * 0.024) * (1 - rest) * look.depth + 0.0012 * wait) * look.spin * frameDt;
-    roll3 += ((0.01 + hats * 0.026 + lead * 0.016 + punch * 0.02) * (1 - rest) + 0.0009 * wait) * look.spin * fl.spinMul * frameDt;
+    roll3 += ((0.01 + hats * 0.026 + lead * 0.016 + punch * 0.02) * (1 - rest) * surge + 0.0009 * wait) * look.spin * fl.spinMul * frameDt;
     const yawC = Math.cos(yaw3);
     const yawS = Math.sin(yaw3);
     const pitchC = Math.cos(pitch3);
@@ -323,7 +340,7 @@ export function createRelic(app) {
       const rad = pixels.radius[i];
       const amp = ((wave[Math.floor(((ang + Math.PI) / (Math.PI * 2)) * (wave.length - 1))] - 128) / 128) * motion;
       const liveBand = freq[Math.min(freq.length - 1, Math.floor(rad * freq.length * 0.75))] / 255;
-      const specBand = spectrum.at(rad);
+      const specBand = accLive > 0 ? acc.at(rad) : spectrum.at(rad);
       const band = (specBand * 0.75 + liveBand * 0.25) * motion;
       const m = morphTarget(i, levels, evolution, amp);
       const tx = m.x;
@@ -378,7 +395,7 @@ export function createRelic(app) {
       const hueR = fsin(hue * 0.023) * (28 + heat * 34) * shimmer + fsin(hue * 0.031) * 26 * wash + (roleLead ? lead * 30 : 0) * shimmer;
       const hueG = fsin(hue * 0.018 + 2.1) * (18 + heat * 24) * shimmer + fsin(hue * 0.027 + 2.2) * 18 * wash + (roleHat ? hats * 24 : 0) * shimmer;
       const hueB = fcos(hue * 0.02) * (32 + heat * 36) * shimmer + fcos(hue * 0.029) * 30 * wash + lead * (18 + heat * 24) * shimmer;
-      const glowBase = (0.78 + heat * 0.24 + live * 0.12 + Math.max(band, 0.3) * 0.12 + punch * 0.12 + (roleLead ? Math.max(lead, 0.28) * 0.16 : 0) + (roleHat ? Math.max(hats, 0.22) * 0.12 : 0)) * (1 - rest * 0.38) * look.glow * flare;
+      const glowBase = (0.78 + heat * 0.24 + live * 0.12 + Math.max(band, 0.3) * 0.12 + (specBand * 0.42 - 0.08 - Math.max(band, 0.3) * 0.12) * accLive + punch * 0.12 + kp * 0.22 + (roleLead ? Math.max(lead, 0.28) * 0.16 : 0) + (roleHat ? Math.max(hats, 0.22) * 0.12 : 0)) * (1 - rest * 0.38) * look.glow * flare;
       // three shells: the surface, a slightly larger echo (lit side only) and a bright inner core
       for (let s = 0; s < 3; s += 1) {
         const scale = s === 0 ? 1 : s === 1 ? shellScale : 0.58;
