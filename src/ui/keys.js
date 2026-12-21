@@ -1,5 +1,5 @@
 // Keyboard: Space play/pause, F full screen, V visuals, L tracks, M mute, Esc close,
-// [ ] sync -/+10 ms, { } -/+50 ms, \ reset sync, C the look's own key (canopy colour),
+// [ ] sync -/+10 ms, { } -/+50 ms, \ reset sync, C the look's own key (canopy colour, fold's new colour),
 // Shift+D download the event log.
 
 import { saveLog } from "../core/log.js";

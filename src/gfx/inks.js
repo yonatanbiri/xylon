@@ -42,3 +42,17 @@ export function inkSets(out, sets, spread, baseHue) {
     ink(0.8, 0.19, h - dir * gap * 0.8, out, i * 9 + 6);
   }
 }
+
+// the same sets voiced like a print rather than a poster: a clear body ink, a deep ink a step darker
+// and a pale luminous accent, each a little less loud, so the colour comes from the light turning on
+// the facets rather than from the pigment (Portal's richer voicing)
+export function inkSetsRich(out, sets, spread, baseHue) {
+  const gap = Math.min(62, Math.max(32, spread));
+  for (let i = 0; i < sets; i += 1) {
+    const h = baseHue + i * 30;
+    const dir = ((((300 - h) % 360) + 540) % 360) - 180 >= 0 ? 1 : -1;
+    ink(0.71, 0.155, h, out, i * 9);
+    ink(0.52, 0.175, h + dir * gap, out, i * 9 + 3);
+    ink(0.86, 0.12, h - dir * gap * 0.8, out, i * 9 + 6);
+  }
+}

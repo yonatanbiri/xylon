@@ -18,13 +18,17 @@
 // a drop unfolds it over the whole screen. Calm: a floating leaf. Its size follows the passage, eased,
 // so it never jitters; the kick squeezes it on the beat.
 // Pause: the sheet folds up into a small packet that turns slowly under the lamp; play unfolds it.
+// C: Portal's colour lessons, to compare (off by default): the same inks in the same places, voiced like a
+// print; the inks run into one another over a spread the music sets (soft in the calm, column by column
+// when it drives); the deep ink in the valleys, the body ink on the ridges; the two faces of each fold
+// turn the hue a little apart (dichroic); lit faces keep their full ink and only the gloss goes white.
 
 import { hash01 } from "../core/util.js";
 import { driveLook } from "../core/drive.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { log, describeError } from "../core/log.js";
 import { spectrum } from "../core/spectrum.js";
-import { inkSets } from "../gfx/inks.js";
+import { inkSets, inkSetsRich } from "../gfx/inks.js";
 
 const TAU = Math.PI * 2;
 const RENDER = 1; // full resolution: the field is cheap and the creases must stay razor sharp
@@ -74,11 +78,22 @@ uniform vec4 uShape;     // x: curved creases (0 a sharp zigzag, 1 a soft wave),
 uniform vec3 uMicro;     // fine pleats on every face: count, slope, how much the high bands deepen them
 uniform float uHMax;     // the tallest a fold can stand: the march starts there
 uniform float uShadow;   // how dark the folds' shadows fall
+uniform float uRich;     // C key: 0 the original inks, 1 Portal's lessons (print voicing, dichroic turn, gradients, lit glass)
+uniform vec2 uGrad;      // the gradients' spread: wide and soft in the calm, tight when the music drives (x the sheet, y its phase)
 uniform vec4 uCol[80];   // each column, worked out once a frame: steepness, where its strip starts, its high band, the kick wave on it
 out vec4 frag;
 
 const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// turn a colour's hue round the grey axis, keeping its brightness (YIQ)
+vec3 hueTurn(vec3 c, float a) {
+  vec3 y = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312) * c;
+  float ca = cos(a);
+  float sa = sin(a);
+  y.yz = vec2(y.y * ca - y.z * sa, y.y * sa + y.z * ca);
+  return max(mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703) * y, 0.0);
+}
 
 // the rows shift the columns sideways (the zigzag); returns the shift and its slope along y
 float rowShift(float y, out float dS) {
@@ -260,6 +275,36 @@ void main() {
   face *= (0.14 + 1.1 * near) * (0.7 + 0.6 * F.band) * ao; // a pool of light on black; loud columns glow
   if (plateau) face = mix(lit, accent, 0.4) * (0.3 + 1.2 * near) * (0.9 + 0.5 * F.band) * (0.35 + 0.65 * sh);
   face += mix(lit, vec3(1.0), 0.5) * spec * (plateau ? 1.6 : 1.1) * (0.4 + 0.9 * near);
+  vec3 neonC = mix(lit, vec3(1.0), 0.35);
+  if (uRich > 0.0) {
+    // Fold's own inks in the same places, voiced like Portal: the inks run into one another over a
+    // spread the music sets, wide and soft in the calm, drawn tight (column by column, almost stained
+    // glass) when it drives; inside every face the deep ink settles into the valley and the body ink
+    // climbs to the ridge, so the folds read in colour as well as in light
+    float gs = uGrad.x;
+    float m3s = smoothstep(-gs, gs, sin(colX * 0.37 - uHueT * 0.6 + P.y * 0.21));
+    float ms = smoothstep(-gs, gs, sin(colX * 1.1 + uHueT));
+    float m2s = smoothstep(-gs, gs, sin(P.y * 0.9 - uHueT * 0.7 + colX * 0.3 + uGrad.y * 0.3));
+    vec3 A = mix(mix(uInkA, uInkD, m3s), uInkB, ms * 0.55);
+    vec3 acc = mix(uInkC, uInkA, m2s * 0.5);
+    float up = smoothstep(0.0, 1.0, min(F.ti / max(F.top, 1e-3), 1.0));
+    vec3 body = mix(mix(uInkB, A, 0.55), A, up);
+    // dichroic: the two faces of every fold turn the hue a little apart, one each way, so the paper
+    // shimmers between them while the track keeps its colour; a loud column turns further
+    float dch = ts * (0.1 + 0.1 * F.band);
+    vec3 sR = hueTurn(mix(uInkB, A, 0.3), -0.22) * 0.13;
+    vec3 mR = hueTurn(mix(body, acc, 0.45), -dch * 0.5) * 0.5;
+    // lit glass: the fully lit face keeps its full ink, the pale only in the gloss
+    vec3 lR = hueTurn(body, dch) * 1.12;
+    vec3 rich = k < 0.5 ? mix(sR, mR, k * 2.0) : mix(mR, lR, (k - 0.5) * 2.0);
+    // the light pools toward the lamp; the far side of a lit face keeps the deep, full ink
+    rich *= (0.16 + 1.04 * near) * (0.7 + 0.6 * F.band) * ao;
+    if (plateau) rich = mix(A, acc, 0.25) * (0.34 + 1.05 * near) * (0.9 + 0.5 * F.band) * (0.35 + 0.65 * sh);
+    rich += mix(lR, vec3(1.0), 0.55) * spec * (plateau ? 1.5 : 1.05) * (0.4 + 0.9 * near);
+    face = mix(face, rich, uRich);
+    // the ridge hairline in another ink of the set: pale and pearly
+    neonC = mix(neonC, mix(mix(acc, A, 0.3), vec3(1.0), 0.3), uRich);
+  }
   face *= 1.0 + F.wv * 0.9 * k; // the kick wave lights the faces it passes
 
   // creases: dark hairline valleys and row folds; ridges and strip edges catch the lamp
@@ -280,7 +325,6 @@ void main() {
   float ridge = plateau ? 0.0 : clamp(1.0 - dr / 0.9, 0.0, 1.0);
   float topLine = F.top < 0.999 ? clamp(1.0 - abs(F.ti - F.top) / (2.0 * fwc) / 0.8, 0.0, 1.0) : 0.0;
   float sparkle = step(1.0 - uGlint * 0.45, hash(vec2(F.col, floor(ry * 2.0)) + floor(uTwinkle * 9.0)));
-  vec3 neonC = mix(lit, vec3(1.0), 0.35);
   face += neonC * (ridge * (uNeon * (0.25 + 0.9 * near) * (0.4 + 0.6 * sh) + sparkle * 1.6) + topLine * 0.5 * uNeon);
   // a fold standing in front of another: a crisp dark contour, so the layers read
   face *= 1.0 - 0.85 * smoothstep(5.0, 12.0, fwt / pxq);
@@ -312,7 +356,7 @@ function compile(gl, type, src) {
   return sh;
 }
 
-const UNIFORMS = ["uBound", "uRows", "uCol", "uShape", "uMicro", "uHMax", "uShadow", "uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uSheet", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
+const UNIFORMS = ["uRich", "uGrad", "uBound", "uRows", "uCol", "uShape", "uMicro", "uHMax", "uShadow", "uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uSheet", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
 
 function createRenderer(stage) {
   const canvas = document.createElement("canvas");
@@ -432,6 +476,12 @@ export function createFold(app) {
   ];
   let spread = 40;
   let hueBase = 18;
+  // C: Portal's colour lessons, eased in and out (off by default until it is chosen)
+  let richOn = false;
+  let rich = 0;
+  let gradSpread = 0.9;
+  let gradT = 0;
+  const inksRich = new Float32Array(NSETS * 9);
   let hueT = 0;
   let inkPos = 0;
   let inkTarget = 0;
@@ -633,6 +683,15 @@ export function createFold(app) {
     inkPos += (inkTarget - inkPos) * Math.min(1, 0.03 * dt * (0.6 + look.color * 0.4));
     hueT += (0.15 + sm.acid * 1.1) * sec * pace;
     inkSets(inks, NSETS, spread, hueBase);
+    rich += ((richOn ? 1 : 0) - rich) * Math.min(1, 0.06 * dt);
+    if (Math.abs(rich - (richOn ? 1 : 0)) < 0.002) rich = richOn ? 1 : 0;
+    if (rich > 0) {
+      inkSetsRich(inksRich, NSETS, spread, hueBase);
+      for (let i = 0; i < inks.length; i += 1) inks[i] += (inksRich[i] - inks[i]) * rich;
+    }
+    // the gradients: wide and soft in the calm, tight when the music drives; they drift with the pads
+    gradSpread += (0.14 + 1.05 * Math.pow(1 - Math.min(1, heat), 1.4) - gradSpread) * Math.min(1, 0.02 * dt);
+    gradT += (0.1 + sm.pad * 0.35 + sm.acid * 0.4) * sec * pace;
     const s0 = Math.floor(inkPos);
     let sf = inkPos - s0;
     sf = sf * sf * (3 - 2 * sf);
@@ -761,6 +820,8 @@ export function createFold(app) {
       gl.uniform3f(u.uInkC, inkNow[6], inkNow[7], inkNow[8]);
       gl.uniform3f(u.uInkD, inkNow[9], inkNow[10], inkNow[11]);
       gl.uniform1f(u.uHueT, hueT % (TAU * 20));
+      gl.uniform1f(u.uRich, rich);
+      gl.uniform2f(u.uGrad, gradSpread, gradT % (TAU * 20));
       gl.uniform1f(u.uGlow, glow);
       gl.uniform1f(u.uSat, Math.min(1.2, 0.94 + look.color * 0.1 + sm.pad * 0.05));
       gl.uniform1f(u.uGlint, hold ? 0.25 + 0.15 * Math.sin(idleT * 2.1) : Math.max(sm.air * 1.05, sm.hats * 1.3) * (1 - sceneRest));
@@ -779,7 +840,11 @@ export function createFold(app) {
       flavour.setTrack(app.tracks.list[index], index, first);
       trackLook(index, first);
     },
-    key() {
+    key(k) {
+      if (k === "c") {
+        richOn = !richOn;
+        return richOn ? "colour: new" : "colour: original";
+      }
       return null;
     },
     dispose() {
