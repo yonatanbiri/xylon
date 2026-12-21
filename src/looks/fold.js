@@ -31,8 +31,9 @@ const RENDER = 1; // full resolution: the field is cheap and the creases must st
 const NSETS = 8;
 const CAMERA = 2.6; // eye distance, in units of half the shorter side
 const HEIGHT = 0.8; // the folds stand as real height now: a little lower than the old shading slope reads as paper
-const LEAN = 0.2;
-const OUTLINE = 0.45; // the side columns are shorter: the sheet's outline is a leaf // the sheet always leans away a little, so its folds stand up in depth
+const LEAN = 0.2; // the sheet always leans away a little, so its folds stand up in depth
+const TAPER = 1.1; // half rows over which a pleat closes down toward its rounded end
+const OUTLINE = 0.45; // the side columns are shorter: the sheet's outline is a leaf
 
 const VS = `#version 300 es
 void main() {
@@ -46,7 +47,7 @@ uniform vec2 uCenter;    // screen centre, px
 uniform float uUnit;     // px per unit (half the shorter side)
 uniform vec3 uTilt;      // the sheet's tilt about x and y, and the eye distance
 uniform vec2 uRot;       // the sheet's turn in its own plane (cos, sin)
-uniform vec4 uSheet;     // x: columns across the sheet
+uniform vec4 uSheet;     // x: columns across the sheet, y: how far each pleat's rounded end reaches (half rows), z: how long its closing is
 uniform vec2 uBound;     // the sheet's half size in its own frame, with room for the zigzag's lean: no paper past it
 uniform vec4 uRows[20];  // each column's half rows above and below the middle (columns -40..39, four to a vector)
 uniform vec2 uPer;       // fold period: across (columns) and along (rows)
@@ -94,7 +95,7 @@ float rowShift(float y, out float dS) {
   return uSkew * uPer.x * (z - 0.5) + mw * sin(y * 1.3 + uShape.w);
 }
 
-struct Fold { float fc; float col; float ti; float band; float hi; float wv; float amp; float top; float u; float mh; float h; float dS; float hr; float p; float ec; float er; };
+struct Fold { float fc; float col; float ti; float band; float hi; float wv; float amp; float top; float u; float mh; float h; float dS; float hr; float p; float ec; float er; float tp; float h0; };
 
 float rowsAt(float col) {
   int i = int(clamp(col + 40.0, 0.0, 79.0));
@@ -105,12 +106,14 @@ float rowsAt(float col) {
 // face. A column or row on its way out narrows and lies down at once, as if folded under (it never fades).
 // x: how much the cell stands; y: how far inside the side edge (columns); z: inside the top or bottom
 // (half rows). No paper where y or z is below 0.
-vec3 presence(float c, float y2) {
+// Each column ends in a rounded tongue (ti: 0 in its valleys, 1 on its ridge): the ridge reaches furthest.
+vec3 presence(float c, float y2, float ti) {
   float hw = uSheet.x * 0.5;
   float ac = abs(c);
   float R = rowsAt(floor(c));
   float ay = abs(y2);
-  return vec3(clamp(hw - floor(ac), 0.0, 1.0) * clamp(R - floor(ay), 0.0, 1.0), hw - ac, R - ay);
+  float tongue = uSheet.y * sqrt(ti * (2.0 - ti));
+  return vec3(clamp(hw - floor(ac), 0.0, 1.0) * clamp(R - floor(min(ay, R - 1e-3)), 0.0, 1.0), hw - ac, R + tongue - ay);
 }
 
 // the sheet at a point of its plane: which column, how far up its face, how tall
@@ -132,11 +135,14 @@ Fold fold(vec2 q, float micro) {
   F.mh = uMicro.y * (0.35 + uMicro.z * F.hi) * micro * uPer.x * F.top / (4.0 * uMicro.x);
   float y2 = q.y / uPer.y * 2.0;
   F.hr = floor(y2);
-  vec3 pr = presence(c, y2);
+  vec3 pr = presence(c, y2, F.ti);
   F.p = pr.x;
   F.ec = pr.y;
   F.er = pr.z;
-  F.h = (F.amp * uPer.x * 0.5 * tc + F.mh * (1.0 - abs(2.0 * fract(F.u) - 1.0))) * F.p;
+  // toward its rounded end each pleat closes down to the paper, so the sheet never ends in a cut face
+  F.tp = smoothstep(0.0, uSheet.z, F.er);
+  F.h0 = (F.amp * uPer.x * 0.5 * tc + F.mh * (1.0 - abs(2.0 * fract(F.u) - 1.0))) * F.p;
+  F.h = F.h0 * F.tp;
   return F;
 }
 
@@ -205,8 +211,10 @@ void main() {
   float ts = F.fc < 0.5 ? 1.0 : -1.0;
   float dmt = fract(F.u) < 0.5 ? 2.0 : -2.0;
   float dhdti = plateau ? 0.0 : F.amp * uPer.x * 0.5 + F.mh * dmt * uMicro.x / F.top;
-  float gx = dhdti * 2.0 * ts / uPer.x;
+  float gx = dhdti * 2.0 * ts / uPer.x * F.tp;
   float gy = gx * F.dS;
+  float ez = clamp(F.er / max(uSheet.z, 1e-3), 0.0, 1.0);
+  gy += F.h0 * 6.0 * ez * (1.0 - ez) / max(uSheet.z, 1e-3) * (P.y > 0.0 ? -2.0 : 2.0) / uPer.y; // the closing slope
   float bArg = P.y * uBend.y + uBend.z;
   gx -= uBend.x * sin(bArg) * 0.32 * sin(P.x * 0.8);
   gy += uBend.x * uBend.y * cos(bArg) * (0.6 + 0.4 * cos(P.x * 0.8));
@@ -728,15 +736,16 @@ export function createFold(app) {
       gl.uniform3f(u.uTilt, tiltX + LEAN, tiltY, CAMERA);
       const meander = (0.12 + sm.pad * 0.7) * look.morph * (1 - sceneRest * 0.5);
       gl.uniform4f(u.uShape, curve, chev, meander, bendT * 0.8);
+      const tongue = Math.min(0.9, 0.5 / rowRatio); // each pleat ends in a soft rounded curl, never a point
       let maxRows = 0;
       for (let i = 0; i < 80; i += 1) maxRows = Math.max(maxRows, rowsCol[i]);
-      gl.uniform2f(u.uBound, (sheetN * 0.5 + 1) * perX + perX * (Math.abs(skew) * 0.65 + meander) + 0.01, (maxRows + 1.5) * perY * 0.5 + 0.01);
+      gl.uniform2f(u.uBound, (sheetN * 0.5 + 1) * perX + perX * (Math.abs(skew) * 0.65 + meander) + 0.01, (maxRows + tongue + 1.5) * perY * 0.5 + 0.01);
       gl.uniform3f(u.uMicro, microN, microSlope, 1.4);
       gl.uniform1f(u.uHMax, hMax);
       gl.uniform1f(u.uShadow, 0.85 * (1 - sceneRest * 0.3));
       gl.uniform4fv(u.uCol, colTab);
       gl.uniform2f(u.uRot, Math.cos(angle), Math.sin(angle));
-      gl.uniform4f(u.uSheet, sheetN, 0, 0, 0);
+      gl.uniform4f(u.uSheet, sheetN, tongue, TAPER, 0);
       gl.uniform4fv(u.uRows, rowsCol);
       gl.uniform2f(u.uPer, perX, perY);
       gl.uniform1f(u.uSkew, skew);
