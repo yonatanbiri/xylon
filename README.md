@@ -26,7 +26,7 @@ src/
                       texture it stands in with where there is no listening copy (Safari, Firefox)
     listen.js         live analyser + music map -> the levels every look reads
     spectrum.js       24 log bands from the live FFT (or from the map)
-    accents.js        each band against its own recent level: what just changed, instant attack (Prism, Ember, Relic and Canopy lock to the hits with it)
+    accents.js        each band against its own recent level: what just changed, instant attack (Prism, Ember and Canopy lock to the hits with it)
     tracks.js         track list and current track
     settings.js       per-look slider settings (saved), CONTROLS mapping
     drive.js          Dynamic mode: the music drives the slider values

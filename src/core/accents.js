@@ -1,7 +1,7 @@
 // Band accents: each of the 24 spectrum bands against its own recent level, so a look sees what just
 // changed (a hat, an acid squelch, a lead note), not the loudness that is always there. A hit lands on
 // the frame it arrives; only the release eases. This is what makes Portal and Fold feel locked to the
-// music; Prism, Ember, Relic and Canopy read it too.
+// music; Prism, Ember and Canopy read it too.
 
 import { spectrum } from "./spectrum.js";
 
