@@ -67,6 +67,7 @@ export function createRelic(app) {
   let zoomPhase = 0;
   let punch = 0;
   let rest = 1;
+  let opening = true; // the first drawn frame: switched to while paused, it starts in place at its pause size
 
   pointNet(3).then((net) => {
     pixels = net;
@@ -284,6 +285,8 @@ export function createRelic(app) {
     const breath = Math.sin(zoomPhase);
     const playZoom = Math.max(0.78, Math.min(1.02, (0.82 + heat * 0.06 + breath * (0.08 + heat * 0.04) * fl.breathMul + Math.max(bass, kick) * 0.04 + punch * (0.05 + heat * 0.05)) * look.zoom));
     const idleZoom = Math.max(0.62, Math.min(0.8, (0.66 + breath * 0.02) * look.zoom));
+    const settle = opening && audio.paused && app.switching; // switched to while paused: no burst of points flying into shape
+    if (settle) zoom = idleZoom * 0.9;
     zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * ((0.28 + heat * 0.12) * (1 - rest) + 0.62 * rest);
     spin += ((0.007 + heat * 0.018 + lead * 0.014 + punch * (0.028 + heat * 0.024)) * (1 - rest) + 0.0015 * wait) * look.spin * fl.spinMul * frameDt;
     yaw3 += ((0.018 + heat * 0.028 + lead * 0.034 + punch * 0.045 + (levels.dropFlash || 0) * 0.07) * (1 - rest) + 0.0028 * wait) * look.spin * fl.spinMul * frameDt;
@@ -336,6 +339,12 @@ export function createRelic(app) {
       const burst = (levels.beat && roleBass ? 0.004 + heat * 0.006 : 0) * look.motion;
       const noise = (seed - 0.5) * (0.0008 + heat * 0.0016 + (roleHat ? hats * 0.006 : 0)) * motion * look.motion;
       const radial = (((roleBass ? kick : bass) - 0.32) * (0.004 + heat * 0.005) + amp * 0.006 + burst + (band - 0.28) * 0.003) * motion * look.motion * fl.radialMul * 0.18;
+      if (settle) {
+        PX[i] = tx;
+        PY[i] = ty;
+        PZ[i] = tz;
+        VX[i] = VY[i] = VZ[i] = 0;
+      }
       VX[i] += (tx - PX[i]) * homePull;
       VY[i] += (ty - PY[i]) * homePull;
       VZ[i] += (tz - PZ[i]) * homePull;
@@ -409,6 +418,7 @@ export function createRelic(app) {
         writePixel(cx + posed.x * body, cy + posed.y * body, cr, cg, cb, pixelSize);
       }
     }
+    opening = false;
 
     // upload only the area drawn this frame or last frame
     const x0 = Math.min(box[0], lastBox[0]);

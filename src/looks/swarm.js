@@ -98,6 +98,8 @@ export function createSwarm(app, presetName) {
   let zoomPhase = 0;
   let frameDt = 1;
   let rest = 1;
+  let opening = true; // the first frame: switched to while paused, it starts at its pause size
+  let placed = false; // and its points start in their pause form, not travelling into it
   const sm = { heat: 0, live: 0 };
   let flood = 0;
   let breathLock = 0;
@@ -321,6 +323,12 @@ export function createSwarm(app, presetName) {
     const playZoom = (0.68 + heat * 0.14 + breathAmt + kickBass * 0.1 + punch * (0.14 + heat * 0.16) + flood * 0.34 - (L.tension || 0) * 0.2) * look.zoom;
     // paused: ease once, straight down to a small calm size (a fixed target, so it never swells back)
     const idleZoom = (introMode || frameMode ? 0.24 * Math.max(look.zoom, 0.9) : 0.5 * look.zoom) * (1 + 0.035 * Math.sin(idleT * 0.8)); // a slow breath
+    // switched to while paused: appear at the pause size, a touch smaller, and bloom into it (no big
+    // start shrinking down)
+    if (opening) {
+      if (paused && app.switching) zoom = idleZoom * 0.86;
+      opening = false;
+    }
     if (paused) zoom += (idleZoom - zoom) * Math.min(1, 0.09 * frameDt);
     else zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, (0.28 + heat * 0.12) * frameDt);
     const calm = P.calm;
@@ -565,6 +573,11 @@ export function createSwarm(app, presetName) {
       // forces scale with the frame length (same motion at 60 or 120 fps); kick bursts are impulses
       const radial = ((roleBass ? radKick : radBass) + amp * ampK + (band - 0.28) * 0.02) * radK * hStep + (burst + (roleLead ? leadKick : 0)) * radK;
 
+      if (!placed && paused && app.switching) {
+        aPx[i] = tx;
+        aPy[i] = ty;
+        aVx[i] = aVy[i] = 0;
+      }
       let px = aPx[i];
       let py = aPy[i];
       let vx = aVx[i] + ((tx - px) * homePull - sinA * swirl + noise) * hStep + cosA * radial;
@@ -681,6 +694,7 @@ export function createSwarm(app, presetName) {
       glC[gm] = 0xff000000 | (LUT[(cb * 4.01) | 0] << 16) | (LUT[(cg * 4.01) | 0] << 8) | LUT[(cr * 4.01) | 0];
       gm += 1;
     }
+    placed = true;
 
     // the mandala pops out on each kick, rising over 2-3 frames (inside the 30 ms visual lead)
     if (sm.popS == null) sm.popS = 0;

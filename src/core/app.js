@@ -67,6 +67,7 @@ export function createApp({ stage, audioEl }) {
   app.setLook = (id) => {
     const look = lookById(id) || LOOKS[0];
     if (app.look === look) return;
+    app.switching = !!app.engine; // a switch, not the page's first look (that one rises out of the loader)
     if (app.engine) app.engine.dispose();
     Object.assign(perf, { level: 0, locked: false, pending: false });
     perf.frames.length = 0;
@@ -75,6 +76,8 @@ export function createApp({ stage, audioEl }) {
     log("look", { id: look.id });
     app.engine = look.create(app);
     resize(true);
+    // switched while paused: the new look fades up quickly where it stands
+    if (!app.audio.wanted && stage.animate && !app.intro) stage.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: "ease-out" });
     if (app.tracks.current >= 0) app.engine.track(app.tracks.current, true);
     app.emit("look", look);
   };
