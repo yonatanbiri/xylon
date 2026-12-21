@@ -300,13 +300,14 @@ export function createRelic(app) {
     const swell = (0.52 + heat * 0.12 + Math.max(bass, kick) * 0.06 + (levels.pad || 0) * 0.04 + look.depth * 0.06) * zoom;
     const fit = swell <= 0.55 ? swell : 0.55 + 0.15 * Math.tanh((swell - 0.55) / 0.15);
     // the kick hits the whole object on its own frame (no spring in between), like the other looks
-    const pop = kick * (1 - rest);
+    const moveK = 0.15 + 0.85 * Math.min(1, look.motion / 1.75); // Motion: how hard the music moves the object
+    const pop = kick * (1 - rest) * moveK;
     const body = Math.min(W, H) * fit * (1 + pop * (0.07 + heat * 0.09));
     const flare = 1 + pop * (0.3 + heat * 0.3) + (intro ? (levels.pulse || 0) * 0.22 : 0); // the intro heartbeat glows
     const pixelK = zoom / 1.697; // dots keep their old size on screen
     const cx = W / 2;
     const cy = H / 2;
-    pump = 1 + kick * (0.1 + heat * 0.08) + bass * 0.05 + (levels.pad || 0) * 0.03;
+    pump = 1 + (kick * (0.1 + heat * 0.08) + bass * 0.05 + (levels.pad || 0) * 0.03) * moveK;
     const homePull = 0.78 - heat * 0.04 + rest * 0.12;
     const damping = (0.52 - heat * 0.04 - lead * 0.015) * (1 + rest * 0.28);
     const speedCap = (0.18 + heat * 0.08) * (1 - rest * 0.8);
@@ -427,12 +428,13 @@ export function createRelic(app) {
       ctx.translate(canvas.width / 2, canvas.height / 2);
       ctx.scale(feedbackScale, feedbackScale);
       ctx.rotate(spin * (0.04 + heat * 0.08) * look.spin);
-      ctx.globalAlpha = (0.08 + heat * 0.04) * (1 - rest * 0.72) * look.trail * fl.trailMul;
+      // how much of the last frame survives: none at Trail 0, a clear echo at 100 (per 60 Hz frame)
+      const tr = Math.min(1, look.trail / 2);
+      const keep60 = Math.min(0.72, (0.25 + 0.4 * tr) * tr * (1 - rest * 0.72) * fl.trailMul);
+      ctx.globalAlpha = Math.pow(keep60, Math.min(2, frameDt));
       ctx.drawImage(feedback, -canvas.width / 2, -canvas.height / 2);
       ctx.restore();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.99, 0.95 - heat * 0.015 + rest * 0.03 + (1 - Math.min(1, look.trail)) * 0.04)})`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     if (x1 > x0 && y1 > y0) ctx.drawImage(field, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     if (look.trail > 0.02) {

@@ -17,10 +17,13 @@ export function driveLook(look, user, levels, { dynamic, rest, punch, variant })
   look.glow = clamp(user.glow * (0.58 + live * (0.18 + kick * 0.7 + heat * 0.45 + punch * 0.32)), 0.2, 2.2);
   look.pixel = user.pixel;
   if (variant === "relic" && live > 0.45 && levels.beat && kick > 0.62) look.pixel = Math.min(6, user.pixel + 1);
+  // the music moves zoom around the slider; the bounds follow the slider so its whole range works
+  const zLo = Math.min(variant === "relic" ? 0.72 : variant === "ember" ? 0.8 : 0.88, user.zoom * 0.92);
+  const zHi = Math.max(variant === "ember" ? 1.34 : 1.42, user.zoom * 1.15);
   look.zoom =
     variant === "ember"
-      ? clamp(user.zoom * (0.96 + live * (heat * 0.22 + Math.max(bass, kick) * 0.2 + punch * 0.16 + (levels.dropFlash || 0) * 0.12)), 0.8, 1.34)
-      : clamp(user.zoom * (0.9 + live * (0.06 + heat * 0.22 + Math.max(bass, kick) * 0.18 + punch * 0.12)), variant === "relic" ? 0.72 : 0.88, 1.42);
+      ? clamp(user.zoom * (0.96 + live * (heat * 0.22 + Math.max(bass, kick) * 0.2 + punch * 0.16 + (levels.dropFlash || 0) * 0.12)), zLo, zHi)
+      : clamp(user.zoom * (0.9 + live * (0.06 + heat * 0.22 + Math.max(bass, kick) * 0.18 + punch * 0.12)), zLo, zHi);
   look.spin = clamp(user.spin * (0.48 + live * (0.18 + lead * 0.8 + hats * 0.4 + heat * 0.22)), 0, 2.7);
   look.folds = user.folds;
   if (user.folds && live > 0.5 && hats > 0.62) look.folds = user.folds === 16 ? 12 : Math.min(16, user.folds + 2);

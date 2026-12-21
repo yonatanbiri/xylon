@@ -258,7 +258,10 @@ export function createEmber(app) {
     const breath = Math.sin(zoomPhase);
     const kick = levels.kick || 0;
     const drop = levels.dropFlash || 0;
-    const playZoom = Math.max(0.84, Math.min(1.24, (0.92 + heat * 0.14 + breath * (0.1 + heat * 0.08) + kick * 0.2 + (levels.bass || 0) * 0.1 + punch * 0.16 + drop * 0.12) * look.zoom));
+    // Zoom 0-100 spans 0.75-1.25 of the house size (50 is unchanged); Dynamic moves it from there
+    const zoomU = app.lookUser.zoom || 1;
+    const zoomK = 0.75 + ((zoomU - 0.55) / 0.9) * 0.5;
+    const playZoom = Math.max(0.84 * zoomK, Math.min(1.24 * zoomK, (0.92 + heat * 0.14 + breath * (0.1 + heat * 0.08) + kick * 0.2 + (levels.bass || 0) * 0.1 + punch * 0.16 + drop * 0.12) * look.zoom * (zoomK / zoomU)));
     const idleZoom = Math.max(0.2, Math.min(0.3, (0.25 + breath * 0.012) * look.zoom)); // small, like the other pauses
     if (audio.paused) zoom += (idleZoom - zoom) * Math.min(1, 0.09 * dt);
     else zoom += (playZoom * (1 - rest) + idleZoom * rest - zoom) * Math.min(1, ((0.52 + heat * 0.28 + kick * 0.16) * (1 - rest) + 0.62 * rest) * dt);

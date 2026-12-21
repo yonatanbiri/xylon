@@ -34,7 +34,7 @@ const PRESETS = {
     sat: [0.86, 0.78, 0.58],
     satDefault: 1,
     hue: { time: 1.45, evo: 16, treble: 18, lead: 52, ang: 16, spec: 28, map: 0 },
-    satK: [1.55, 1.05, 1.12],
+    satK: [0.35, 2.25, 1.12], // Colour 0 is muted, 50 the house saturation (2.6), 100 vivid
     chrome: [40, 46, 30, 36, 44, 48],
     band: [0.72, 0, 0.28],
     dot: (cp, dpr) => Math.max(1, Math.round(1.5 * dpr * cp.scale)),
@@ -439,6 +439,10 @@ export function createSwarm(app, presetName) {
     bandInk[bNew & 255] = inkPos;
     sm.lastBand = Math.max(sm.lastBand, bNew);
     const kLo = Math.floor(-1.6 - bandPhase);
+    // Colour: how saturated the inks are, from the slider's own position (Dynamic leaves it steady);
+    // 0 muted, 50 the inks as they are, 100 vivid
+    const cU = app.lookUser.color == null ? 1 : app.lookUser.color;
+    const inkSat = cU <= 1 ? 0.3 + 0.7 * cU : 1 + (cU - 1) * 0.6;
     for (let q = 0; q < 64; q += 1) {
       const kk = kLo + q;
       const sp = bandInk[-kk & 255];
@@ -449,6 +453,11 @@ export function createSwarm(app, presetName) {
       const B = INKS[(((s0 + 1) % nInk) + nInk) % nInk];
       const j = ((kk % 3) + 3) % 3;
       for (let c = 0; c < 3; c += 1) bandRGB[q * 3 + c] = A[j][c] + (B[j][c] - A[j][c]) * sf;
+      if (inkSat !== 1) {
+        const o = q * 3;
+        const avg = (bandRGB[o] + bandRGB[o + 1] + bandRGB[o + 2]) / 3;
+        for (let c = 0; c < 3; c += 1) bandRGB[o + c] = Math.max(0, Math.min(255, avg + (bandRGB[o + c] - avg) * inkSat));
+      }
     }
     // passing lights: a thin bright line on each band's leading edge, streaking a little with speed
     const lightW = 0.075 + Math.min(0.06, Math.abs(sm.bandSpeed || 0) * 0.01);
