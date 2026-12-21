@@ -172,7 +172,8 @@ uniform float uSplit;    // how readily big tiles split into four (and again)
 uniform float uSpec[24]; // the spectrum, sub to air, as it moves (each tile listens to one band)
 uniform float uRelief;   // how high the tiles' facets stand (the sub pumps it)
 uniform vec2 uApex;      // the pyramids' apex: how far off centre, its turn (the lead)
-uniform vec3 uForm;      // the large height field: lobe phase, swell phase, how strongly it shows
+uniform vec3 uForm;      // the large height field: its sway, the phase of its outward rings, how strongly it shows
+uniform vec3 uShape;     // the form's lobe counts (the last and the next) and how far it has morphed between them
 uniform float uGlint;    // the air: lit facets glint
 uniform vec2 uFluid;     // the flashes' fronts: how fluid, their phase
 uniform float uHueMix;   // a slow field of colour flowing across the dome
@@ -575,11 +576,15 @@ float formHeight(vec3 p) {
   float al = acos(clamp(p.z, -1.0, 1.0));
   float ph = atan(p.y, p.x);
   float crown = pow(max(p.z, 0.0), 1.15);
-  float lobes = 0.5 + 0.5 * cos(3.0 * ph + uForm.x) * (0.55 + 0.45 * sin(al * 1.7));
-  float swell = 0.5 + 0.5 * sin(al * 2.4 - uForm.y);
-  float ridge = 0.5 + 0.5 * cos(5.0 * ph - uForm.x * 0.65) * sin(al * 2.1 + uForm.y * 0.8);
-  float h = 0.22 * crown + 0.42 * lobes + 0.22 * swell + 0.14 * ridge;
-  return clamp((h - 0.22) / 0.62, 0.0, 1.0);
+  // lobes that morph from one count to the next (whole numbers, so the form closes round the dome);
+  // they only sway, never spin
+  float lobeA = cos(uShape.x * ph + uForm.x);
+  float lobeB = cos(uShape.y * ph - uForm.x);
+  float lobes = 0.5 + 0.5 * mix(lobeA, lobeB, uShape.z) * (0.55 + 0.45 * sin(al * 1.7));
+  // rings of high ground travelling out from the middle; every kick pushes them a step further
+  float rings = 0.5 + 0.5 * sin(al * 6.0 - uForm.y);
+  float h = 0.2 * crown + 0.4 * lobes + 0.4 * rings;
+  return clamp((h - 0.2) / 0.64, 0.0, 1.0);
 }
 
 void main() {
@@ -890,7 +895,7 @@ function compile(gl, type, src) {
   return sh;
 }
 
-const UNIFORMS = ["uTrunc", "uGlassDim", "uOpen", "uCenter", "uUnit", "uDome", "uBackR", "uBackTurn", "uBackGlow", "uOutline", "uBackFill", "uBack2R", "uBack2Turn", "uBack2Glow", "uSplit", "uSpec", "uRelief", "uApex", "uForm", "uGlint", "uFluid", "uHueMix", "uShadowOff", "uSun", "uBevel", "uShadow", "uGlass", "uRay", "uMode", "uFront", "uSeqA", "uSeqB", "uTilePulse", "uFocal", "uCam", "uK", "uSeam", "uShade", "uKey", "uSheen", "uLat", "uLat2", "uGrid", "uGridT", "uInkNow", "uArms", "uSwirlDir", "uWind", "uCross", "uPhi", "uH", "uRim", "uRimW", "uPupil", "uSpin", "uWarp", "uSwell", "uGlow", "uDetail", "uLightPos", "uLight", "uHot", "uSat", "uNeon", "uChev", "uFlow", "uRing", "uInk"];
+const UNIFORMS = ["uShape", "uTrunc", "uGlassDim", "uOpen", "uCenter", "uUnit", "uDome", "uBackR", "uBackTurn", "uBackGlow", "uOutline", "uBackFill", "uBack2R", "uBack2Turn", "uBack2Glow", "uSplit", "uSpec", "uRelief", "uApex", "uForm", "uGlint", "uFluid", "uHueMix", "uShadowOff", "uSun", "uBevel", "uShadow", "uGlass", "uRay", "uMode", "uFront", "uSeqA", "uSeqB", "uTilePulse", "uFocal", "uCam", "uK", "uSeam", "uShade", "uKey", "uSheen", "uLat", "uLat2", "uGrid", "uGridT", "uInkNow", "uArms", "uSwirlDir", "uWind", "uCross", "uPhi", "uH", "uRim", "uRimW", "uPupil", "uSpin", "uWarp", "uSwell", "uGlow", "uDetail", "uLightPos", "uLight", "uHot", "uSat", "uNeon", "uChev", "uFlow", "uRing", "uInk"];
 
 function createRenderer(stage) {
   const canvas = document.createElement("canvas");
@@ -992,8 +997,14 @@ export function createPortal(app) {
   let swirlRate = 0.25; // arm spacings a beat: a quarter in calm, a half in grooves, one in the peaks
   let swirls = false; // X: the flashes wind into swirl arms in the peaks (off: fluid rings only)
   let apexA = 0; // the pyramids' apex wanders round with the lead
-  let formT = 0; // the large height field's turn, held between beats
-  let formGoal = 0; // where the next beat sends that turn
+  let ringT = 0; // the outward rings' phase
+  let ringGoal = 0; // where the next kick sends it
+  let lobeA = 3; // the form's lobe count, morphing to lobeB
+  let lobeB = 3;
+  let lobeMix = 1;
+  let sunGoal = 0; // the light's next cue
+  let apexGoal = 0; // the peaks' next lean
+  let wasHold = false; // to catch the moment play resumes
   let fluidT = 0; // the flash fronts' waves
   let hueMixT = 0; // the field of colour flowing across the dome
   const specAvg = new Float32Array(24);
@@ -1055,7 +1066,7 @@ export function createPortal(app) {
     const hold = paused && !intro; // a pause keeps the last moment
     // play snaps the shared rest to 0; the field still opens back out from the pause cluster
     const wakeGoal = hold || intro ? 0 : 1;
-    wake += (wakeGoal - wake) * Math.min(1, (wakeGoal < wake ? 0.22 : 0.038) * dt);
+    wake += (wakeGoal - wake) * Math.min(1, (wakeGoal < wake ? 0.1 : 0.038) * dt);
     rest = Math.max(app.rest, 1 - wake);
     driveLook(look, app.lookUser, L, { dynamic: app.lookDynamic, rest, punch, variant: "swarm" });
     if (!gfx) return;
@@ -1145,8 +1156,28 @@ export function createPortal(app) {
     // the next design every 32 and on every new section
     if (beatNow) {
       kickBeats += 1;
-      // each beat throws the large shapes to the next pose; a kick throws them further
-      if (!intro) formGoal += (0.78 + sm.sub * 0.42 + (L.kick || 0) * 0.5) * spinSign;
+      if (!intro) {
+        // every kick pushes the rings of high ground outward, a harder kick further
+        ringGoal += (0.9 + sm.sub * 0.5 + (L.kick || 0) * 0.7) * look.motion;
+        // every bar the light cuts to a new place, and the peaks lean toward it
+        if (kickBeats % 4 === 0) {
+          const jump = (1.3 + hash01(kickBeats, 71) * 1.6) * (hash01(kickBeats, 72) > 0.5 ? 1 : -1) * Math.min(1.6, 0.4 + 0.6 * look.spin);
+          sunGoal = sunA + jump;
+          apexGoal = sunGoal + (hash01(kickBeats, 73) - 0.5) * 1.2;
+        }
+        // every phrase the form morphs to a new number of lobes: more when the music is intense
+        if (kickBeats % 16 === 0) {
+          const fixed = app.lookUser.folds ? app.lookUser.folds / 2 : 0;
+          const options = fixed ? [fixed, fixed] : heat > 0.6 ? [4, 5, 6] : heat > 0.35 ? [3, 4, 5] : [2, 3, 4];
+          let next = options[Math.floor(hash01(kickBeats, 74) * options.length) % options.length];
+          if (next === lobeB && !fixed) next = options[(options.indexOf(next) + 1) % options.length];
+          if (next !== lobeB) {
+            lobeA = lobeB;
+            lobeB = next;
+            lobeMix = 0;
+          }
+        }
+      }
       punch = intro ? 0.3 : 0.55 + heat * 0.45;
       phiTarget += (intro ? 0.22 : 0.3 + heat * 0.42) * look.motion;
       if (!intro && kickBeats % 16 === 0 && heat > 0.35) inkTarget += 1;
@@ -1197,9 +1228,9 @@ export function createPortal(app) {
     const corner = Math.hypot(app.view.width || 1, app.view.height || 1) / Math.max(1, Math.min(app.view.width || 1, app.view.height || 1));
     // calm stays small, grooves fill most of the dome, peaks and drops flood to the corners
     const playRim = (tiles ? Math.min(corner + 0.42, 0.62 + heat * (1.4 - tension * 0.6) + flood * (corner + 0.5) - tension * 0.25) : 0.34 + heat * (0.9 - tension * 0.6) + flood * 1.7 - tension * 0.25) * look.zoom;
-    const idleRim = (intro ? 0.17 : 0.2) * Math.max(look.zoom, 0.9) * (1 + 0.03 * Math.sin(idleT * 0.8));
+    const idleRim = (intro ? 0.17 : 0.2) * Math.max(look.zoom, 0.9) * (1 + 0.05 * Math.sin(idleT * 0.9));
     const rimTarget = playRim * (1 - rest) + idleRim * rest;
-    rim += (rimTarget - rim) * Math.min(1, (hold ? 0.16 : 0.2) * dt);
+    rim += (rimTarget - rim) * Math.min(1, (hold ? 0.095 : 0.2) * dt);
     // the field grows out from the pause cluster; the corners fill only once that rim has reached them
     const grown = Math.min(1, Math.max(0, (rim - idleRim) / Math.max(0.001, playRim - idleRim)));
     const fieldOpen = intro ? 0 : grown * grown * (3 - 2 * grown) * (1 - Math.min(1, rest));
@@ -1244,15 +1275,34 @@ export function createPortal(app) {
     trunc += (truncT - trunc) * Math.min(1, 0.07 * dt);
     // sub: how high the pyramids stand. The large form turns slowly with it
     const relief = (intro ? 0.7 : 0.46 + sm.sub * 1.25 + heat * 0.18 + sm.pop * 0.7) * (1 - sceneRest * 0.5);
-    // the large shapes hold, then snap to the new pose instead of drifting
-    formT += (formGoal - formT) * Math.min(1, 0.9 * dt * (moving ? 1 : 0.25));
-    // mids: the lamp orbits. Lead: the apex wanders, and the pitch turns it
-    sunA += (0.58 + sm.mid * 2.05) * sec * pace * spinSign;
+    // the rings snap out on the kick and hold; the form morphs to its new lobes over about two beats
+    ringT += (ringGoal - ringT) * Math.min(1, 0.55 * dt * (moving ? 1 : 0.25));
+    lobeMix = Math.min(1, lobeMix + (sec / (lv.beatLen * 2)) * look.morph * (moving ? 1 : 0.3));
+    // a Folds setting the user just changed morphs in at once
+    const fixedNow = app.lookUser.folds ? app.lookUser.folds / 2 : 0;
+    if (fixedNow && lobeB !== fixedNow && lobeMix >= 1) {
+      lobeA = lobeB;
+      lobeB = fixedNow;
+      lobeMix = 0;
+    }
+    if (hold) {
+      // paused: the light glides slowly round the crystal and rings drift through it, so its facets
+      // catch the shine in turn: small, calm, alive
+      sunGoal += 0.5 * sec * Math.max(0.3, look.spin) * spinSign;
+      ringGoal += 0.35 * sec;
+    } else if (wasHold && !intro) {
+      // play: the field opens with a burst of rings outward and a light cue
+      ringGoal += 2.6 * look.motion;
+      sunGoal = sunA + 1.8 * spinSign;
+    }
+    wasHold = hold;
+    // the light eases to its cue in a quarter of a second; the mids keep it alive between cues
+    sunA += (sunGoal - sunA) * Math.min(1, 0.22 * dt);
     const sunR = (0.34 + sm.mid * 0.44) * (1 - sceneRest * 0.45);
-    apexA += (0.52 + lv.leadPitch * 1.85 + sm.lead * 1.15) * sec * pace * spinSign;
+    apexA += (apexGoal - apexA) * Math.min(1, 0.18 * dt);
     const apexAmp = Math.min(0.48, (0.14 + Math.abs(lv.leadPitch - 0.5) * 0.5 + sm.lead * 0.34) * (1 - sceneRest * 0.6));
     // presence: the inks spread apart. Acid: the colour drifts on round the wheel
-    spread += (38 + sm.pres * 22 - spread) * Math.min(1, 0.05 * dt);
+    spread += ((38 + sm.pres * 22) * (0.6 + 0.4 * look.color) - spread) * Math.min(1, 0.05 * dt);
     hueBase += (((fl.hueShift - hueBase + 540) % 360) - 180) * Math.min(1, 0.08 * dt);
     if (moving && !intro) inkTarget += sm.acid * 0.18 * sec;
     hueMixT += (0.18 + sm.acid * 1.05) * sec * pace;
@@ -1276,7 +1326,9 @@ export function createPortal(app) {
     cross += (Math.min(1, Math.max(0, (heat - 0.62) / 0.25)) * (1 - sceneRest) - cross) * Math.min(1, 0.04 * dt);
 
     const swell = Math.min(1.08, 0.9 + sm.pop * 0.06 + sm.gallop * 0.09);
-    const glow = (dome ? 1.04 : 1.08) * (1.02 + heat * 0.16 + sm.pop * (0.14 + heat * 0.16)) * look.glow * (1 - sceneRest * 0.3) * (intro ? 1 + (L.pulse || 0) * 0.25 : 1);
+    // Dynamic dims the glow when the music rests; the paused crystal keeps the user's own glow
+    const lookGlow = look.glow + (app.lookUser.glow - look.glow) * (1 - wake);
+    const glow = (dome ? 1.04 : 1.08) * (1.02 + heat * 0.16 + sm.pop * (0.14 + heat * 0.16)) * lookGlow * (1 - sceneRest * 0.3) * (intro ? 1 + (L.pulse || 0) * 0.25 : 1);
     const hot = (0.22 + sm.sub * 0.22 + sm.pop * 0.35) * (1 - sceneRest * 0.5);
     const light = (0.32 + sm.lead * 0.45 + sm.hats * 0.3 + sm.pop * 0.35) * (1 - rest * 0.75);
     const sat = Math.min(1.15, 0.94 + look.color * 0.1 + sm.pad * 0.05);
@@ -1343,12 +1395,17 @@ export function createPortal(app) {
       gl.uniform2f(u.uApex, apexAmp, apexA % TAU);
       // bass: how deeply the dome is sculpted. A breakdown without bass flattens it, the bass coming
       // back raises the form again
-      gl.uniform3f(u.uForm, formT % TAU, (formT * 0.63) % TAU, Math.min(1.15, 0.4 + sm.bass * 1.1 + sm.pop * 0.15) * (1 - sceneRest * 0.35));
-      gl.uniform1f(u.uGlint, Math.max(sm.air * 1.05, sm.hats * 1.3) * (1 - sceneRest));
+      // the form sways a little with the phrase (never spins), its rings travel out with the kicks
+      const sway = 0.28 * look.spin * Math.sin((beatPos / 16) * TAU) * spinSign;
+      const lm = lobeMix * lobeMix * (3 - 2 * lobeMix);
+      gl.uniform3f(u.uForm, sway, ringT % (TAU * 64), Math.min(1.15, 0.4 + sm.bass * 1.1 + sm.pop * 0.15) * (1 - sceneRest * 0.35));
+      gl.uniform3f(u.uShape, lobeA, lobeB, lm);
+      gl.uniform1f(u.uGlint, hold ? 0.25 + 0.15 * Math.sin(idleT * 2.1) : Math.max(sm.air * 1.05, sm.hats * 1.3) * (1 - sceneRest));
       gl.uniform2f(u.uFluid, fluidAmp, fluidT % (TAU * 20));
       gl.uniform1f(u.uHueMix, hueMixT % (TAU * 20));
       gl.uniform1f(u.uShadowOff, 0.11 * sunR);
-      gl.uniform3f(u.uSun, sunR * Math.cos(sunA), sunR * Math.sin(sunA), -0.18);
+      const sunW = sunA + 0.18 * Math.sin(fluidT * 1.3) * sm.mid;   // the mids keep the light alive between cues
+      gl.uniform3f(u.uSun, sunR * Math.cos(sunW), sunR * Math.sin(sunW), -0.18);
       gl.uniform1f(u.uBevel, 0.55 * (1 - sceneRest * 0.5));
       gl.uniform1f(u.uShadow, (0.6 + heat * 0.25) * (1 - rest * 0.4));
       gl.uniform1f(u.uGlass, Math.min(1, glass + sm.pop * 0.28) * (1 - rest * 0.2));
