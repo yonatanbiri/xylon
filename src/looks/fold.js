@@ -1,12 +1,17 @@
 // Fold: one sheet folded in a zigzag (Miura-ori), lit by a single lamp and seen in perspective, drawn
-// per pixel on the GPU. Long straight creases, flat parallelogram faces: the faces toward the lamp lit
-// in UV ink, the faces away in deep shade, dark hairline valleys, ridges that catch the light.
+// per pixel on the GPU. The folds are real height: each pixel's ray is marched into the folded sheet, so
+// folds stand in front of each other, cast shadows toward the lamp's far side, and the paper's cut edge
+// shows its zigzag profile. Long creases, faces lit in UV ink, deep shade, dark hairline valleys, ridges
+// that catch the light, and fine pleats riding up every face (density).
 // Music: every column of the sheet listens to one band (bass in the middle, air at the edges): a loud
-// band folds its column deeper and flattens its ridge into a glossy strip. Sub deepens every fold;
-// each kick sends a fold wave across the sheet and pumps it like an accordion; the lead bends the
-// zigzag; pads curve the sheet; hats sparkle along the ridges; acid drifts the colour. Each bar the
-// lamp cuts to a new place and the sheet tilts to a new pose; each phrase it turns and refolds to a new
-// count. Builds tighten the folds; a drop unfolds it over the whole screen. Calm: a narrow strip.
+// band folds its column taller and flattens its ridge into a glossy strip, and its high band deepens its
+// fine pleats. Sub deepens every fold; each kick sends a fold wave across the sheet and pumps it like an
+// accordion; the lead bends the zigzag; pads make the columns meander; hats sparkle along the ridges;
+// the air deepens the fine pleats; acid drifts the colour. Each bar the lamp cuts to a new place (the
+// shadows swing with it) and the sheet takes a new pose; each phrase it turns, refolds to a new count and
+// takes a new fold family: soft curved creases when calm, the sharp Miura as it builds, a finer chevron
+// inside the zigzag at the peaks, with more fine pleats the more intense it is. Builds tighten the folds;
+// a drop unfolds it over the whole screen. Calm: a floating sheet.
 // Pause: the sheet folds up into a small packet that turns slowly under the lamp; play unfolds it.
 
 import { hash01 } from "../core/util.js";
@@ -20,6 +25,8 @@ const TAU = Math.PI * 2;
 const RENDER = 1; // full resolution: the field is cheap and the creases must stay razor sharp
 const NSETS = 8;
 const CAMERA = 2.6; // eye distance, in units of half the shorter side
+const HEIGHT = 0.8; // the folds stand as real height now: a little lower than the old shading slope reads as paper
+const LEAN = 0.2; // the sheet always leans away a little, so its folds stand up in depth
 
 const VS = `#version 300 es
 void main() {
@@ -41,11 +48,11 @@ uniform float uBandW;    // half width the 24 bands spread over
 uniform float uSpec[24];
 uniform vec4 uWave;      // the last two kick waves: position, energy, position, energy
 uniform vec3 uSun;       // the lamp over the sheet: x, y, height
-uniform vec3 uBend;      // the sheet's large curve: amount, frequency, phase
+uniform vec3 uBend;      // the sheet's large curve (light only): amount, frequency, phase
 uniform vec3 uInkA;      // lit ink
 uniform vec3 uInkB;      // deep ink
 uniform vec3 uInkC;      // light accent
-uniform vec3 uInkD;      // the next set's lit ink, 60 degrees on: columns drift between the two
+uniform vec3 uInkD;      // the next set's lit ink: columns drift between the two
 uniform float uHueT;
 uniform float uGlow;
 uniform float uSat;
@@ -54,102 +61,189 @@ uniform float uNeon;
 uniform float uTwinkle;
 uniform float uTop;
 uniform float uPool;     // how tightly the lamp's pool of light falls off
+uniform vec4 uShape;     // x: curved creases (0 a sharp zigzag, 1 a soft wave), y: a finer chevron inside it, z: the columns' meander, w: its phase
+uniform vec3 uMicro;     // fine pleats on every face: count, slope, how much the high bands deepen them
+uniform float uHMax;     // the tallest a fold can stand: the march starts there
+uniform float uShadow;   // how dark the folds' shadows fall
+uniform vec4 uCol[80];   // each column, worked out once a frame: steepness, where its strip starts, its high band, the kick wave on it
 out vec4 frag;
 
+const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// the rows shift the columns sideways (the zigzag); returns the shift and its slope along y
+float rowShift(float y, out float dS) {
+  float ry = y / uPer.y;
+  float f = fract(ry);
+  float z = mix(1.0 - abs(2.0 * f - 1.0), 0.5 - 0.5 * cos(2.0 * PI * ry), uShape.x);
+  float dz = mix(f < 0.5 ? 2.0 : -2.0, PI * sin(2.0 * PI * ry), uShape.x);
+  // the finer chevron is half rounded, so the peaks never break into shards
+  float f3 = fract(ry * 3.0);
+  z += uShape.y * 0.24 * mix(0.5 - abs(2.0 * f3 - 1.0), -0.5 * cos(6.0 * PI * ry), 0.6);
+  dz += uShape.y * 0.24 * mix(f3 < 0.5 ? 6.0 : -6.0, 3.0 * PI * sin(6.0 * PI * ry), 0.6);
+  float mw = uShape.z * uPer.x;
+  dS = uSkew * uPer.x * dz / uPer.y + mw * 1.3 * cos(y * 1.3 + uShape.w);
+  return uSkew * uPer.x * (z - 0.5) + mw * sin(y * 1.3 + uShape.w);
+}
+
+struct Fold { float fc; float col; float ti; float band; float hi; float wv; float amp; float top; float u; float mh; float h; float dS; };
+
+// the sheet at a point of its plane: which column, how far up its face, how tall
+Fold fold(vec2 q, float micro) {
+  Fold F;
+  float c = (q.x + rowShift(q.y, F.dS)) / uPer.x;
+  F.col = floor(c);
+  F.fc = c - F.col;
+  F.ti = 1.0 - abs(2.0 * F.fc - 1.0);
+  vec4 cd = uCol[int(clamp(F.col + 40.0, 0.0, 79.0))];
+  F.amp = cd.x;
+  F.top = cd.y;
+  F.hi = cd.z;
+  F.wv = cd.w;
+  F.band = 0.0; // read once, in the shading
+  float tc = min(F.ti, F.top);
+  // fine pleats ride up each face, from the valley to the ridge (or the strip's edge)
+  F.u = tc / F.top * uMicro.x;
+  F.mh = uMicro.y * (0.35 + uMicro.z * F.hi) * micro * uPer.x * F.top / (4.0 * uMicro.x);
+  F.h = F.amp * uPer.x * 0.5 * tc + F.mh * (1.0 - abs(2.0 * fract(F.u) - 1.0));
+  return F;
+}
+
+float sheetH(vec2 q, float micro) {
+  if (abs(q.x) > uExt.x || abs(q.y) > uExt.y) return -1.0; // no paper here
+  return fold(q, micro).h;
+}
 
 void main() {
   vec2 p = (gl_FragCoord.xy - uCenter) / uUnit;
-  // the eye's ray onto the tilted sheet
   float cx = cos(uTilt.x), sx = sin(uTilt.x), cy = cos(uTilt.y), sy = sin(uTilt.y);
   vec3 Ux = vec3(cy, 0.0, -sy);
   vec3 Uy = vec3(sy * sx, cx, cy * sx);
   vec3 N = vec3(sy * cx, -sx, cy * cx);
   vec3 E = vec3(0.0, 0.0, uTilt.z);
   vec3 d = vec3(p, -uTilt.z);
-  float dn = min(dot(d, N), -1e-4);
-  vec3 X = E + (-dot(E, N) / dn) * d;
-  vec2 w = vec2(dot(X, Ux), dot(X, Uy));
-  vec2 q = vec2(uRot.x * w.x + uRot.y * w.y, -uRot.y * w.x + uRot.x * w.y);
+  // the eye's ray in the sheet's own frame (x, y along the paper, z up off it), turned with the sheet
+  mat2 R = mat2(uRot.x, -uRot.y, uRot.y, uRot.x);
+  vec3 ro = vec3(R * vec2(dot(E, Ux), dot(E, Uy)), dot(E, N));
+  vec3 rd = vec3(R * vec2(dot(d, Ux), dot(d, Uy)), min(dot(d, N), -1e-4));
+  vec3 lampQ = vec3(R * uSun.xy, uSun.z);
 
-  // the fold: rows zigzag the columns sideways; a column rises from a valley to a ridge and back
-  float ry = q.y / uPer.y;
-  float zig = 1.0 - abs(2.0 * fract(ry) - 1.0);
-  float zs = fract(ry) < 0.5 ? 1.0 : -1.0;
-  float c = (q.x + uSkew * uPer.x * (zig - 0.5)) / uPer.x;
-  // every screen-space rate first, before anything branches
-  vec2 fq = fwidth(q);
+  // where the ray meets the paper's base: its pixel size sets every hairline (all rates before branching)
+  float tb = ro.z / -rd.z;
+  vec2 qb = ro.xy + rd.xy * tb;
+  vec2 fq = fwidth(qb);
   float pxq = max(max(fq.x, fq.y), 1e-5);
-  float fwc = max(fwidth(c), 1e-5);
-  float fwr = max(fwidth(ry * 2.0), 1e-5);
+  float dSb;
+  float cb = (qb.x + rowShift(qb.y, dSb)) / uPer.x;
+  float fwc = max(fwidth(cb), 1e-5);
+  float fwr = max(fwidth(qb.y / uPer.y), 1e-5);
+  float micro = smoothstep(2.0, 5.0, uPer.x / (2.0 * uMicro.x) / pxq); // fine pleats only where they stay sharp
 
-  float col = floor(c);
-  float fc = c - col;
-  float ti = 1.0 - abs(2.0 * fc - 1.0);
-  float ts = fc < 0.5 ? 1.0 : -1.0;
+  // march down from the tallest fold to the base: the first place the ray goes under the paper
+  float tTop = (ro.z - uHMax) / -rd.z;
+  float t0 = tTop;
+  float t1 = tb;
+  // as many steps as the ray's sideways travel through the folds needs (a step is an eighth of a column)
+  int steps = int(clamp(ceil((tb - tTop) * length(rd.xy) / (0.12 * uPer.x)), 2.0, 24.0));
+  float stepT = (tb - tTop) / float(steps);
+  for (int i = 1; i <= 24; i++) {
+    if (i > steps) break;
+    float t = tTop + stepT * float(i);
+    vec3 P = ro + rd * t;
+    if (P.z <= sheetH(P.xy, micro)) { t1 = t; break; }
+    t0 = t;
+  }
+  for (int j = 0; j < 6; j++) {
+    float tm = 0.5 * (t0 + t1);
+    vec3 P = ro + rd * tm;
+    if (P.z <= sheetH(P.xy, micro)) t1 = tm; else t0 = tm;
+  }
+  vec3 P = ro + rd * t1;
+  float fwt = fwidth(t1); // jumps where a fold stands in front of what lies behind it
 
-  // each column listens to its band: bass in the middle, air at the edges
-  float colX = (col + 0.5) * uPer.x;
-  int bi = int(clamp(abs(colX) / max(uBandW, 1e-3), 0.0, 1.0) * 23.0 + 0.5);
-  float band = uSpec[bi];
-  float r0 = (colX - uWave.x) / (1.7 * uPer.x);
-  float r1 = (colX - uWave.z) / (1.7 * uPer.x);
-  float wv = uWave.y * exp(-r0 * r0) + uWave.w * exp(-r1 * r1);
-  float amp = uDepth * (0.45 + 1.0 * band + 0.9 * wv);
-  // a loud column flattens its ridge into a glossy strip
-  float top = 1.0 - uTop * smoothstep(0.45, 0.95, band) * 0.6;
-  bool plateau = ti > top;
+  Fold F = fold(P.xy, micro);
+  F.band = uSpec[int(clamp(abs((F.col + 0.5) * uPer.x) / max(uBandW, 1e-3), 0.0, 1.0) * 23.0 + 0.5)];
+  bool plateau = F.ti >= F.top;
+  float ts = F.fc < 0.5 ? 1.0 : -1.0;
+  float dmt = fract(F.u) < 0.5 ? 2.0 : -2.0;
+  float dhdti = plateau ? 0.0 : F.amp * uPer.x * 0.5 + F.mh * dmt * uMicro.x / F.top;
+  float gx = dhdti * 2.0 * ts / uPer.x;
+  float gy = gx * F.dS;
+  float bArg = P.y * uBend.y + uBend.z;
+  gx -= uBend.x * sin(bArg) * 0.32 * sin(P.x * 0.8);
+  gy += uBend.x * uBend.y * cos(bArg) * (0.6 + 0.4 * cos(P.x * 0.8));
+  vec3 n = normalize(vec3(-gx, -gy, 1.0));
+  bool wall = P.z < F.h - 0.02 * uPer.x; // the ray came in under the paper's cut edge
 
-  // the face's slope (planar facets), plus the sheet's large curve
-  float gx = plateau ? 0.0 : amp * ts;
-  float gy = plateau ? 0.0 : amp * ts * uSkew * uPer.x * 2.0 * zs / uPer.y;
-  float bArg = q.y * uBend.y + uBend.z;
-  gx -= uBend.x * sin(bArg) * 0.32 * sin(q.x * 0.8);
-  gy += uBend.x * uBend.y * cos(bArg) * (0.6 + 0.4 * cos(q.x * 0.8));
-  vec3 nl = normalize(vec3(-gx, -gy, 1.0));
-  vec2 nw = vec2(uRot.x * nl.x - uRot.y * nl.y, uRot.y * nl.x + uRot.x * nl.y);
-  vec3 n = normalize(Ux * nw.x + Uy * nw.y + N * nl.z);
-
-  // one lamp hanging over the sheet
-  vec3 lamp = Ux * uSun.x + Uy * uSun.y + N * uSun.z;
-  vec3 Ld = normalize(lamp - X);
-  vec3 V = normalize(E - X);
+  // one lamp hanging over the sheet; the folds cast shadows across each other
+  vec3 Ls = lampQ - P;
+  float Ldist = length(Ls);
+  vec3 Ld = Ls / Ldist;
+  vec3 V = normalize(ro - P);
   float diff = dot(n, Ld);
-  float spec = pow(max(dot(n, normalize(Ld + V)), 0.0), 60.0);
-  vec2 toSun = w - uSun.xy;
+  float sh = 1.0;
+  if (diff > 0.0 && uShadow > 0.0) {
+    vec3 P0 = P + n * (0.01 * uPer.x);
+    float tEnd = min(Ldist, max(0.0, uHMax - P0.z) / max(Ld.z, 0.08));
+    int ns = int(clamp(ceil(tEnd * length(Ld.xy) / (0.15 * uPer.x)), 2.0, 14.0));
+    for (int i = 1; i <= 14; i++) {
+      if (i > ns) break;
+      float s = tEnd * float(i) / float(ns);
+      vec3 Q = P0 + Ld * s;
+      sh = min(sh, clamp(14.0 * (Q.z - sheetH(Q.xy, 0.0)) / s + 0.25, 0.0, 1.0));
+    }
+    sh = mix(1.0, sh, uShadow);
+  }
+  float spec = pow(max(dot(n, normalize(Ld + V)), 0.0), 60.0) * sh;
+  vec2 toSun = P.xy - lampQ.xy;
   float near = exp(-dot(toSun, toSun) * uPool);
+  // deep in a crease less light gets in
+  float ao = plateau ? 1.0 : 1.0 - (1.0 - smoothstep(0.0, 0.6, F.ti)) * 0.5 * clamp(F.amp, 0.0, 1.0);
 
   // inks: a lit ink that drifts across the columns, a deep ink in the shade, a light accent
+  float colX = (F.col + 0.5) * uPer.x;
   float m = 0.5 + 0.5 * sin(colX * 1.1 + uHueT);
-  float m2 = 0.5 + 0.5 * sin(q.y * 0.9 - uHueT * 0.7 + colX * 0.3);
-  float m3 = 0.5 + 0.5 * sin(colX * 0.37 - uHueT * 0.6 + q.y * 0.21);
+  float m2 = 0.5 + 0.5 * sin(P.y * 0.9 - uHueT * 0.7 + colX * 0.3);
+  float m3 = 0.5 + 0.5 * sin(colX * 0.37 - uHueT * 0.6 + P.y * 0.21);
   vec3 lit = mix(mix(uInkA, uInkD, m3), uInkB, m * 0.55);
   vec3 accent = mix(uInkC, uInkA, m2 * 0.5);
   vec3 shade = mix(uInkB, uInkC, 0.4) * 0.09;
   vec3 mid = mix(lit, accent, 0.45) * 0.5;
-  float k = clamp(diff * 1.15, 0.0, 1.0);
+  float k = clamp(diff * 1.15, 0.0, 1.0) * sh;
   vec3 face = k < 0.5 ? mix(shade, mid, k * 2.0) : mix(mid, lit * 1.35, (k - 0.5) * 2.0);
-  face *= (0.14 + 1.1 * near) * (0.7 + 0.6 * band); // a pool of light on black; loud columns glow
-  if (plateau) face = mix(lit, accent, 0.4) * (0.3 + 1.2 * near) * (0.9 + 0.5 * band);
+  face *= (0.14 + 1.1 * near) * (0.7 + 0.6 * F.band) * ao; // a pool of light on black; loud columns glow
+  if (plateau) face = mix(lit, accent, 0.4) * (0.3 + 1.2 * near) * (0.9 + 0.5 * F.band) * (0.35 + 0.65 * sh);
   face += mix(lit, vec3(1.0), 0.5) * spec * (plateau ? 1.6 : 1.1) * (0.4 + 0.9 * near);
-  face *= 1.0 + wv * 0.9 * k; // the kick wave lights the faces it passes
+  face *= 1.0 + F.wv * 0.9 * k; // the kick wave lights the faces it passes
 
   // creases: dark hairline valleys and row folds; ridges and strip edges catch the lamp
-  float dv = min(fc, 1.0 - fc) / fwc;
-  float dr = abs(fc - 0.5) / fwc;
-  float frr = fract(ry * 2.0);
-  float dz = min(frr, 1.0 - frr) / fwr;
-  face *= mix(0.06, 1.0, clamp(dv - 0.35, 0.0, 1.0)) * mix(0.25, 1.0, clamp(dz * 1.2 - 0.25, 0.0, 1.0));
+  float dv = min(F.fc, 1.0 - F.fc) / fwc;
+  float dr = abs(F.fc - 0.5) / fwc;
+  float ry = P.y / uPer.y;
+  float fr2 = fract(ry * 2.0);
+  float dz = min(fr2, 1.0 - fr2) / (2.0 * fwr);
+  float fr6 = fract(ry * 6.0);
+  float dz6 = min(fr6, 1.0 - fr6) / (6.0 * fwr);
+  face *= mix(0.06, 1.0, clamp(dv - 0.35, 0.0, 1.0));
+  face *= mix(mix(0.25, 1.0, clamp(dz * 1.2 - 0.25, 0.0, 1.0)), 1.0, uShape.x);
+  face *= mix(1.0, mix(0.6, 1.0, clamp(dz6 * 1.2 - 0.25, 0.0, 1.0)), 0.5 * uShape.y * (1.0 - uShape.x));
+  // the fine pleats' own valleys: faint hairlines
+  float fu = fract(F.u);
+  float dmv = min(fu, 1.0 - fu) / (fwc * 2.0 * uMicro.x / F.top);
+  face *= plateau ? 1.0 : mix(1.0, mix(0.5, 1.0, clamp(dmv - 0.3, 0.0, 1.0)), micro * clamp(F.mh / (0.01 * uPer.x), 0.0, 1.0));
   float ridge = plateau ? 0.0 : clamp(1.0 - dr / 0.9, 0.0, 1.0);
-  float topLine = top < 0.999 ? clamp(1.0 - abs(ti - top) / (2.0 * fwc) / 0.8, 0.0, 1.0) : 0.0;
-  float sparkle = step(1.0 - uGlint * 0.45, hash(vec2(col, floor(ry * 2.0)) + floor(uTwinkle * 9.0)));
+  float topLine = F.top < 0.999 ? clamp(1.0 - abs(F.ti - F.top) / (2.0 * fwc) / 0.8, 0.0, 1.0) : 0.0;
+  float sparkle = step(1.0 - uGlint * 0.45, hash(vec2(F.col, floor(ry * 2.0)) + floor(uTwinkle * 9.0)));
   vec3 neonC = mix(lit, vec3(1.0), 0.35);
-  face += neonC * (ridge * (uNeon * (0.25 + 0.9 * near) + sparkle * 1.6) + topLine * 0.5 * uNeon);
+  face += neonC * (ridge * (uNeon * (0.25 + 0.9 * near) * (0.4 + 0.6 * sh) + sparkle * 1.6) + topLine * 0.5 * uNeon);
+  // a fold standing in front of another: a crisp dark contour, so the layers read
+  face *= 1.0 - 0.85 * smoothstep(5.0, 12.0, fwt / pxq);
 
-  // the paper's edge: crisp, with a fine bright rim
-  float edge = min(uExt.x - abs(q.x), uExt.y - abs(q.y));
+  // the paper's edge: its cut face where the ray came in under it, and a fine bright rim
+  if (wall) face = shade * 0.7;
+  float edge = min(uExt.x - abs(P.x), uExt.y - abs(P.y));
   float inside = clamp(edge / pxq + 0.5, 0.0, 1.0);
-  face += neonC * clamp(1.0 - edge / pxq / 1.2, 0.0, 1.0) * 0.45;
+  face += wall ? vec3(0.0) : neonC * clamp(1.0 - edge / pxq / 1.2, 0.0, 1.0) * 0.45;
 
   vec3 o = face * uGlow;
   o = mix(vec3(dot(o, vec3(0.299, 0.587, 0.114))), o, uSat);
@@ -166,7 +260,7 @@ function compile(gl, type, src) {
   return sh;
 }
 
-const UNIFORMS = ["uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uExt", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
+const UNIFORMS = ["uCol", "uShape", "uMicro", "uHMax", "uShadow", "uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uExt", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
 
 function createRenderer(stage) {
   const canvas = document.createElement("canvas");
@@ -231,6 +325,7 @@ export function createFold(app) {
   const specView = new Float32Array(24); // each band against the others, so the loud columns stand out
   const inks = new Float32Array(NSETS * 9);
   const inkNow = new Float32Array(12);
+  const colTab = new Float32Array(80 * 4); // per column: steepness, strip start, high band, kick wave
 
   let rest = app.rest;
   let wake = 0; // 0 folded up (pause), 1 once play has unfolded the sheet
@@ -261,6 +356,14 @@ export function createFold(app) {
   let skewSign = 1;
   let bendT = 0;
   let waveDir = 1;
+  // the fold's family, a new one each phrase: soft curved creases when calm, the sharp Miura zigzag as it
+  // builds, a finer chevron inside the zigzag at the peaks; and the fine pleats on every face
+  let curve = 1;
+  let curveGoal = 1;
+  let chev = 0;
+  let chevGoal = 0;
+  let microN = 2;
+  let microGoal = 2;
   const waves = [
     { age: 9, e: 0, dir: 1 },
     { age: 9, e: 0, dir: 1 },
@@ -400,6 +503,11 @@ export function createFold(app) {
           const options = heat > 0.6 ? [14, 17, 21] : heat > 0.35 ? [10, 12, 15] : [7, 9, 11];
           colsGoal = options[Math.floor(hash01(kickBeats, 87) * 3) % 3];
           rowGoal = 0.7 + hash01(kickBeats, 88) * 0.7;
+          const fams = heat > 0.6 ? [[0, 1], [0, 0.7], [0.35, 1]] : heat > 0.35 ? [[0, 0], [0.45, 0], [0, 0.5]] : [[1, 0], [0.75, 0], [1, 0.4]];
+          const fam = fams[Math.floor(hash01(kickBeats, 90) * 3) % 3];
+          curveGoal = fam[0];
+          chevGoal = fam[1];
+          microGoal = heat > 0.6 ? (hash01(kickBeats, 91) > 0.5 ? 5 : 4) : heat > 0.35 ? 3 : 2;
           if (heat > 0.35) inkTarget += 1;
         }
       }
@@ -439,6 +547,9 @@ export function createFold(app) {
     if (fixed) colsGoal = fixed * 1.5;
     cols += (colsGoal - cols) * Math.min(1, 0.05 * dt * look.morph);
     rowRatio += (rowGoal - rowRatio) * Math.min(1, 0.04 * dt * look.morph);
+    curve += (curveGoal - curve) * Math.min(1, 0.05 * dt * look.morph);
+    chev += (chevGoal - chev) * Math.min(1, 0.05 * dt * look.morph);
+    microN += (microGoal - microN) * Math.min(1, 0.08 * dt);
     angle += (angleGoal - angle) * Math.min(1, 0.2 * dt);
     tiltX += (tiltGoalX - tiltX) * Math.min(1, (hold ? 0.05 : 0.16) * dt);
     tiltY += (tiltGoalY - tiltY) * Math.min(1, (hold ? 0.05 : 0.16) * dt);
@@ -488,13 +599,37 @@ export function createFold(app) {
     const perX = Math.min(playPer, extX / 2);
     const perY = perX * rowRatio;
     const bandW = Math.max(perX * 2, Math.min(extX, halfW));
-    const depth = (intro ? 0.85 + (L.pulse || 0) * 0.3 : 0.5 + sm.sub * 1.15 + sm.pop * 0.1) * look.depth * (hold ? 1.15 : 1);
+    const depth = (intro ? 0.85 + (L.pulse || 0) * 0.3 : 0.5 + sm.sub * 1.15 + sm.pop * 0.1) * look.depth * (hold ? 1.15 : 1) * HEIGHT;
     const wavePos = (wv) => wv.dir * (-bandW - 2 * perX + (wv.age * (2 * bandW + 4 * perX)) / (lv.beatLen * 0.6));
     const waveE = (wv) => wv.e * Math.exp(-wv.age * 1.8) * (1 - rest);
+    // fine pleats: deeper with the intensity and the air; each column's own high band deepens it further
+    const microSlope = (0.1 + 0.2 * hs + sm.air * 0.5) * Math.min(1.5, look.depth) * (1 - sceneRest * 0.3);
+    const wMax = waveE(waves[0]) + waveE(waves[1]);
+    const hMax = (depth * (1.45 + 0.9 * wMax) * perX * 0.5 + (microSlope * 1.75 * perX) / (4 * microN)) * 1.04 + 0.002;
     const sunR = (0.45 + sm.mid * 0.5) * (1 - sceneRest * 0.4) * (hold ? 0.8 : 1);
     const sunW = sunA + 0.15 * Math.sin(bendT * 1.7) * sm.mid; // the mids keep the lamp alive between cues
     const lookGlow = look.glow + (app.lookUser.glow - look.glow) * (1 - wake);
     const glow = (1.0 + heat * 0.15 + sm.pop * (0.14 + heat * 0.16)) * lookGlow * (1 - sceneRest * 0.3) * (intro ? 1 + (L.pulse || 0) * 0.25 : 1);
+
+    // every column's state, once a frame (columns -40..39 around the centre)
+    const w0x = wavePos(waves[0]);
+    const w0e = waveE(waves[0]);
+    const w1x = wavePos(waves[1]);
+    const w1e = waveE(waves[1]);
+    const topK = (0.6 + sm.pres * 0.6) * (1 - sceneRest * 0.5);
+    for (let i = 0; i < 80; i += 1) {
+      const colX = (i - 40 + 0.5) * perX;
+      const bi = Math.round(Math.max(0, Math.min(1, Math.abs(colX) / Math.max(bandW, 1e-3))) * 23);
+      const band = specView[bi];
+      const r0 = (colX - w0x) / (1.7 * perX);
+      const r1 = (colX - w1x) / (1.7 * perX);
+      const wv = w0e * Math.exp(-r0 * r0) + w1e * Math.exp(-r1 * r1);
+      const st = Math.max(0, Math.min(1, (band - 0.45) / 0.5));
+      colTab[i * 4] = depth * (0.45 + band + 0.9 * wv);
+      colTab[i * 4 + 1] = 1 - topK * st * st * (3 - 2 * st) * 0.38;
+      colTab[i * 4 + 2] = specView[Math.min(bi + 9, 23)];
+      colTab[i * 4 + 3] = wv;
+    }
 
     const pw = Math.max(1, Math.floor(view.pxW * RENDER));
     const ph = Math.max(1, Math.floor(view.pxH * RENDER));
@@ -502,7 +637,12 @@ export function createFold(app) {
     gfx.draw((gl, u) => {
       gl.uniform2f(u.uCenter, pw / 2, ph / 2);
       gl.uniform1f(u.uUnit, Math.min(pw, ph) / 2);
-      gl.uniform3f(u.uTilt, tiltX, tiltY, CAMERA);
+      gl.uniform3f(u.uTilt, tiltX + LEAN, tiltY, CAMERA);
+      gl.uniform4f(u.uShape, curve, chev, (0.12 + sm.pad * 0.7) * look.morph * (1 - sceneRest * 0.5), bendT * 0.8);
+      gl.uniform3f(u.uMicro, microN, microSlope, 1.4);
+      gl.uniform1f(u.uHMax, hMax);
+      gl.uniform1f(u.uShadow, 0.85 * (1 - sceneRest * 0.3));
+      gl.uniform4fv(u.uCol, colTab);
       gl.uniform2f(u.uRot, Math.cos(angle), Math.sin(angle));
       gl.uniform2f(u.uExt, extX, extY);
       gl.uniform2f(u.uPer, perX, perY);
