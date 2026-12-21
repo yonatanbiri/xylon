@@ -5,7 +5,8 @@
 // that catch the light, and fine pleats riding up every face (density).
 // The sheet is whole columns and half rows with a leaf-shaped outline, so it always ends on a crease. It
 // changes size the way paper does: the whole sheet folds up or opens out (an accordion), never cut; a new
-// fold count folds whole columns and rows in or out at its edges.
+// fold count folds whole columns and rows in or out at its edges: an edge column narrows and lies down as if
+// folded under, so the outline stays crisp (nothing fades).
 // Music: every column of the sheet listens to one band (bass in the middle, air at the edges): a loud
 // band folds its column taller and flattens its ridge into a glossy strip, and its high band deepens its
 // fine pleats. Sub deepens every fold; each kick sends a fold wave across the sheet and pumps it like an
@@ -46,6 +47,7 @@ uniform float uUnit;     // px per unit (half the shorter side)
 uniform vec3 uTilt;      // the sheet's tilt about x and y, and the eye distance
 uniform vec2 uRot;       // the sheet's turn in its own plane (cos, sin)
 uniform vec4 uSheet;     // x: columns across the sheet
+uniform vec2 uBound;     // the sheet's half size in its own frame, with room for the zigzag's lean: no paper past it
 uniform vec4 uRows[20];  // each column's half rows above and below the middle (columns -40..39, four to a vector)
 uniform vec2 uPer;       // fold period: across (columns) and along (rows)
 uniform float uSkew;     // how far the zigzag leans
@@ -92,15 +94,23 @@ float rowShift(float y, out float dS) {
   return uSkew * uPer.x * (z - 0.5) + mw * sin(y * 1.3 + uShape.w);
 }
 
-struct Fold { float fc; float col; float ti; float band; float hi; float wv; float amp; float top; float u; float mh; float h; float dS; float hr; float p; };
+struct Fold { float fc; float col; float ti; float band; float hi; float wv; float amp; float top; float u; float mh; float h; float dS; float hr; float p; float ec; float er; };
 
-// how present a cell of the sheet is. The sheet is whole columns and half rows, so it always ends on a
-// crease, never across a face; a column or row on its way in or out fades and lies down as a whole.
-float presence(float col, float hr) {
-  float pc = clamp(uSheet.x * 0.5 - abs(col + 0.5) + 0.5, 0.0, 1.0);
+float rowsAt(float col) {
   int i = int(clamp(col + 40.0, 0.0, 79.0));
-  float R = uRows[i >> 2][i & 3];
-  return pc * clamp(R - abs(hr + 0.5) + 0.5, 0.0, 1.0);
+  return uRows[i >> 2][i & 3];
+}
+
+// the sheet's outline. It is whole columns and half rows, so at rest it ends on a crease, never across a
+// face. A column or row on its way out narrows and lies down at once, as if folded under (it never fades).
+// x: how much the cell stands; y: how far inside the side edge (columns); z: inside the top or bottom
+// (half rows). No paper where y or z is below 0.
+vec3 presence(float c, float y2) {
+  float hw = uSheet.x * 0.5;
+  float ac = abs(c);
+  float R = rowsAt(floor(c));
+  float ay = abs(y2);
+  return vec3(clamp(hw - floor(ac), 0.0, 1.0) * clamp(R - floor(ay), 0.0, 1.0), hw - ac, R - ay);
 }
 
 // the sheet at a point of its plane: which column, how far up its face, how tall
@@ -120,15 +130,20 @@ Fold fold(vec2 q, float micro) {
   // fine pleats ride up each face, from the valley to the ridge (or the strip's edge)
   F.u = tc / F.top * uMicro.x;
   F.mh = uMicro.y * (0.35 + uMicro.z * F.hi) * micro * uPer.x * F.top / (4.0 * uMicro.x);
-  F.hr = floor(q.y / uPer.y * 2.0);
-  F.p = presence(F.col, F.hr);
+  float y2 = q.y / uPer.y * 2.0;
+  F.hr = floor(y2);
+  vec3 pr = presence(c, y2);
+  F.p = pr.x;
+  F.ec = pr.y;
+  F.er = pr.z;
   F.h = (F.amp * uPer.x * 0.5 * tc + F.mh * (1.0 - abs(2.0 * fract(F.u) - 1.0))) * F.p;
   return F;
 }
 
 float sheetH(vec2 q, float micro) {
+  if (abs(q.x) > uBound.x || abs(q.y) > uBound.y) return -1.0; // far off the sheet: nothing to work out
   Fold F = fold(q, micro);
-  return F.p < 0.004 ? -1.0 : F.h; // no paper here
+  return min(F.ec, F.er) <= 0.0 ? -1.0 : F.h; // no paper here
 }
 
 void main() {
@@ -161,22 +176,28 @@ void main() {
   float t0 = tTop;
   float t1 = tb;
   // as many steps as the ray's sideways travel through the folds needs (a step is an eighth of a column)
-  int steps = int(clamp(ceil((tb - tTop) * length(rd.xy) / (0.12 * uPer.x)), 2.0, 24.0));
-  float stepT = (tb - tTop) / float(steps);
-  for (int i = 1; i <= 24; i++) {
-    if (i > steps) break;
-    float t = tTop + stepT * float(i);
-    vec3 P = ro + rd * t;
-    if (P.z <= sheetH(P.xy, micro)) { t1 = t; break; }
-    t0 = t;
-  }
-  for (int j = 0; j < 6; j++) {
-    float tm = 0.5 * (t0 + t1);
-    vec3 P = ro + rd * tm;
-    if (P.z <= sheetH(P.xy, micro)) t1 = tm; else t0 = tm;
+  // a ray that passes wholly beside the sheet meets no paper: skip the march
+  vec2 qt = ro.xy + rd.xy * tTop;
+  bool miss = max(qt.x, qb.x) < -uBound.x || min(qt.x, qb.x) > uBound.x || max(qt.y, qb.y) < -uBound.y || min(qt.y, qb.y) > uBound.y;
+  if (!miss) {
+    int steps = int(clamp(ceil((tb - tTop) * length(rd.xy) / (0.12 * uPer.x)), 2.0, 24.0));
+    float stepT = (tb - tTop) / float(steps);
+    for (int i = 1; i <= 24; i++) {
+      if (i > steps) break;
+      float t = tTop + stepT * float(i);
+      vec3 P = ro + rd * t;
+      if (P.z <= sheetH(P.xy, micro)) { t1 = t; break; }
+      t0 = t;
+    }
+    for (int j = 0; j < 6; j++) {
+      float tm = 0.5 * (t0 + t1);
+      vec3 P = ro + rd * tm;
+      if (P.z <= sheetH(P.xy, micro)) t1 = tm; else t0 = tm;
+    }
   }
   vec3 P = ro + rd * t1;
   float fwt = fwidth(t1); // jumps where a fold stands in front of what lies behind it
+  if (miss) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; } // (after the last rate, so the sheet's edge keeps its own)
 
   Fold F = fold(P.xy, micro);
   F.band = uSpec[int(clamp(abs((F.col + 0.5) * uPer.x) / max(uBandW, 1e-3), 0.0, 1.0) * 23.0 + 0.5)];
@@ -199,7 +220,7 @@ void main() {
   vec3 V = normalize(ro - P);
   float diff = dot(n, Ld);
   float sh = 1.0;
-  if (diff > 0.0 && uShadow > 0.0) {
+  if (diff > 0.0 && uShadow > 0.0 && min(F.ec, F.er) > 0.0) { // no shadow to trace where there is no paper
     vec3 P0 = P + n * (0.01 * uPer.x);
     float tEnd = min(Ldist, max(0.0, uHMax - P0.z) / max(Ld.z, 0.08));
     int ns = int(clamp(ceil(tEnd * length(Ld.xy) / (0.15 * uPer.x)), 2.0, 14.0));
@@ -259,10 +280,14 @@ void main() {
   // the paper's edge: its cut face where the ray came in under it, and a fine bright rim
   if (wall) face = shade * 0.7;
   // the outline runs along the creases: a fine bright rim where a cell meets no paper
-  float rimC = max(0.0, F.p - presence(F.col + (F.fc < 0.5 ? -1.0 : 1.0), F.hr)) * clamp(1.0 - dv / 1.2, 0.0, 1.0);
-  float rimR = max(0.0, F.p - presence(F.col, F.hr + (fr2 < 0.5 ? -1.0 : 1.0))) * clamp(1.0 - dz / 1.2, 0.0, 1.0);
+  float ecPx = F.ec / fwc;
+  float erPx = F.er / (2.0 * fwr);
+  float nb = F.col + (F.fc < 0.5 ? -1.0 : 1.0);
+  bool open = abs(ry * 2.0) > rowsAt(nb) || abs(nb + 0.5) > uSheet.x * 0.5; // the next column is shorter here
+  float rimC = max(clamp(1.0 - ecPx / 1.2, 0.0, 1.0), open ? clamp(1.0 - dv / 1.2, 0.0, 1.0) : 0.0);
+  float rimR = clamp(1.0 - erPx / 1.2, 0.0, 1.0);
   face += wall ? vec3(0.0) : neonC * max(rimC, rimR) * 0.5;
-  float inside = F.p;
+  float inside = clamp(min(ecPx, erPx) + 0.5, 0.0, 1.0);
 
   vec3 o = face * uGlow;
   o = mix(vec3(dot(o, vec3(0.299, 0.587, 0.114))), o, uSat);
@@ -279,7 +304,7 @@ function compile(gl, type, src) {
   return sh;
 }
 
-const UNIFORMS = ["uRows", "uCol", "uShape", "uMicro", "uHMax", "uShadow", "uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uSheet", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
+const UNIFORMS = ["uBound", "uRows", "uCol", "uShape", "uMicro", "uHMax", "uShadow", "uInkD", "uPool", "uCenter", "uUnit", "uTilt", "uRot", "uSheet", "uPer", "uSkew", "uDepth", "uBandW", "uSpec", "uWave", "uSun", "uBend", "uInkA", "uInkB", "uInkC", "uHueT", "uGlow", "uSat", "uGlint", "uNeon", "uTwinkle", "uTop"];
 
 function createRenderer(stage) {
   const canvas = document.createElement("canvas");
@@ -634,7 +659,7 @@ export function createFold(app) {
     // size squeezes or stretches the folds (an accordion); only when they are far off does the count follow
     const nWant = Math.max(fixed ? 6 : phraseMin, ((fixed ? fixed * 1.5 : phraseD) * playX) / (halfW * Math.max(0.3, look.zoom)));
     if (refold || Math.abs(nWant / phraseN - 1) > 0.35) {
-      phraseN = Math.min(72, Math.round(nWant));
+      phraseN = Math.min(72, 2 * Math.round(nWant / 2)); // even, so both sides end on a crease
       refold = false;
     }
     // the counts: the sheet's columns (a small packet when paused), and rows to give the sheet the shape
@@ -647,12 +672,14 @@ export function createFold(app) {
     const rGoal = rowsGoal;
     const kN = Math.min(1, (hold ? 0.09 : 0.06) * dt);
     sheetN += (nGoal - sheetN) * kN;
+    if (Math.abs(nGoal - sheetN) < 0.002) sheetN = nGoal; // land on whole counts: no slivers at the edges
     sheetR += (rGoal - sheetR) * kN;
     // the outline: the side columns are shorter (a leaf), each by whole half rows
     for (let i = 0; i < 80; i += 1) {
       const e = Math.min(1, Math.abs(i - 40 + 0.5) / Math.max(1, nGoal / 2));
       const want = Math.max(1, Math.round(rGoal * (1 - OUTLINE * e * e)));
       rowsCol[i] += (want - rowsCol[i]) * kN;
+      if (Math.abs(want - rowsCol[i]) < 0.002) rowsCol[i] = want;
     }
     // its size comes from the fold period, never from cutting it: the whole sheet folds up or opens out
     // (an accordion), and builds and the kick squeeze it
@@ -699,7 +726,11 @@ export function createFold(app) {
       gl.uniform2f(u.uCenter, pw / 2, ph / 2);
       gl.uniform1f(u.uUnit, Math.min(pw, ph) / 2);
       gl.uniform3f(u.uTilt, tiltX + LEAN, tiltY, CAMERA);
-      gl.uniform4f(u.uShape, curve, chev, (0.12 + sm.pad * 0.7) * look.morph * (1 - sceneRest * 0.5), bendT * 0.8);
+      const meander = (0.12 + sm.pad * 0.7) * look.morph * (1 - sceneRest * 0.5);
+      gl.uniform4f(u.uShape, curve, chev, meander, bendT * 0.8);
+      let maxRows = 0;
+      for (let i = 0; i < 80; i += 1) maxRows = Math.max(maxRows, rowsCol[i]);
+      gl.uniform2f(u.uBound, (sheetN * 0.5 + 1) * perX + perX * (Math.abs(skew) * 0.65 + meander) + 0.01, (maxRows + 1.5) * perY * 0.5 + 0.01);
       gl.uniform3f(u.uMicro, microN, microSlope, 1.4);
       gl.uniform1f(u.uHMax, hMax);
       gl.uniform1f(u.uShadow, 0.85 * (1 - sceneRest * 0.3));
