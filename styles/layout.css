@@ -169,9 +169,11 @@ body:not(.live) .ident {
 
 /* names made of dust (dust.js): the text keeps its place, its links and its readers; the grains paint
    it in its own colour, and gather and dissolve it in place of the fade */
+.dust-on .corner-left,
 .has-dust,
 .has-dust * {
   -webkit-text-fill-color: transparent;
+  -webkit-text-fill-color: color-mix(in srgb, currentColor calc(var(--dust-solid, 0) * 100%), transparent);
 }
 .dust {
   position: absolute;
@@ -182,10 +184,7 @@ body.loading canvas.dust {
   transform: none; /* the loading scale is for the stage only */
   transition: none;
 }
-/* from the first paint the mark waits for its dust (the page script sets dust-on) */
-.dust-on .corner-left {
-  -webkit-text-fill-color: transparent;
-}
+/* (from the first paint the mark waits for its dust: the page script sets dust-on) */
 .ident.has-dust {
   opacity: 1;
   transform: none;
