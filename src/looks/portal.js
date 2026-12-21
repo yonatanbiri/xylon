@@ -33,7 +33,9 @@ const K = (2 * FOCAL) / (1 + CAM);
 // wheel 30 degrees on from the last, so a step of the colour is one analogous move and a drop jumps two.
 // The triads are voiced like a print (paletteRich): a clear body ink, a deep one and a pale accent, and
 // the faces turn the hue like dichroic glass. Gradients run the inks into one another across the dome
-// and inside each cell, wide and soft in the calm, tight when the music drives.
+// and inside each cell, wide and soft in the calm, tight when the music drives. The fully lit faces
+// are lit glass: the light pools toward the lamp, the far side keeps the full ink, and only the gloss
+// goes to white.
 const NSETS = 8;
 const RENDER = 0.75; // GPU pixels relative to the view
 function oklab(L, a, b) {
@@ -233,6 +235,7 @@ uniform float uLight;
 uniform float uHot;      // hot core
 uniform float uSat;
 uniform float uRich;     // richer colours: 0 the original inks, 1 the dichroic print voicing
+uniform float uLitGlass; // fully lit faces as lit glass: 0 flat and pale as they were, 1 pooled light and tinted edges
 uniform vec2 uGrad;      // gradients: x how much (0 off), y their spread (wide in calm, tight when it drives)
 uniform float uNeon;     // neon contour inside each keyline
 uniform float uChev;     // chevron stripes flowing outward (wraps at 2)
@@ -853,11 +856,28 @@ void main() {
       float litMask = smoothstep(0.5 * bigC, 0.5 * bigC + 0.12, f.y);
       if (plane > 0.5) face = mix(midCol, face, litMask);
       if (f.y > top) face = mix(A, C, 0.3);
+      // where this point lies across the cell toward the lamp (-1 the far side, 1 the near side)
+      float gR = dot(lc.x * Q0 + lc.y * Q1 + lc.z * Q2 - cT, Lt) / max(length(Q0 - cT), 1e-4);
       if (uRich > 0.0) {
         if (f.y > top) face = mix(face, hueTurn(A, 0.16) * 0.98, uRich);   // the plateau: full ink, not pale
         // and the hue slides across each cell with the lamp, so the colour travels as the light orbits
-        float gR = dot(lc.x * Q0 + lc.y * Q1 + lc.z * Q2 - cT, Lt) / max(length(Q0 - cT), 1e-4);
         face = mix(face, hueTurn(face, 0.3 * clamp(gR, -1.0, 1.0)), uRich);
+      }
+      float litPool = 1.0;
+      if (uLitGlass > 0.0) {
+        // fully lit faces as lit glass: the light pools toward the lamp while the far side keeps the
+        // full ink, a deeper tint gathers along the edges, and the hue turns a little as it brightens,
+        // like a dichroic film. The face stays coloured; only the glossy spot goes on to white
+        float litW = f.y > top ? 1.0 : smoothstep(0.55, 0.95, plane) * litMask;
+        float toward = smoothstep(-0.85, 0.85, gR);
+        float eN = 3.0 * min(lc.x, min(lc.y, lc.z));      // 0 at the cell's edge, 1 at its heart
+        float rimG = 1.0 - smoothstep(0.0, 0.42, eN);
+        vec3 deep = hueTurn(mix(A, B, 0.3), -0.28) * 0.62;
+        vec3 glow = hueTurn(mix(A, ink2, 0.4), 0.38) * 0.92;
+        vec3 glassC = mix(deep, glow, toward);
+        glassC = mix(glassC, hueTurn(mix(B, ink1, 0.5), -0.15) * 0.56, rimG * rimG * 0.5);
+        face = mix(face, glassC, litW * uLitGlass);
+        litPool = mix(1.0, smoothstep(0.3, 1.0, toward), uLitGlass);
       }
       float crease = clamp((f.z - kw * 0.45) / pxC + 0.5, 0.0, 1.0);
       float airC = smoothstep(0.82, 0.88, freq) * (1.0 - smoothstep(0.92, 0.96, freq));
@@ -874,7 +894,7 @@ void main() {
       // that burns toward white (the final tone lets only these go past the ink)
       float shine = smoothstep(1.12, 1.55, raw) * (0.55 + 0.6 * lampNear);
       if (f.y > top) shine = lampNear * lampNear * 0.85;
-      shine *= litMask * (1.0 - 0.4 * bigC);
+      shine *= litMask * (1.0 - 0.4 * bigC) * litPool;     // lit glass: the gloss sits on the side toward the lamp
       vec3 hiInk = mix(A, mix(A, ink2, 0.5), uRich);       // richer: highlights turn pearly toward the pale ink
       vec3 body = (face + mix(hiInk, vec3(1.0), 0.55) * glint * 0.9 + mix(hiInk, vec3(1.0), 0.45) * shine * 1.4) * mix(0.12, 1.0, crease) * inner;
       body *= 1.0 + 0.1 * acidC * bandV + 0.12 * sheenC * bandV;
@@ -900,7 +920,7 @@ void main() {
       float ring = span(ec, 0.0, nw, pxC);
       float opq = alpha;
       vec3 tileCol = body * (0.78 + 0.22 * fo) * 1.45;
-      tileCol = mix(tileCol, tileCol * 0.55 + vec3(0.45) * opq, hot * 0.5);
+      tileCol = mix(tileCol, tileCol * 0.55 + mix(vec3(0.45), mix(ink2, vec3(1.0), 0.45) * 0.5, uLitGlass) * opq, hot * 0.5);
       tileCol *= mix(0.92, 1.08, smoothstep(0.0, 0.4, rimF));
       // which parts are lit follows the music: a quiet band falls into shade and thins, a loud one
       // stays open, and a slow field moves that light across the dome
@@ -966,7 +986,7 @@ function compile(gl, type, src) {
   return sh;
 }
 
-const UNIFORMS = ["uShape", "uTrunc", "uGlassDim", "uOpen", "uCenter", "uUnit", "uDome", "uBackR", "uBackTurn", "uBackGlow", "uOutline", "uBackFill", "uBack2R", "uBack2Turn", "uBack2Glow", "uSplit", "uSpec", "uRelief", "uApex", "uForm", "uGlint", "uFluid", "uHueMix", "uShadowOff", "uSun", "uBevel", "uShadow", "uGlass", "uRay", "uMode", "uFront", "uSeqA", "uSeqB", "uTilePulse", "uFocal", "uCam", "uK", "uSeam", "uShade", "uKey", "uSheen", "uLat", "uLat2", "uGrid", "uGridT", "uInkNow", "uArms", "uSwirlDir", "uWind", "uCross", "uPhi", "uH", "uRim", "uRimW", "uPupil", "uSpin", "uWarp", "uSwell", "uGlow", "uDetail", "uLightPos", "uLight", "uHot", "uSat", "uRich", "uGrad", "uNeon", "uChev", "uFlow", "uRing", "uInk"];
+const UNIFORMS = ["uShape", "uTrunc", "uGlassDim", "uOpen", "uCenter", "uUnit", "uDome", "uBackR", "uBackTurn", "uBackGlow", "uOutline", "uBackFill", "uBack2R", "uBack2Turn", "uBack2Glow", "uSplit", "uSpec", "uRelief", "uApex", "uForm", "uGlint", "uFluid", "uHueMix", "uShadowOff", "uSun", "uBevel", "uShadow", "uGlass", "uRay", "uMode", "uFront", "uSeqA", "uSeqB", "uTilePulse", "uFocal", "uCam", "uK", "uSeam", "uShade", "uKey", "uSheen", "uLat", "uLat2", "uGrid", "uGridT", "uInkNow", "uArms", "uSwirlDir", "uWind", "uCross", "uPhi", "uH", "uRim", "uRimW", "uPupil", "uSpin", "uWarp", "uSwell", "uGlow", "uDetail", "uLightPos", "uLight", "uHot", "uSat", "uRich", "uLitGlass", "uGrad", "uNeon", "uChev", "uFlow", "uRing", "uInk"];
 
 function createRenderer(stage) {
   const canvas = document.createElement("canvas");
@@ -1033,6 +1053,7 @@ export function createPortal(app) {
   const rich = 1; // the richer, dichroic voicing of the inks (0 would be the first, poster voicing)
   const grad = 1; // gradients: the inks run into one another across the dome and inside each cell
   let gradSpread = 0.12;
+  const litGlass = 1; // fully lit faces as lit glass: pooled light, a turning hue, deeper edges
   let spread = 28; // degrees between a set's neighbouring inks
   let hueBase = 18;
 
@@ -1475,6 +1496,7 @@ export function createPortal(app) {
       gl.uniform3fv(u.uInk, inks);
       gl.uniform1f(u.uRich, rich);
       gl.uniform2f(u.uGrad, grad, gradSpread);
+      gl.uniform1f(u.uLitGlass, litGlass);
       gl.uniform1f(u.uRelief, relief);
       gl.uniform2f(u.uApex, apexAmp, apexA % TAU);
       // bass: how deeply the dome is sculpted. A breakdown without bass flattens it, the bass coming
