@@ -32,7 +32,7 @@ const K = (2 * FOCAL) / (1 + CAM);
 // 25-45 degrees off that hue, the spread growing with the acid and the intensity. Each set walks the
 // wheel 30 degrees on from the last, so a step of the colour is one analogous move and a drop jumps two.
 const NSETS = 8;
-const RENDER = 0.75; // GPU pixels relative to the view, stretched to the ceiling
+const RENDER = 0.75; // GPU pixels relative to the view
 function oklab(L, a, b) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
@@ -571,8 +571,6 @@ float facetLight(float slope, float towardLight, float Lz) {
 
 // one height over the whole dome: a crown, three broad lobes and a slow swell. Neighbours sample
 // nearly the same value, so the cells read as one larger object rather than separate pyramids
-const float BACK_CUT = 3.0;                               // the deeper web cuts each panel in three
-
 float formHeight(vec3 p) {
   float al = acos(clamp(p.z, -1.0, 1.0));
   float ph = atan(p.y, p.x);
@@ -627,8 +625,6 @@ void main() {
   vec3 col = vec3(0.0);
   float cover = 0.0;
   float tileS = 0.0;                                      // the tile's size in its panel (for its shadow)
-  float fieldK = 1.0;                                     // 0 where pause has drawn the field away
-  float backK = 0.0;                                      // how much of the deeper web shows here (glass cells only)
   if (uMode < 0.5) {
     // ---- tiles: each panel of the web carries a triangle that meets its neighbours edge to edge
     vec3 cD = normalize(Pa + Pb + Pc);
@@ -645,10 +641,8 @@ void main() {
     float bandP = specAt(ac / 1.3 + (hsh - 0.5) * 0.2);   // each tile listens to its band: bass at the centre, air at the edges
     // the lit zone: ragged tile by tile, and beyond it any tile whose band is loud lights up too, so
     // designs bloom out to the corners with the music
-    float rimF = 1.0 - smoothstep(-uRimW, 0.0, uc + (hsh - 0.5) * 0.7 - uRim);
-    // a loud band can light a far cell while the field is open; pause and the intro keep the small rim
+    float rimF = 1.0 - smoothstep(-uRimW, 0.0, uc + (hsh - 0.5) * 0.3 - uRim);
     float open = uOpen;
-    rimF = max(rimF, smoothstep(0.45, 0.95, bandP) * 0.8 * open);
     float q1 = (ac - uLat.z) / 0.2;
     float q2 = (ac - uLat2.x) / 0.2;
     float pulse = (uLat.w * exp(-q1 * q1) + uLat2.y * exp(-q2 * q2)) * uTilePulse;
@@ -656,20 +650,23 @@ void main() {
     // and again, the harder the music plays: each shrinks to nothing and comes back as four
     float tileU = length(restProj(Pa) - restProj(cD));
     float lvR = uSplit + log2(max(tileU, 1e-4) / 0.15) + (hsh - 0.5) * 0.7 + bandP * 0.25;
-    int lvl = int(clamp(floor(lvR), 0.0, 3.0));
+    int lvl = int(clamp(floor(lvR), 0.0, 1.0));
     float swap = smoothstep(0.0, 0.05, abs(lvR - clamp(floor(lvR + 0.5), 1.0, 3.0)));
     float freqP = clamp(ac / 1.3 + (hsh - 0.5) * 0.2, 0.0, 1.0);
     float gallopC = smoothstep(0.18, 0.26, freqP) * (1.0 - smoothstep(0.34, 0.42, freqP));
     float padC = smoothstep(0.40, 0.48, freqP) * (1.0 - smoothstep(0.54, 0.60, freqP));
-    // the cells sit in a thin black leading, like stained glass: the web glows down it (and the
-    // deeper web shows through), so the sculpted field still reads as one object, drawn in ink on black
-    float S = 1.0 - max(0.045, 1.8 * pxE);
-    if (S > 0.03) {
+    // the cells sit in a thin black leading, like stained glass, so the sculpted field reads as one
+    // object drawn in ink on black. Beyond the music's reach they shrink away into their centres
+    float litZone = smoothstep(0.0, 0.32, rimF);
+    float S = (1.0 - 0.7 * pxE) * litZone * (2.0 - litZone);   // a hairline of black between cells, at any size
+    float pxS = pxE / max(S, 1e-3);
+    // a pixel in the black leading (or where a cell has shrunk away) is black: skip the shading
+    if (S > 0.03 && (e - (1.0 - S)) / S > -pxS) {
       tileS = S;
       float pxC = pxE / S;                                // one pixel in tile units
       float ec = (e - (1.0 - S)) / S;                     // 0 at the tile's edge, 1 at its centre
       vec3 lc = (l - 1.0 / 3.0) / S + 1.0 / 3.0;          // where in the tile
-      float alphaP = clamp((ec + max(0.04, 1.0 * pxC)) / pxC + 0.5, 0.0, 1.0);
+      float alphaP = clamp(ec / pxC + 0.5, 0.0, 1.0);
       vec3 Q0 = Pa;
       vec3 Q1 = Pb;
       vec3 Q2 = Pc;
@@ -693,13 +690,13 @@ void main() {
       float pxT = 2.0 / max(tileU * uUnit * S, 1.0) * exp2(float(lvl));   // a pixel in tile units, steady across the tile
       if (lvl > 0) {
         // split pieces sit in a finer leading of their own
-        float SC = 1.0 - max(0.05, 1.6 * pxC);
+        float SC = 1.0 - 0.7 * pxC;
         ec = (3.0 * min(lc.x, min(lc.y, lc.z)) - (1.0 - SC)) / SC;
         lc = (lc - 1.0 / 3.0) / SC + 1.0 / 3.0;
         pxC /= SC;
-        alpha *= clamp((ec + max(0.04, 1.0 * pxC)) / pxC + 0.5, 0.0, 1.0);
+        alpha *= clamp(ec / pxC + 0.5, 0.0, 1.0);
       }
-      float kw = max(0.028, 0.72 * pxC);
+      float kw = max(0.004, 0.72 * pxC);
       // one hue per tile: the ring passing it, turning into the next as it arrives. Neighbours share
       // that hue; the facets differ in lightness. A slow field only nudges the lightness, never the hue
       // inks come from the current set, not the ring under the cell, so colour travels in patches
@@ -727,8 +724,8 @@ void main() {
       float lampNear = smoothstep(1.35, 0.15, length(uSun.xy - cT.xy));
       float midC = smoothstep(0.48, 0.56, freq) * (1.0 - smoothstep(0.62, 0.70, freq));
       lampNear = max(lampNear, midC * bandV * 0.7);
-      float nw = max(0.035, 0.85 * pxC);
-      float ng = nw + max(0.5 * kw, 0.7 * pxC);           // a black hairline inside the neon
+      float nw = 1.0 * pxC;                               // the neon contour: one pixel
+      float ng = nw;                                      // the face begins right inside it
       float inner = clamp((ec - ng) / pxC + 0.5, 0.0, 1.0);
       // the fill is a pyramid: three flat faces, the one toward the light bright, the one away in
       // shade, a black ridge between them. Height comes from one field over the dome, and every apex
@@ -758,10 +755,10 @@ void main() {
       float upL = length(uphill);
       if (upL > 1e-4) lean = normalize(mix(lean, -uphill / upL, 0.4));
       vec3 pull = vec3(dot(Q0 - cT, lean), dot(Q1 - cT, lean), dot(Q2 - cT, lean));
-      float apexOff = 0.26 + uApex.x * 0.78 + bandV * 0.18 + leadC * bandV * 0.14;
+      float apexOff = 0.12 + uApex.x * 0.45 + bandV * 0.3 + leadC * bandV * 0.12;
       float pullM = max(max(abs(pull.x), abs(pull.y)), abs(pull.z)) + 1e-4;
       vec3 P = vec3(1.0 / 3.0) + apexOff * pull / pullM;
-      P = max(P, vec3(0.18));
+      P = max(P, vec3(0.2));
       P /= P.x + P.y + P.z;
       vec3 f = facet(lc, P);
       int fi = int(f.x);
@@ -769,16 +766,24 @@ void main() {
       float slope = (0.7 + relief * 1.55) / (3.0 * Pi);
       float sunk = H < 0.16 ? -1.0 : 1.0;                 // the valleys of the form sink into wells
       float raw = facetLight(slope, sunk * litE[fi], Lz);
-      float top = H > 0.8 ? 0.68 : 9.0;                   // its high ground is cut flat into plateaus
+      // its high ground is cut flat: a plateau that fills more of the cell the louder the cell's own
+      // band plays (a third of it when quiet, three quarters on a hit), and widens smoothly as the
+      // ground rises, so a cell never pops from pointed to flat
+      float bigC = smoothstep(0.14, 0.42, tileU * exp2(-float(lvl)));   // 0 for the small middle cells, 1 for the big outer ones
+      float top = mix(1.02, 0.44 - 0.32 * bandV, smoothstep(0.42, 0.72, H));
+      top = mix(top, 1.02, 0.55 * bigC);                  // big cells keep a smaller flat top
       if (f.y > top) raw = 1.0;
       float largeLit = clamp(0.82 + 3.6 * dot(-uphill, Lt) * uForm.z, 0.62, 1.28);
       // three readable planes: shade, body, lit. The dark face stays a face, never a hole
       float plane = clamp((raw - 0.32) / 0.9, 0.0, 1.0);
       plane = plane * plane * (3.0 - 2.0 * plane);
-      vec3 shadeCol = ink1 * 0.1;                         // the face away from the lamp falls near black, in the cool ink
-      vec3 midCol = mix(A, ink1, 0.28) * 0.72;            // the middle face turns toward it rather than greying
-      vec3 litCol = mix(A * 1.25, C, 0.22);               // the lit face: the same ink, brighter, not washed
+      vec3 shadeCol = mix(ink1, A, 0.3) * 0.12;           // the face away from the lamp: a dark tone of the ink, never a hole
+      vec3 midCol = mix(A, ink1, 0.2) * 0.6;              // the middle face turns toward the cool ink rather than greying
+      vec3 litCol = A * 1.3;                              // the lit face: the same ink, bright, not washed
       vec3 face = plane < 0.5 ? mix(shadeCol, midCol, plane * 2.0) : mix(midCol, litCol, (plane - 0.5) * 2.0);
+      // in a big cell only the upper part of a lit face, toward the ridge, takes the bright ink
+      float litMask = smoothstep(0.5 * bigC, 0.5 * bigC + 0.12, f.y);
+      if (plane > 0.5) face = mix(midCol, face, litMask);
       if (f.y > top) face = mix(A, C, 0.3);
       float crease = clamp((f.z - kw * 0.45) / pxC + 0.5, 0.0, 1.0);
       float airC = smoothstep(0.82, 0.88, freq) * (1.0 - smoothstep(0.92, 0.96, freq));
@@ -788,8 +793,15 @@ void main() {
       float glint = smoothstep(0.74, 1.0, plane) * uGlint * (0.28 + 1.05 * airC) * (0.42 + 0.72 * bandV);
       float creaseW = kw * (0.45 - 0.12 * hatC * bandV);
       crease = clamp((f.z - creaseW) / pxC + 0.5, 0.0, 1.0);
+      // the plateau is one clean face: no ridges cross it, a fine crease runs round its rim
+      if (f.y > top) crease = clamp(((f.y - top) * 3.0 * Pi - creaseW) / pxC + 0.5, 0.0, 1.0);
       // the ridge stays a darker face, not a heavy black stroke
-      vec3 body = (face + mix(A, vec3(1.0), 0.55) * glint * 0.45) * mix(0.12, 1.0, crease) * inner;
+      // shine: a facet turned square to the lamp, or a flat top under it, takes a glossy highlight
+      // that burns toward white (the final tone lets only these go past the ink)
+      float shine = smoothstep(1.12, 1.55, raw) * (0.55 + 0.6 * lampNear);
+      if (f.y > top) shine = lampNear * lampNear * 0.85;
+      shine *= litMask * (1.0 - 0.4 * bigC);
+      vec3 body = (face + mix(A, vec3(1.0), 0.55) * glint * 0.9 + mix(A, vec3(1.0), 0.45) * shine * 1.4) * mix(0.12, 1.0, crease) * inner;
       body *= 1.0 + 0.1 * acidC * bandV + 0.12 * sheenC * bandV;
       vec3 neon = vec3(0.0);                              // set below, once the lamp's edge is known
       float hot = uHot * (1.0 - smoothstep(-3.0, -1.2, uc));
@@ -801,21 +813,17 @@ void main() {
       vec3 pT = lc.x * Q0 + lc.y * Q1 + lc.z * Q2 - cT;
       float grad = dot(pT, Lt) / max(length(Q0 - cT), 1e-4);
       float lit = max(0.3, 1.0 + uBevel * (bev * 1.4 + grad * 0.35));
-      neon = mix(C, vec3(1.0), 0.2) * uNeon * 1.3 * (0.5 + 1.1 * max(0.0, litE[ie]) + 0.6 * light) * (0.8 + 0.5 * bandV);
+      // only the edges facing the lamp glow; the rest of the contour stays black leading
+      neon = mix(C, vec3(1.0), 0.2) * uNeon * 1.3 * (0.06 + 1.3 * smoothstep(0.0, 0.8, litE[ie]) + 0.5 * light) * (0.8 + 0.5 * bandV);
       body *= (0.9 + 0.28 * lampNear) * (1.0 + lightC * 0.16) * max(0.66, 1.0 + uBevel * bev * 0.7) * (0.94 + 0.24 * bandV) * largeLit * (0.78 + 0.46 * H);
       // the design grows from the centre, keylined at its edge; outside it the tile is tinted glass.
       // The design is glassy in breakdowns and solid on the kick; the glass shows the deeper webs
       float glassC = smoothstep(0.32, 0.40, freq) * (1.0 - smoothstep(0.48, 0.56, freq));
       float fo = clamp(uGlass + bandV * 0.16 - glassC * bandV * 0.32, 0.22, 1.0);
-      // where the music reaches, the pyramids; beyond it, dark tinted glass in a fainter neon
-      // outline, the deeper web showing through: small in a breakdown, flooding the ceiling at a peak
-      float litZone = smoothstep(0.0, 0.32, rimF);
-      vec3 glassCol = mix(ink1, A, clamp(0.3 + 0.3 * grad, 0.0, 1.0)) * (0.07 + 0.16 * bandV) * uGlassDim * (1.0 + lightC * 0.6) * inner;
+      // where the music reaches, the pyramids, on black: small in a breakdown, flooding the ceiling at a peak
       float ring = span(ec, 0.0, nw, pxC);
-      float ringA = clamp((nw + kw - ec) / pxC + 0.5, 0.0, 1.0) * alpha;
-      float opq = ringA + (1.0 - ringA) * alpha * mix(0.3 + 0.25 * bandV, 1.0, litZone);
-      neon *= mix(uOutline, 1.0, litZone);
-      vec3 tileCol = mix(glassCol, body * (0.78 + 0.22 * fo) * 1.45, litZone);
+      float opq = alpha;
+      vec3 tileCol = body * (0.78 + 0.22 * fo) * 1.45;
       tileCol = mix(tileCol, tileCol * 0.55 + vec3(0.45) * opq, hot * 0.5);
       tileCol *= mix(0.92, 1.08, smoothstep(0.0, 0.4, rimF));
       // which parts are lit follows the music: a quiet band falls into shade and thins, a loud one
@@ -826,21 +834,18 @@ void main() {
       float op = mix(0.86, 1.0, voice) * mix(0.92, 1.0, driftLit);
       tileCol *= voiceLit;
       tileCol = mix(vec3(0.0), tileCol, op);
-      tileCol *= 1.0 + pulse * 0.28;
+      tileCol *= 1.0 + pulse * 0.45;
       tileCol = tileCol * (1.0 - ring) + neon * ring;
       // now and then a wave of light opens out from the zenith and crosses the filled field
       float opening = 1.0 - smoothstep(1.55, 1.9, uFront);
       float flow = opening * (1.0 - smoothstep(0.0, 0.22, abs(ac + (hsh - 0.5) * 0.08 - uFront)));
       tileCol *= 1.0 + flow * 0.38;
       tileCol = mix(tileCol, mix(tileCol, C, 0.4), flow * 0.5);
-      // play keeps every cell; pause and the intro draw the field (and its web) back toward the centre
-      fieldK = mix(smoothstep(0.0, 0.28, rimF), 1.0, open);
-      tileCol *= fieldK;
-      backK = (1.0 - litZone) * fieldK;                   // whole cells decide, so the GPU branches cleanly
-      col = tileCol;
+
+      col = tileCol * alpha;                              // nothing outside the cell: the black stays black
       cover = opq;
     }
-    seam = 1.0;                                           // the leading between the cells is the seam
+    seam = 1.0;                                           // the black leading between the cells is the seam
   } else {
     // ---- petal rings, as projected before
     float uP = u;
@@ -863,42 +868,17 @@ void main() {
     }
   }
 
-  // the deeper web, seen through the glass and the leading: a finer web inside each panel (its own
-  // coordinates, cut in three) that slides slowly against the front one as if it lay further out,
-  // its small triangles faintly filled, the cells' shadows falling on it as the lamp swings. It costs
-  // almost nothing: no second lookup of the dome
-  vec3 back = vec3(0.0);
-  if (cover < 0.995 && backK > 0.01) {
-    vec3 drift = vec3(cos(uBackTurn * 3.0), sin(uBackTurn * 3.0), 0.0) * 0.035;
-    vec3 Lw = uSun - sw * dot(uSun, sw);
-    vec3 dv = drift - sw * dot(drift, sw) - Lw * uShadowOff * 0.5;
-    vec3 bl = (l + baryShift(dv, Pa, Pb, Pc)) * BACK_CUT;
-    vec3 fb = abs(fract(bl + 0.5) - 0.5);
-    float db = min(fb.x, min(fb.y, fb.z)) / BACK_CUT;      // to the nearest fine line, in panel terms
-    float pxB = max(pxE / 3.0, 1e-4);
-    float backWeb = 1.0 - smoothstep(0.6 * pxB, 1.6 * pxB, db);
-    vec3 cellB = floor(bl);
-    float hb = hash3(pid * 3.1 + cellB + 7.0);
-    float filled = step(0.5, hb);
-    vec3 backFill = inkAt(uInkNow + 0.5, int(hb * 2.999)) * uBackFill * filled;
-    float shadowB = 0.0;
-    if (uMode < 0.5 && tileS > 0.03) {
-      vec3 bs = l + baryShift(-Lw * uShadowOff, Pa, Pb, Pc);
-      float es = 3.0 * min(abs(bs.x), min(abs(bs.y), abs(bs.z)));
-      shadowB = smoothstep(0.97 - tileS, 1.08 - tileS, es) * uShadow;
-    }
-    back = (webInk(acos(clamp(sw.z, -1.0, 1.0)) * 5.0 - uGridT * 0.7 + 2.1) * backWeb * (uBackGlow + light * 0.6) * 0.8 + backFill * (1.0 - backWeb)) * (1.0 - shadowB);
-  }
-
   col *= uGlow;
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = max(vec3(0.0), mix(vec3(lum), col, uSat));
   float sheen = uMode < 0.5 ? 0.0 : (1.0 - smoothstep(hw, hw + 2.5 * uSeam + foot, ed)) * uSheen * max(0.0, key);
   // on the cells the web is a black seam; in the leading between them, a fine glowing line that pulses
   // with every kick and that the flashes light as they pass, and the deeper web behind it
-  col = col * shade * (1.0 + sheen) * seam + (webInk(webX) * (uGrid + light * 1.6) * web + back * backK * (1.0 - web)) * (1.0 - cover) * fieldK;
+  col = col * shade * (1.0 + sheen) * seam;
+  if (uMode > 0.5) col += webInk(webX) * (uGrid + light * 1.6) * web * (1.0 - cover);
   float peak = max(col.r, max(col.g, col.b));
-  if (peak > 1.0) col /= peak;                            // keep the ink, never wash to white
+  // keep the ink; only the hottest highlights burn toward white, so the shiny parts shine
+  if (peak > 1.0) col = mix(col / peak, vec3(1.0), clamp((peak - 1.25) * 0.55, 0.0, 0.8));
   outColor = vec4(col, 1.0);
 }`;
 
@@ -1117,7 +1097,8 @@ export function createPortal(app) {
       else {
         specAvg[b] += (v - specAvg[b]) * Math.min(1, 0.012 * dt);
         const want = Math.max(0, Math.min(1, (v - specAvg[b]) * 2.6 + v * 0.35)) * (1 - sceneRest);
-        specOut[b] += (want - specOut[b]) * Math.min(1, (want > specOut[b] ? 0.55 : 0.12) * dt);
+        // a hit lands on the frame it arrives; only the release eases
+        specOut[b] = want > specOut[b] ? want : specOut[b] + (want - specOut[b]) * Math.min(1, 0.12 * dt);
       }
     }
     const mean = (a, b) => {
@@ -1262,7 +1243,7 @@ export function createPortal(app) {
     const truncT = Math.max(0, Math.min(0.24, 0.22 - sm.bass * 0.22));
     trunc += (truncT - trunc) * Math.min(1, 0.07 * dt);
     // sub: how high the pyramids stand. The large form turns slowly with it
-    const relief = (intro ? 0.7 : 0.46 + sm.sub * 1.25 + heat * 0.18) * (1 - sceneRest * 0.5);
+    const relief = (intro ? 0.7 : 0.46 + sm.sub * 1.25 + heat * 0.18 + sm.pop * 0.7) * (1 - sceneRest * 0.5);
     // the large shapes hold, then snap to the new pose instead of drifting
     formT += (formGoal - formT) * Math.min(1, 0.9 * dt * (moving ? 1 : 0.25));
     // mids: the lamp orbits. Lead: the apex wanders, and the pitch turns it
@@ -1360,8 +1341,10 @@ export function createPortal(app) {
       gl.uniform3fv(u.uInk, inks);
       gl.uniform1f(u.uRelief, relief);
       gl.uniform2f(u.uApex, apexAmp, apexA % TAU);
-      gl.uniform3f(u.uForm, formT % TAU, (formT * 0.63) % TAU, (0.78 + heat * 0.22) * (1 - sceneRest * 0.35));
-      gl.uniform1f(u.uGlint, sm.air * 1.05 * (1 - sceneRest));
+      // bass: how deeply the dome is sculpted. A breakdown without bass flattens it, the bass coming
+      // back raises the form again
+      gl.uniform3f(u.uForm, formT % TAU, (formT * 0.63) % TAU, Math.min(1.15, 0.4 + sm.bass * 1.1 + sm.pop * 0.15) * (1 - sceneRest * 0.35));
+      gl.uniform1f(u.uGlint, Math.max(sm.air * 1.05, sm.hats * 1.3) * (1 - sceneRest));
       gl.uniform2f(u.uFluid, fluidAmp, fluidT % (TAU * 20));
       gl.uniform1f(u.uHueMix, hueMixT % (TAU * 20));
       gl.uniform1f(u.uShadowOff, 0.11 * sunR);
