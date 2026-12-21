@@ -14,6 +14,8 @@
     <script>
       // errors before the app starts (a script that fails to load) are kept for the event log (log.js)
       window.__xylonEarly = [];
+      // the XYLON mark is drawn in dust (ident.js): hide its plain text from the first paint
+      if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) document.documentElement.classList.add("dust-on");
       addEventListener("error", function (e) {
         var t = e.target;
         __xylonEarly.push({ at: new Date().toISOString(), type: "early-error", message: e.message || (t && (t.src || t.href)) || "error", source: e.filename });
@@ -50,6 +52,7 @@
     <link rel="modulepreload" href="src/ui/volume.js" />
     <link rel="modulepreload" href="src/ui/playlist.js" />
     <link rel="modulepreload" href="src/ui/ident.js" />
+    <link rel="modulepreload" href="src/ui/dust.js" />
     <link rel="modulepreload" href="src/ui/visuals.js" />
     <link rel="modulepreload" href="src/ui/overlay.js" />
     <link rel="modulepreload" href="src/ui/keys.js" />

@@ -167,6 +167,30 @@ body:not(.live) .ident {
   color: var(--ink-1);
 }
 
+/* names made of dust (dust.js): the text keeps its place, its links and its readers; the grains paint
+   it in its own colour, and gather and dissolve it in place of the fade */
+.has-dust,
+.has-dust * {
+  -webkit-text-fill-color: transparent;
+}
+.dust {
+  position: absolute;
+  pointer-events: none;
+}
+canvas.dust,
+body.loading canvas.dust {
+  transform: none; /* the loading scale is for the stage only */
+  transition: none;
+}
+/* from the first paint the mark waits for its dust (the page script sets dust-on) */
+.dust-on .corner-left {
+  -webkit-text-fill-color: transparent;
+}
+.ident.has-dust {
+  opacity: 1;
+  transform: none;
+}
+
 /* dock: transport and tools, then the timeline */
 .dock {
   position: fixed;
