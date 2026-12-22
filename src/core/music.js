@@ -19,7 +19,7 @@ export function createMusic() {
   let energyNow = 0.1;
   let dropFlash = 0;
 
-  const loaded = Promise.all([fetchData("data/music.json"), fetchData("data/music.bin", "arrayBuffer")])
+  const loaded = Promise.all([fetchData("data/music.json?v=12"), fetchData("data/music.bin?v=12", "arrayBuffer")])
     .then(([meta, buffer]) => {
       const view = new DataView(buffer);
       if (String.fromCharCode(...new Uint8Array(buffer, 0, 4)) !== "ZMU1") return;
