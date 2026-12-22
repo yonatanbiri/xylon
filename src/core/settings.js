@@ -2,10 +2,12 @@
 // look. CONTROLS converts between slider positions and the values the engines use.
 // Dynamic on: the engine drives every value with the music around the slider position, and the
 // sliders move live. Dynamic off: the engine holds the slider values.
+// Every visit starts on each look's own defaults: changes last for the visit only (session storage), so
+// a slider moved once never hides the chosen defaults later. (The old saved settings are not read.)
 
-import { store } from "./util.js";
+import { visit } from "./util.js";
 
-const KEY = "zenon:lookSettings";
+const KEY = "xylon:lookSettings";
 const FOLDS = [0, 4, 6, 8, 10, 12, 16];
 const mix = (v) => 0.25 + (v / 100) * 1.5;
 const unmix = (x) => ((x - 0.25) / 1.5) * 100;
@@ -26,7 +28,7 @@ export const CONTROLS = {
 const BASE = { dynamic: true, glow: 50, pixel: 4, zoom: 50, spin: 50, folds: 0, trail: 50, motion: 50, morph: 50, color: 50, depth: 50 };
 
 export function createSettings() {
-  const all = store.get(KEY, {}) || {};
+  const all = visit.get(KEY, {}) || {};
 
   function get(look) {
     const s = all[look.key] || (all[look.key] = { ...BASE, ...look.defaults });
@@ -38,11 +40,11 @@ export function createSettings() {
     get,
     set(look, patch) {
       Object.assign(get(look), patch);
-      store.set(KEY, all);
+      visit.set(KEY, all);
     },
     reset(look) {
       all[look.key] = { ...BASE, ...look.defaults };
-      store.set(KEY, all);
+      visit.set(KEY, all);
     },
     // engine values for the slider positions
     user(look, out = {}) {

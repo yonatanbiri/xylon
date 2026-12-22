@@ -11,7 +11,7 @@
 // flow outward like lights in a tunnel; each band keeps the ink set it was born with.
 // Prism and Canopy are two presets of this engine (colour, spin, dot size and ink default differ).
 
-import { hash01, store } from "../core/util.js";
+import { hash01, visit } from "../core/util.js";
 import { spectrum } from "../core/spectrum.js";
 import { pointNet } from "../core/sigil.js";
 import { driveLook } from "../core/drive.js";
@@ -30,7 +30,7 @@ const PRESETS = {
     chrome: [28, 34, 18, 24, 32, 36],
     band: [0.58, 0.32, 0.1], // spectrum, music-map band, raw FFT bin
     dot: (cp, dpr) => Math.max(1, Math.round(dpr)),
-    ink: { key: "zenon:canopy:now", on: false },
+    ink: { key: "xylon:ink:prism", on: false },
     idle: { hue: 9, bands: 0, form: "frame" }, // paused: itself in slow motion, small
   },
   canopy: {
@@ -43,7 +43,7 @@ const PRESETS = {
     chrome: [40, 46, 30, 36, 44, 48],
     band: [0.72, 0, 0.28],
     dot: (cp, dpr) => Math.max(1, Math.round(1.5 * dpr * cp.scale)),
-    ink: { key: "zenon:canopy:171", on: true },
+    ink: { key: "xylon:ink:canopy", on: true },
     idle: { hue: 4, bands: 0.16, form: "galaxy" }, // paused: spiral galaxy, bands drift outward
   },
 };
@@ -116,7 +116,7 @@ export function createSwarm(app, presetName) {
   let inkPos = 0;
   let inkTarget = 0;
   let inkTrack = -2;
-  let canopyMode = store.get(P.ink.key, P.ink.on ? 1 : 0) === 1;
+  let canopyMode = visit.get(P.ink.key, P.ink.on ? 1 : 0) === 1;
 
   pointNet(2).then((net) => {
     pixels = net;
@@ -725,7 +725,7 @@ export function createSwarm(app, presetName) {
     key(k) {
       if (k !== "c") return null;
       canopyMode = !canopyMode;
-      store.set(P.ink.key, canopyMode ? 1 : 0);
+      visit.set(P.ink.key, canopyMode ? 1 : 0);
       return canopyMode ? "Canopy colour" : "Original colour";
     },
     dispose() {

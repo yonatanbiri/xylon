@@ -12,7 +12,7 @@
 // one band (bass at the centre, air at the edges) and answers it with that band's own accent. Flashes
 // are born as fluid rings; key X lets them wind into fluid arms, and only with a strong lead in the
 // peaks. Builds close in, a drop floods to the corners. Pause: the last moment held, small, in slow
-// motion, the webs and glass dim. First load: small, on the intro heartbeat. Key C: petal rings.
+// motion, the webs and glass dim. First load: small, on the intro heartbeat.
 
 import { hash01, SECTION } from "../core/util.js";
 import { driveLook } from "../core/drive.js";
@@ -1071,7 +1071,7 @@ export function createPortal(app) {
   let spinA = 0;
   let spinSign = 1;
   let dome = true;
-  let tiles = true; // triangle tiles in the web (C: petal rings)
+  const tiles = true; // triangle tiles in the web (the old petal rings are no longer offered)
   // tile designs per ring design: lotus and hex -> nested triangles, arch -> pyramid, bead and braid ->
   // split triangles, chevron petals -> chevrons
   const TILE = [0, 1, 2, 3, 4, 3, 4, 1];
@@ -1567,10 +1567,6 @@ export function createPortal(app) {
       }
     },
     key(k) {
-      if (k === "c") {
-        tiles = !tiles;
-        return tiles ? "triangles" : "petals";
-      }
       if (k === "x") {
         swirls = !swirls;
         return swirls ? "swirls" : "no swirls";

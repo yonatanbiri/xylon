@@ -22,8 +22,12 @@ export function createIdent(app) {
   let timer = 0;
   let current = -1;
   const levels = () => app.levels;
-  const mark = createDust($(".corner-left"), { pad: 90, levels });
-  const dust = createDust(root, { pad: 140, levels });
+  // the flocks keep to their own corner of the screen, off the visual: the mark's close round it, the
+  // ident's in the lower left
+  const corner = (box, vw, vh) => ({ l: 0, t: 0, r: Math.max(box.right + 24, Math.min(box.right + 80, vw * 0.4)), b: Math.max(box.bottom + 20, Math.min(box.bottom + 60, vh * 0.3)) });
+  const lowerLeft = (box, vw, vh) => ({ l: 0, b: vh, r: Math.max(box.right + 24, Math.min(box.right + 110, vw * 0.5)), t: Math.min(box.top - 24, Math.max(box.top - 90, vh * 0.5)) });
+  const mark = createDust($(".corner-left"), { pad: 90, levels, zone: corner });
+  const dust = createDust(root, { pad: 140, levels, zone: lowerLeft });
   if (!mark) document.documentElement.classList.remove("dust-on"); // no dust: the plain mark shows
   // time to the next beat, so an arrival or departure starts on it
   const toBeat = () => {
@@ -49,7 +53,7 @@ export function createIdent(app) {
     };
     const cycle = () => {
       mark.hide({ energy: energy(), toBeat: toBeat() });
-      setTimeout(arrive, 1500); // the new flock comes in while the old one is still flying off
+      setTimeout(arrive, 1100); // the new flock comes in as the old one clears
     };
     const loop = () => {
       cycle();
@@ -75,12 +79,40 @@ export function createIdent(app) {
     }
     return { gather: chosen.gather, exit: chosen.exit, energy: energy(), toBeat: toBeat() };
   }
-  // the ident shows while its moment lasts, or while the track list is open
+  // the ident shows while its moment lasts, while the controls are up, or while the track list is open
+  // (not under the Visuals panel). A new name waits a beat, so the old one clears first
+  // Brought up by the controls it gathers quickly, regroups if it was still leaving, and stays a moment
+  // after they hide
+  let swap = false;
+  let linger = 0;
+  let byControls = false; // shown only because the controls are up
   const sync = () => {
     if (!dust) return;
-    const on = document.body.classList.contains("ident-on") || document.body.classList.contains("tracks-open");
-    if (on) dust.show(choreography(current));
-    else dust.hide({ toBeat: toBeat(), energy: energy() });
+    const cl = document.body.classList;
+    const blocked = cl.contains("visuals-open");
+    const moment = cl.contains("ident-on") || cl.contains("tracks-open");
+    const controls = cl.contains("chrome-on") && cl.contains("live");
+    if (!blocked && (moment || controls)) {
+      clearTimeout(linger);
+      linger = 0;
+      byControls = !moment;
+      const L = app.levels || {};
+      dust.show({ ...choreography(current), delay: swap ? Math.min(0.5, Math.max(0.3, L.beatLen || 0.4)) : 0, quick: !moment, back: true });
+    } else if (byControls && !blocked) {
+      // the controls just hid: the name stays a moment longer
+      if (!linger)
+        linger = setTimeout(() => {
+          linger = 0;
+          byControls = false;
+          sync();
+        }, 1800);
+    } else {
+      clearTimeout(linger);
+      linger = 0;
+      byControls = false;
+      dust.hide({ toBeat: toBeat(), energy: energy() });
+    }
+    swap = false;
   };
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
@@ -103,9 +135,12 @@ export function createIdent(app) {
     link.hidden = !url;
     if (url) {
       link.href = url;
-      link.textContent = track.buyUrl ? "Bandcamp" : "Spotify";
+      const where = track.buyUrl ? "Open on Bandcamp" : "Open on Spotify";
+      link.setAttribute("aria-label", where);
+      link.title = where;
     } else link.removeAttribute("href");
-    sync(); // showing already: the old name dissolves as this one gathers
+    swap = true;
+    sync(); // showing already: the old name clears, then this one gathers
   }
 
   app.on("track", (index) => {

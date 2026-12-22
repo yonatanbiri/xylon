@@ -119,6 +119,7 @@ body.tracks-open .corner-right {
   transition: opacity var(--t-out) ease-in-out, transform var(--t-out) ease-in-out, bottom 0.4s ease;
 }
 body.ident-on .ident,
+body.chrome-on .ident,
 body.tracks-open .ident {
   opacity: 1;
   transform: none;
@@ -160,8 +161,19 @@ body:not(.live) .ident {
 .ident-link {
   display: inline-block;
   margin-top: var(--sp-2);
+  color: var(--ink-4);
+  line-height: 0;
   text-decoration: none;
   transition: color var(--t-fast) ease;
+}
+.ident-link .icon {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+/* (the icon has no letters to gather: it comes up with the regular text) */
+.has-dust .ident-link .icon {
+  opacity: var(--dust-solid, 1);
 }
 .ident-link:hover {
   color: var(--ink-1);

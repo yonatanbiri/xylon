@@ -61,6 +61,25 @@ export const store = {
   },
 };
 
+// the same for this visit only (session storage): a look's own settings start on its defaults every visit
+export const visit = {
+  get(key, fallback = null) {
+    try {
+      const raw = sessionStorage.getItem(key);
+      return raw == null ? fallback : JSON.parse(raw);
+    } catch (error) {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      // storage unavailable: the value applies until the page closes
+    }
+  },
+};
+
 // fetch a data file, retrying a few times: a dropped request on a phone must not leave the visuals
 // without their music map for the whole visit
 export function fetchData(url, as = "json", tries = 4) {

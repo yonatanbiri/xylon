@@ -18,8 +18,7 @@
 // a drop unfolds it over the whole screen. Calm: a floating leaf. Its size follows the passage, eased,
 // so it never jitters; the kick squeezes it on the beat.
 // Pause: the sheet folds up into a small packet that turns slowly under the lamp; play unfolds it.
-// C: Portal's colour lessons, to compare (off by default): the same inks in the same places, voiced like a
-// print; the inks run into one another over a spread the music sets (soft in the calm, column by column
+// Colour (Portal's lessons): the inks in their places, voiced like a print; the inks run into one another over a spread the music sets (soft in the calm, column by column
 // when it drives); the deep ink in the valleys, the body ink on the ridges; the two faces of each fold
 // turn the hue a little apart (dichroic); lit faces keep their full ink and only the gloss goes white.
 
@@ -78,7 +77,7 @@ uniform vec4 uShape;     // x: curved creases (0 a sharp zigzag, 1 a soft wave),
 uniform vec3 uMicro;     // fine pleats on every face: count, slope, how much the high bands deepen them
 uniform float uHMax;     // the tallest a fold can stand: the march starts there
 uniform float uShadow;   // how dark the folds' shadows fall
-uniform float uRich;     // C key: 0 the original inks, 1 Portal's lessons (print voicing, dichroic turn, gradients, lit glass)
+uniform float uRich;     // 0 the first inks, 1 Portal's lessons (print voicing, dichroic turn, gradients, lit glass)
 uniform vec2 uGrad;      // the gradients' spread: wide and soft in the calm, tight when the music drives (x the sheet, y its phase)
 uniform vec4 uCol[80];   // each column, worked out once a frame: steepness, where its strip starts, its high band, the kick wave on it
 out vec4 frag;
@@ -476,9 +475,8 @@ export function createFold(app) {
   ];
   let spread = 40;
   let hueBase = 18;
-  // C: Portal's colour lessons, eased in and out (off by default until it is chosen)
-  let richOn = false;
-  let rich = 0;
+  // the print voicing (Portal's colour lessons); 0 would be the first, poster inks
+  const rich = 1;
   let gradSpread = 0.9;
   let gradT = 0;
   const inksRich = new Float32Array(NSETS * 9);
@@ -683,8 +681,6 @@ export function createFold(app) {
     inkPos += (inkTarget - inkPos) * Math.min(1, 0.03 * dt * (0.6 + look.color * 0.4));
     hueT += (0.15 + sm.acid * 1.1) * sec * pace;
     inkSets(inks, NSETS, spread, hueBase);
-    rich += ((richOn ? 1 : 0) - rich) * Math.min(1, 0.06 * dt);
-    if (Math.abs(rich - (richOn ? 1 : 0)) < 0.002) rich = richOn ? 1 : 0;
     if (rich > 0) {
       inkSetsRich(inksRich, NSETS, spread, hueBase);
       for (let i = 0; i < inks.length; i += 1) inks[i] += (inksRich[i] - inks[i]) * rich;
@@ -840,11 +836,7 @@ export function createFold(app) {
       flavour.setTrack(app.tracks.list[index], index, first);
       trackLook(index, first);
     },
-    key(k) {
-      if (k === "c") {
-        richOn = !richOn;
-        return richOn ? "colour: new" : "colour: original";
-      }
+    key() {
       return null;
     },
     dispose() {

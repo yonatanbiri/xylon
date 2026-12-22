@@ -7,10 +7,15 @@
 // small loop of its own; they never fall in on a point or shrink into place, they group and degroup. The music shapes it:
 // calm flies slowly, intense quickly, arrivals and departures start on the beat, and every kick
 // makes the flock breathe. Used for the XYLON mark and the Now playing ident.
+// The flocks fly only inside their zone (the ident's lower left, the mark's corner), so they never
+// sweep over the visual. Each grain is one block of the letter as the page draws it, at the block's
+// own coverage, so the landed grains are the type itself and the regular text takes over unseen.
 // The element keeps its text for layout, links and screen readers; its paint is mixed in through
 // --dust-solid (0 hidden, 1 the regular text), so hover and colour transitions still show.
 
 const TAU = Math.PI * 2;
+const FAST = 0.6; // every flight takes this share of its first length: quick, light
+const NB = 32; // grains are drawn in this many alpha levels, one batch each (few state changes)
 export const GATHERS = ["stream", "murmur", "flocks", "orbit"];
 export const EXITS = ["lift", "murmur", "flocks", "degroup", "orbit"];
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -23,7 +28,7 @@ const easeIO = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 // grain fields: home x y, line (host), alpha, across (0 left .. 1 right), letter, r1 r2 r3 r4, phase, size
 const PER = 12;
 
-export function createDust(el, { pad = 90, levels = () => null } = {}) {
+export function createDust(el, { pad = 90, levels = () => null, zone = null } = {}) {
   if (!el || !document.createElement("canvas").getContext) return null;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
   const canFade = !!(window.CSS && CSS.supports && CSS.supports("color", "color-mix(in srgb, red 50%, transparent)"));
@@ -32,12 +37,14 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
   canvas.setAttribute("aria-hidden", "true");
   el.append(canvas);
   el.classList.add("has-dust");
+  if (canFade) el.style.setProperty("--dust-solid", "0");
   const ctx = canvas.getContext("2d");
   const off = document.createElement("canvas");
   const octx = off.getContext("2d", { willReadFrequently: true });
   let sets = []; // a name on screen: its grains, geometry, state "in" | "hold" | "out", start, plan
   let raf = 0;
   let kick = 0;
+  let lastT = 0;
   let solidNow = -1;
   let size = { w: 0, h: 0, dpr: 1 };
   const at = { x: 0, y: 0, a: 1 }; // where the flock carries a grain (reused, no garbage per grain)
@@ -82,9 +89,13 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       const ci = hosts.push(host) - 1;
       octx.setTransform(dpr, 0, 0, dpr, 0, 0);
       octx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      octx.textBaseline = "middle";
+      octx.textBaseline = "alphabetic";
       octx.textAlign = "left";
       octx.fillStyle = "#fff";
+      // the page puts the baseline at the top of the text box plus the font's ascent
+      const asc = octx.measureText("H").fontBoundingBoxAscent || fs * 0.8;
+      const tab = /tabular/.test(cs.fontVariantNumeric);
+      const ls = parseFloat(cs.letterSpacing) || 0;
       // one letter at a time, so each grain knows which letter it belongs to
       for (let i = 0; i < node.data.length; i += 1) {
         const ch = upper ? node.data[i].toUpperCase() : node.data[i];
@@ -93,11 +104,13 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
         range.setEnd(node, i + 1);
         const r = range.getBoundingClientRect();
         if (!r.width) continue;
-        const x = r.left - box.left + pad;
-        const y = (r.top + r.bottom) / 2 - box.top + pad;
-        const px0 = Math.max(0, Math.floor((x - 3) * dpr));
+        let x = r.left - box.left + pad;
+        // tabular figures sit in the middle of their wider box (the canvas only draws proportional ones)
+        if (tab && ch >= "0" && ch <= "9") x += (r.width - ls - octx.measureText(ch).width) / 2;
+        const y = r.top - box.top + pad + asc;
+        const px0 = Math.max(0, Math.floor((r.left - box.left + pad - 4) * dpr));
         const py0 = Math.max(0, Math.floor((r.top - box.top + pad - 3) * dpr));
-        const pw = Math.min(off.width, Math.ceil((r.right - box.left + pad + 3) * dpr)) - px0;
+        const pw = Math.min(off.width, Math.ceil((r.right - box.left + pad + 4) * dpr)) - px0;
         const ph = Math.min(off.height, Math.ceil((r.bottom - box.top + pad + 3) * dpr)) - py0;
         if (pw <= 0 || ph <= 0) continue;
         octx.clearRect(px0 / dpr, py0 / dpr, pw / dpr, ph / dpr);
@@ -106,9 +119,11 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
         octx.clearRect(px0 / dpr, py0 / dpr, pw / dpr, ph / dpr);
         for (let yy = 0; yy < ph; yy += step) {
           for (let xx = 0; xx < pw; xx += step) {
-            let a = 0;
-            for (let sy = yy; sy < Math.min(ph, yy + step); sy += 1) for (let sx = xx; sx < Math.min(pw, xx + step); sx += 1) a = Math.max(a, data[(sy * pw + sx) * 4 + 3]);
-            if (a < 60) continue;
+            // the block's own coverage (not its darkest pixel), so the landed grains keep the letter's weight
+            let sum = 0;
+            for (let sy = yy; sy < Math.min(ph, yy + step); sy += 1) for (let sx = xx; sx < Math.min(pw, xx + step); sx += 1) sum += data[(sy * pw + sx) * 4 + 3];
+            const a = sum / (step * step);
+            if (a < 6) continue;
             raw.push((px0 + xx + step / 2) / dpr, (py0 + yy + step / 2) / dpr, ci, a / 255, letter, step / dpr);
           }
         }
@@ -165,14 +180,30 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       g[o + 10] = Math.random() * TAU;
       g[o + 11] = raw[i * 6 + 5];
     }
-    // the part of the canvas on screen: flocks fly there
+    // where the flocks may fly: the canvas, on screen, inside the zone. An edge on the screen's own edge
+    // is open (a flock may leave through it); any other edge is a wall it turns or fades before
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const z = zone ? zone(box, vw, vh) : { l: 0, r: vw, t: 0, b: vh };
+    const zl = Math.max(0, z.l);
+    const zr = Math.min(vw, z.r);
+    const zt = Math.max(0, z.t);
+    const zb = Math.min(vh, z.b);
     const stage = {
-      l: Math.max(0, pad - box.left) + 6,
-      r: Math.min(w, pad + window.innerWidth - box.left) - 6,
-      t: Math.max(0, pad - box.top) + 6,
-      b: Math.min(h, pad + window.innerHeight - box.top) - 6,
+      l: Math.max(0, pad + zl - box.left) + 6,
+      r: Math.min(w, pad + zr - box.left) - 6,
+      t: Math.max(0, pad + zt - box.top) + 6,
+      b: Math.min(h, pad + zb - box.top) - 6,
+      open: { l: zl <= 0 && pad >= box.left, r: zr >= vw && pad + vw - box.left <= w, t: zt <= 0 && pad >= box.top, b: zb >= vh && pad + vh - box.top <= h },
     };
-    return { g, n, hosts, lines, lc, letters: Math.max(1, letter), x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, wide: Math.max(1, x1 - x0), high: Math.max(1, y1 - y0), stage, key: el.textContent };
+    // where each grain was last drawn and how strongly (a name called away or back leaves from there)
+    const px = new Float32Array(n);
+    const py = new Float32Array(n);
+    for (let i = 0; i < n; i += 1) {
+      px[i] = g[i * PER];
+      py[i] = g[i * PER + 1];
+    }
+    return { px, py, pa: new Float32Array(n), kk: new Int32Array(n), ord: new Int32Array(n), g, n, hosts, lines, lc, letters: Math.max(1, letter), x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, wide: Math.max(1, x1 - x0), high: Math.max(1, y1 - y0), stage, key: el.textContent };
   }
 
   // A flock's body. Every grain has its own place in it, not a clump: how far it trails behind the
@@ -214,10 +245,21 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
   // room round the name on each side, on screen
   const roomOf = (s) => ({ l: Math.max(0, s.x0 - s.stage.l), r: Math.max(0, s.stage.r - s.x1), u: Math.max(0, s.y0 - s.stage.t), d: Math.max(0, s.stage.b - s.y1) });
 
-  // a loop round the name that fits on screen: centre moved toward the side with room
+  // how far a flock may go from (x, y) along (fx, fy) before a wall (open edges let it fly out)
+  function reach(s, x, y, fx, fy) {
+    const S = s.stage;
+    let r = Infinity;
+    if (fx > 0.01) r = Math.min(r, ((S.open.r ? S.r + 60 : S.r) - x) / fx);
+    if (fx < -0.01) r = Math.min(r, (x - (S.open.l ? S.l - 60 : S.l)) / -fx);
+    if (fy > 0.01) r = Math.min(r, ((S.open.b ? S.b + 60 : S.b) - y) / fy);
+    if (fy < -0.01) r = Math.min(r, (y - (S.open.t ? S.t - 60 : S.t)) / -fy);
+    return Math.max(0, r);
+  }
+
+  // a loop round the name that fits in its zone: centre moved toward the side with room
   function ellipse(s, room) {
-    const Rx = s.wide / 2 + Math.min(room.l, room.r, 110) * 0.7 + 10;
-    const Ry = s.high / 2 + Math.min(Math.max(room.u, room.d), 80, 24 + 2.5 * s.high) * 0.6 + 8; // a small loop for a small name
+    const Rx = s.wide / 2 + Math.min(room.l, room.r, 70) * 0.6 + 8;
+    const Ry = s.high / 2 + Math.min(Math.max(room.u, room.d), 50, 16 + 1.8 * s.high) * 0.6 + 6; // a small loop for a small name
     const fitU = s.high / 2 + room.u - 4;
     const fitD = s.high / 2 + room.d - 4;
     const cy = s.cy + (Ry > fitU ? Ry - fitU : 0) - (Ry > fitD ? Ry - fitD : 0);
@@ -225,9 +267,9 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
   }
 
   // the arrival: the flock's path, and when each grain peels off it and how long it takes to settle
-  function planIn(s, { gather = "stream", exit = "lift", energy = 0.5, toBeat = 0 } = {}) {
+  function planIn(s, { gather = "stream", exit = "lift", energy = 0.5, toBeat = 0, quick = false } = {}) {
     const E = clamp01(energy);
-    const speed = 1.3 - 0.55 * E; // calm: slower; intense: quicker
+    const speed = (1.3 - 0.55 * E) * FAST * (quick ? 0.65 : 1); // calm: slower; intense: quicker
     const dir = Math.random() < 0.5 ? -1 : 1;
     const room = roomOf(s);
     const P = { kind: "in", mode: gather, exit, energy: E, speed, dir, t0: toBeat, phi: Math.random() * TAU, spin: (0.35 + Math.random() * 0.25) * dir };
@@ -238,8 +280,9 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
     if (gather === "stream") {
       // a ribbon streams in along the line, dropping each letter as it passes over it
       P.xS = dir > 0 ? Math.min(s.x0 - 30, s.stage.l - 10) : Math.max(s.x1 + 30, s.stage.r + 10);
+      P.soft = (dir > 0 ? s.stage.open.l : s.stage.open.r) ? 0.06 : 0.22; // from a wall it materialises
       P.xE = dir > 0 ? s.x1 + 0.06 * s.wide : s.x0 - 0.06 * s.wide;
-      P.A = Math.min(room.u, room.d, 40) * 0.7 + 4;
+      P.A = Math.min(room.u, room.d, 30) * 0.6 + 3;
       P.T = (Math.abs(P.xE - P.xS) / (240 + 280 * E)) * speed;
       for (let i = 0; i < s.n; i += 1) {
         const o = i * PER;
@@ -250,13 +293,13 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
     } else if (gather === "murmur") {
       // a murmuration flies in, hovers over the name, breathing, and pours down into it
       const above = room.u >= room.d * 0.8;
-      const space = Math.min(above ? room.u : room.d, 110, 34 + 2.2 * s.high);
-      P.hv = (above ? -1 : 1) * (space * 0.55 + 10);
+      const space = Math.min(above ? room.u : room.d, 60, 20 + 1.4 * s.high);
+      P.hv = (above ? -1 : 1) * (space * 0.55 + 8);
       P.Ex = dir > 0 ? s.stage.l - 30 : s.stage.r + 30;
       P.Tin = (0.7 + Math.random() * 0.3) * speed;
       P.om = 1.1 + Math.random() * 0.5;
-      P.Rx = 0.32 * s.wide + 24;
-      P.Ry = Math.abs(P.hv) * 0.7 + 8;
+      P.Rx = 0.28 * s.wide + 16;
+      P.Ry = Math.abs(P.hv) * 0.6 + 6;
       const pour = 1.1 * speed;
       for (let i = 0; i < s.n; i += 1) {
         const o = i * PER;
@@ -270,8 +313,10 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       P.lineTravel = s.lines.map(() => (0.75 + Math.random() * 0.2) * speed);
       P.lineFrom = s.lines.map((ln, h) => {
         const sd = h % 2 === 0 ? dir : -dir;
-        const lift = (h % 2 === 0 ? -1 : 1) * Math.min(room.u + room.d, 120) * 0.4;
-        return { x: sd > 0 ? s.stage.l - 20 : s.stage.r + 20, y: ln.cy + lift, bend: (Math.random() - 0.5) * 80 };
+        const lift = (h % 2 === 0 ? -1 : 1) * Math.min(room.u + room.d, 80) * 0.35;
+        const R = Math.min(50, 0.18 * ln.w + 10) * 1.8; // the cloud's reach as it comes in
+        const x = sd > 0 ? (s.stage.open.l ? s.stage.l - 20 - R : s.stage.l + R) : s.stage.open.r ? s.stage.r + 20 + R : s.stage.r - R;
+        return { x, y: Math.max(s.stage.t + 24, Math.min(s.stage.b - 24, ln.cy + lift)), bend: (Math.random() - 0.5) * 40 };
       });
       for (let i = 0; i < s.n; i += 1) {
         const o = i * PER;
@@ -301,9 +346,9 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
   }
 
   // the departure: when each grain lifts off, and the flock it joins
-  function planOut(s, { exit = "lift", energy = 0.5, toBeat = 0 } = {}) {
+  function planOut(s, { exit = "lift", energy = 0.5, toBeat = 0, quick = false } = {}) {
     const E = clamp01(energy);
-    const speed = 1.3 - 0.55 * E;
+    const speed = (1.3 - 0.55 * E) * FAST * (quick ? 0.8 : 1); // a name making way for the next goes quicker
     const dir = Math.random() < 0.5 ? -1 : 1;
     const room = roomOf(s);
     const up = room.u >= room.d ? -1 : 1;
@@ -316,9 +361,9 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
     if (exit === "lift") {
       // a ribbon runs along the line from one end, gathering the letters, and flies off and away
       P.xA = dir > 0 ? s.x0 - 10 : s.x1 + 10;
-      P.xB = dir > 0 ? s.stage.r + 80 : s.stage.l - 80;
-      P.climb = Math.min(up < 0 ? room.u : room.d, 120) * 0.9 + 20;
-      P.A = Math.min(room.u, room.d, 40) * 0.4 + 3;
+      P.xB = dir > 0 ? (s.stage.open.r ? s.stage.r + 60 : s.stage.r - 10) : s.stage.open.l ? s.stage.l - 60 : s.stage.l + 10;
+      P.climb = Math.min(up < 0 ? room.u : room.d, 80) * 0.8 + 10;
+      P.A = Math.min(room.u, room.d, 30) * 0.4 + 2;
       P.T = (Math.abs(P.xB - P.xA) / (260 + 300 * E)) * speed;
       for (let i = 0; i < s.n; i += 1) {
         const o = i * PER;
@@ -329,14 +374,15 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       end = P.t0 + P.T * (1.05 + LAG) + 0.3;
     } else if (exit === "murmur") {
       // the grains rise into a murmuration over the name, which breathes a moment and drifts off
-      const space = Math.min(up < 0 ? room.u : room.d, 110, 34 + 2.2 * s.high);
-      P.hv = up * (space * 0.55 + 10);
+      const space = Math.min(up < 0 ? room.u : room.d, 60, 20 + 1.4 * s.high);
+      P.hv = up * (space * 0.55 + 8);
       P.om = 1.1 + Math.random() * 0.5;
-      P.Rx = 0.32 * s.wide + 24;
-      P.Ry = Math.abs(P.hv) * 0.7 + 8;
-      P.Th = 1.0 * speed;
-      P.Td = 1.5 * speed;
-      P.away = (dir > 0 ? s.stage.r + 60 - s.cx : s.stage.l - 60 - s.cx) + dir * P.Rx;
+      P.Rx = 0.28 * s.wide + 16;
+      P.Ry = Math.abs(P.hv) * 0.6 + 6;
+      P.Th = 0.8 * speed;
+      P.Td = 1.3 * speed;
+      // it drifts out through an open edge, or fades before a wall
+      P.away = dir > 0 ? (s.stage.open.r ? s.stage.r + 60 + P.Rx : s.stage.r - P.Rx) - s.cx : (s.stage.open.l ? s.stage.l - 60 - P.Rx : s.stage.l + P.Rx) - s.cx;
       for (let i = 0; i < s.n; i += 1) {
         const o = i * PER;
         const order = dir > 0 ? g[o + 4] : 1 - g[o + 4];
@@ -353,7 +399,7 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
         const len = Math.hypot(ax, ay) || 1;
         P.fly[L * 5] = ax / len;
         P.fly[L * 5 + 1] = ay / len;
-        P.fly[L * 5 + 2] = 110 + Math.random() * 160;
+        P.fly[L * 5 + 2] = Math.max(24, Math.min(70 + Math.random() * 110, reach(s, s.lc[L * 2], s.lc[L * 2 + 1], ax / len, ay / len) - 10));
         P.fly[L * 5 + 3] = (Math.random() - 0.5) * 1.6;
         P.fly[L * 5 + 4] = (1.3 + Math.random() * 0.4) * speed;
       }
@@ -375,7 +421,7 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
         const ang = Math.atan2(oy * 2 + up * 14, ox) + (Math.random() - 0.5) * 2.2;
         P.drift[c * 3] = Math.cos(ang);
         P.drift[c * 3 + 1] = Math.sin(ang) * 0.75;
-        P.drift[c * 3 + 2] = 26 + Math.random() * 60;
+        P.drift[c * 3 + 2] = 16 + Math.random() * 38;
       }
       P.T = (1.7 + 0.3 * (1 - E)) * speed;
       for (let i = 0; i < s.n; i += 1) {
@@ -397,6 +443,14 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
         dur[i] = (0.4 + g[o + 8] * 0.25) * speed;
       }
       P.grow0 = (Math.PI + 0.4) / P.om;
+      // the spiral opens out only as far as the zone's walls allow
+      const S = s.stage;
+      let rr = 2.2;
+      if (!S.open.r) rr = Math.min(rr, (S.r - s.cx) / P.Rx);
+      if (!S.open.l) rr = Math.min(rr, (s.cx - S.l) / P.Rx);
+      if (!S.open.t) rr = Math.min(rr, (P.cy - S.t) / P.Ry);
+      if (!S.open.b) rr = Math.min(rr, (S.b - P.cy) / P.Ry);
+      P.rrMax = Math.max(1.1, rr);
       end = P.t0 + P.grow0 + (LAG * 6) / P.om + 1.2 * speed + 0.3;
     }
     for (let i = 0; i < s.n; i += 1) end = Math.max(end, rel[i] + dur[i]);
@@ -413,7 +467,11 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
     const tt = ts - P.t0;
     at.a = 1;
     if (P.kind === "in") {
-      if (P.mode === "stream") {
+      if (P.mode === "back") {
+        at.x = s.bx[i];
+        at.y = s.by[i];
+        at.a = g[o + 3] > 0 ? Math.min(1, s.ba[i] / g[o + 3]) : 0;
+      } else if (P.mode === "stream") {
         const lag = trail(g, o);
         const u = tt / P.T - lag;
         const fade = 1 - 0.5 * clamp01(u);
@@ -422,7 +480,7 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
         const y = s.cy + P.A * Math.sin(w) * fade;
         ribbon(P, g, o, ts, x, y, P.xE - P.xS, P.A * Math.PI * 1.6 * Math.cos(w) * fade, P.thick, lag);
         loop(g, o, ts, 1);
-        at.a = smooth(-0.03, 0.06, u);
+        at.a = smooth(-0.03, P.soft, u);
       } else if (P.mode === "murmur") {
         const hx = s.cx + 0.28 * s.wide * Math.sin(P.om * ts + P.phi);
         const hy = (P.hv < 0 ? s.y0 : s.y1) + P.hv + Math.abs(P.hv) * 0.25 * Math.sin(2 * P.om * ts + P.phi * 1.7);
@@ -444,7 +502,7 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
         const q = 1 - e;
         const bx = q * q * from.x + 2 * q * e * mx + e * e * ln.cx;
         const by = q * q * from.y + 2 * q * e * my + e * e * ln.cy;
-        const R = Math.min(70, 0.2 * ln.w + 12);
+        const R = Math.min(50, 0.18 * ln.w + 10);
         const stretch = 1 + 0.8 * (1 - e);
         cloud(P, g, o, ts, bx, by, R * stretch, R * 0.42);
         loop(g, o, ts, 1);
@@ -468,14 +526,14 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       const w = u * Math.PI * 1.3 + P.phi;
       const x = P.xA + (P.xB - P.xA) * u;
       const y = s.cy + P.up * P.climb * smooth(0.2, 1, u) + P.A * Math.sin(w);
-      ribbon(P, g, o, ts, x, y, P.xB - P.xA, P.up * P.climb * 1.5 * (u > 0.2 && u < 1 ? 1 : 0) + P.A * 4 * Math.cos(w), P.thick * (1 + 1.2 * uc), lag);
-      loop(g, o, ts, 1 + 2 * uc);
+      ribbon(P, g, o, ts, x, y, P.xB - P.xA, P.up * P.climb * 1.5 * (u > 0.2 && u < 1 ? 1 : 0) + P.A * 4 * Math.cos(w), P.thick * (1 + 0.7 * uc), lag);
+      loop(g, o, ts, 1 + 1.5 * uc);
       at.a = 1 - smooth(0.7, 1.05, u);
     } else if (P.mode === "murmur") {
       const d = smooth(P.Th, P.Th + P.Td, tt);
       const hx = s.cx + 0.22 * s.wide * Math.sin(P.om * ts + P.phi) + P.away * d * d;
       const hy = (P.hv < 0 ? s.y0 : s.y1) + P.hv + Math.abs(P.hv) * 0.25 * Math.sin(2 * P.om * ts + P.phi * 1.7) + P.hv * 0.4 * d;
-      const loose = 1 + 1.8 * d;
+      const loose = 1 + 0.9 * d;
       cloud(P, g, o, ts, hx, hy, P.Rx * loose, P.Ry * loose);
       loop(g, o, ts, 1.2 * loose);
       at.a = 1 - smooth(0.35, 1, d);
@@ -492,8 +550,8 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       const cy = ly + f[L * 5 + 1] * dist + f[L * 5] * wave;
       const spin = f[L * 5 + 3] * p;
       const loose = 1 + 1.3 * p;
-      const vx = (g[o] - lx) * loose;
-      const vy = (g[o + 1] - ly) * loose;
+      const vx = ((s.bx ? s.bx[i] : g[o]) - lx) * loose;
+      const vy = ((s.by ? s.by[i] : g[o + 1]) - ly) * loose;
       at.x = cx + vx * Math.cos(spin) - vy * Math.sin(spin);
       at.y = cy + vx * Math.sin(spin) + vy * Math.cos(spin);
       loop(g, o, ts, p * 2.5);
@@ -504,15 +562,15 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       const e = ease3(p);
       const D = P.drift;
       const curl = Math.sin(p * 3 + cl) * 8 * p;
-      at.x = g[o] + D[cl * 3] * D[cl * 3 + 2] * e - D[cl * 3 + 1] * curl;
-      at.y = g[o + 1] + D[cl * 3 + 1] * D[cl * 3 + 2] * e + D[cl * 3] * curl;
+      at.x = (s.bx ? s.bx[i] : g[o]) + D[cl * 3] * D[cl * 3 + 2] * e - D[cl * 3 + 1] * curl;
+      at.y = (s.by ? s.by[i] : g[o + 1]) + D[cl * 3 + 1] * D[cl * 3 + 2] * e + D[cl * 3] * curl;
       loop(g, o, ts, p * 3);
       at.a = 1 - smooth(0.3, 1, p);
     } else {
       const lag = trail(g, o) * 6;
       const th = P.th0 - P.dir * (P.om * tt - lag);
       const grow = smooth(P.grow0, P.grow0 + 1.2 * P.speed, tt - lag / P.om);
-      const rr = 1 + 1.8 * grow * grow;
+      const rr = 1 + (P.rrMax - 1) * grow * grow;
       const x = s.cx + Math.cos(th) * P.Rx * rr;
       const y = P.cy + Math.sin(th) * P.Ry * rr;
       ribbon(P, g, o, ts, x, y, Math.sin(th) * P.Rx * P.dir, -Math.cos(th) * P.Ry * P.dir, P.thick * 0.8 * (1 + grow), lag / 6);
@@ -528,8 +586,12 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
   function frame(now) {
     raf = 0;
     const t = now / 1000;
+    const dt = lastT ? Math.min(0.1, Math.max(0, t - lastT)) : 1 / 60;
+    lastT = t;
     const L = levels() || {};
-    kick = Math.max(kick * 0.86, clamp01(L.kick || 0));
+    // the kick, eased in time: the flock breathes with it instead of jumping on the frame it lands
+    const kt = clamp01(L.kick || 0);
+    kick += (kt - kick) * (1 - Math.exp(-dt / (kt > kick ? 0.05 : 0.2)));
     const { w, h, dpr } = size;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -541,38 +603,45 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
       const P = s.plan;
       let fadeGrains = 1;
       if (s.state === "in") {
-        // the real text comes up as the last grains land, and the grains give way to it
-        const sol = canFade ? smooth(P.end - 0.4, P.end + 0.05, ts) : 0;
+        // the real text comes up as the last grains land, and the grains give way to it (a name called
+        // back keeps what it still had of its text)
+        const sol = canFade ? Math.max(smooth(P.end - 0.3, P.end + 0.05, ts), (s.solidBack || 0) * (1 - smooth(0, 0.15, ts))) : 0;
         solid = sol;
+        s.solid = sol;
         fadeGrains = 1 - sol;
         if (ts > P.end + 0.05) s.state = canFade ? "hold" : "rest";
       } else if (s.state === "hold") {
         solid = 1;
         continue; // the regular text alone
       } else if (s.state === "out" && solid === null) {
-        solid = 1 - smooth(0, 0.18, ts); // the text gives way to its grains
+        solid = s.solid0 * (1 - smooth(0, 0.15, ts)); // the text gives way to its grains
       }
-      const colours = s.hosts.map((hst) => getComputedStyle(hst).color);
       const g = s.g;
+      const X = s.px;
+      const Y = s.py;
+      const A = s.pa;
+      const out = s.state === "out";
+      const gIn = out ? 1 - s.solid0 * (1 - smooth(0, 0.08, ts)) : 1;
       for (let i = 0; i < s.n; i += 1) {
         const o = i * PER;
-        const hx = g[o];
-        const hy = g[o + 1];
-        let x = hx;
-        let y = hy;
+        let x = g[o];
+        let y = g[o + 1];
         let a = g[o + 3];
         if (s.state === "in") {
           const p = clamp01((ts - P.rel[i]) / P.dur[i]);
           if (p < 1) {
             flock(s, P, i, ts);
-            const e = ease3(p);
-            x = at.x + (hx - at.x) * e;
-            y = at.y + (hy - at.y) * e;
+            const e = p * p * (3 - 2 * p); // peels off the flock and lands softly, never darting
+            x = at.x + (x - at.x) * e;
+            y = at.y + (y - at.y) * e;
             a *= at.a + (1 - at.a) * e;
           }
-          a *= fadeGrains;
-        } else if (s.state === "out") {
-          a *= smooth(0, 0.08, ts);
+        } else if (out) {
+          const hx = s.bx ? s.bx[i] : x;
+          const hy = s.by ? s.by[i] : y;
+          x = hx;
+          y = hy;
+          a = (s.ba ? s.ba[i] : a) * gIn;
           if (ts > P.rel[i]) {
             flock(s, P, i, ts);
             if (P.mode === "flocks" || P.mode === "degroup") {
@@ -586,38 +655,116 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
             a *= at.a;
           }
         }
-        if (a < 0.01) continue;
-        const dot = g[o + 11] * 0.85;
-        ctx.globalAlpha = Math.min(1, a);
-        ctx.fillStyle = colours[g[o + 2]];
-        ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+        X[i] = x;
+        Y[i] = y;
+        A[i] = a;
       }
+      paint(s, fadeGrains);
     }
     ctx.globalAlpha = 1;
     if (solid !== null) setSolid(solid);
     if (sets.some((s) => s.state === "in" || s.state === "out")) start();
   }
 
-  // gather the current text (the name shown leaves its own way), unless it is already the one shown
+  // draw a set's grains in batches of one colour and one alpha level: a handful of state changes a frame
+  function paint(s, mul) {
+    const { n, g, px: X, py: Y, pa: A, kk, ord } = s;
+    const keys = s.hosts.length * NB;
+    if (!s.cnt || s.cnt.length !== keys + 1) {
+      s.cnt = new Int32Array(keys + 1);
+      s.cur = new Int32Array(keys);
+    }
+    const { cnt, cur } = s;
+    cnt.fill(0);
+    for (let i = 0; i < n; i += 1) {
+      const b = Math.min(NB, Math.round(A[i] * mul * NB));
+      if (b <= 0) {
+        kk[i] = -1;
+        continue;
+      }
+      const k = g[i * PER + 2] * NB + b - 1;
+      kk[i] = k;
+      cnt[k + 1] += 1;
+    }
+    for (let k = 0; k < keys; k += 1) {
+      cnt[k + 1] += cnt[k];
+      cur[k] = cnt[k];
+    }
+    for (let i = 0; i < n; i += 1) if (kk[i] >= 0) ord[cur[kk[i]]++] = i;
+    let host = -1;
+    for (let k = 0; k < keys; k += 1) {
+      const j1 = cnt[k + 1];
+      if (j1 === cnt[k]) continue;
+      const hi = (k / NB) | 0;
+      if (hi !== host) {
+        host = hi;
+        ctx.fillStyle = getComputedStyle(s.hosts[hi]).color;
+      }
+      ctx.globalAlpha = ((k % NB) + 1) / NB;
+      for (let j = cnt[k]; j < j1; j += 1) {
+        const i = ord[j];
+        const d = g[i * PER + 11]; // a grain is its block: landed, the grains tile into the letter
+        ctx.fillRect(X[i] - d / 2, Y[i] - d / 2, d, d);
+      }
+    }
+  }
+
+  // the name called back while it was leaving: it regroups from where its grains are
+  function planBack(s, exit) {
+    const rel = new Float32Array(s.n);
+    const dur = new Float32Array(s.n);
+    let end = 0;
+    for (let i = 0; i < s.n; i += 1) {
+      const r = s.g[i * PER + 8];
+      rel[i] = r * 0.1;
+      dur[i] = (0.32 + r * 0.22) * (FAST / 0.6);
+      end = Math.max(end, rel[i] + dur[i]);
+    }
+    return { kind: "in", mode: "back", exit, energy: 0.5, speed: FAST, dir: 1, t0: 0, phi: 0, spin: 0, thick: 0, rel, dur, end };
+  }
+
+  // gather the current text (the name shown leaves its own way), unless it is already the one shown.
+  // A name taking another's place waits `delay` seconds, so the old one clears first; with `back`, a
+  // name called back while it is still leaving regroups from where its grains are; `quick` gathers fast
   function show(opts = {}) {
+    const key = el.textContent;
     const shown = sets.find((s) => s.state !== "out");
-    if (shown && shown.key === el.textContent) return;
-    leave({ toBeat: opts.toBeat, energy: opts.energy });
+    if (shown && shown.key === key) return;
+    const back = opts.back && !shown && sets.find((s) => s.state === "out" && s.key === key);
+    if (back) {
+      back.bx = back.px.slice();
+      back.by = back.py.slice();
+      back.ba = back.pa.slice();
+      back.solidBack = solidNow > 0 ? solidNow : 0;
+      back.plan = planBack(back, back.plan.exit);
+      back.state = "in";
+      back.t0 = -1;
+      el.dataset.dustIn = "back";
+      start();
+      return;
+    }
+    leave({ toBeat: opts.toBeat, energy: opts.energy, quick: !!shown });
     const s = sample();
     if (!s.n) return;
-    s.plan = planIn(s, opts);
+    s.plan = planIn(s, { ...opts, toBeat: (opts.toBeat || 0) + (shown ? opts.delay || 0 : 0) });
     el.dataset.dustIn = s.plan.mode; // (which way it came in, for checking)
     sets.push({ ...s, state: "in", t0: -1 });
     start();
   }
 
-  // the shown name lifts off: its own departure unless one is given
+  // the shown name lifts off: its own departure unless one is given. Called away mid-flight, the grains
+  // leave from where they are and the text from as far as it had come
   function leave(opts = {}) {
     for (const s of sets) {
       if (s.state === "out") continue;
+      const mid = s.state === "in";
+      s.bx = mid ? s.px.slice() : null;
+      s.by = mid ? s.py.slice() : null;
+      s.ba = mid ? s.pa.slice() : null;
+      s.solid0 = mid ? s.solid || 0 : s.state === "rest" ? 0 : 1;
       s.state = "out";
       s.t0 = -1;
-      s.plan = planOut(s, { exit: opts.exit || s.plan.exit, energy: opts.energy != null ? opts.energy : s.plan.energy, toBeat: opts.toBeat || 0 });
+      s.plan = planOut(s, { exit: opts.exit || s.plan.exit, energy: opts.energy != null ? opts.energy : s.plan.energy, toBeat: opts.toBeat || 0, quick: !!opts.quick });
       el.dataset.dustOut = s.plan.mode;
     }
     start();
@@ -631,7 +778,7 @@ export function createDust(el, { pad = 90, levels = () => null } = {}) {
     if (!s.n) return;
     const keep = shown.plan;
     Object.assign(shown, s);
-    shown.plan = planIn(s, { gather: keep.mode, exit: keep.exit, energy: keep.energy });
+    shown.plan = planIn(s, { gather: GATHERS.includes(keep.mode) ? keep.mode : "stream", exit: keep.exit, energy: keep.energy });
     start();
   }
   let resizeT = 0;
