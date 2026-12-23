@@ -7,6 +7,10 @@ import { createRelic } from "./relic.js";
 import { createPortal } from "./portal.js";
 import { createFold } from "./fold.js";
 import { createSunshine } from "./sunshine.js";
+import { createSwarmV2 } from "./swarm-v2.js";
+import { createPortalV2 } from "./portal-v2.js";
+import { createRelicV2 } from "./relic-v2.js";
+import { createFoldV2 } from "./fold-v2.js";
 
 const SWARM = ["glow", "zoom", "spin", "motion", "morph", "color"];
 
@@ -19,6 +23,14 @@ const ALL = [
   { id: "canopy", key: "canopy", name: "Canopy", listen: "standard", controls: SWARM, defaults: { dynamic: false, glow: 39, pixel: 4, zoom: 17, spin: 5, folds: 0, trail: 50, motion: 7, morph: 16, color: 100, depth: 50 }, create: (app) => createSwarm(app, "canopy") },
   { id: "portal", key: "portal", name: "Portal", listen: "standard", controls: ["glow", "zoom", "spin", "folds", "motion", "morph", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 0 }, create: createPortal },
   { id: "fold", key: "fold", name: "Fold", listen: "standard", controls: ["glow", "zoom", "spin", "folds", "motion", "morph", "color", "depth"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, create: createFold },
+  // the V2s: each look rebuilt in 3D on Sunshine's engine (Three.js, loaded only when one is picked); the
+  // originals stay as they are
+  { id: "prism-v2", key: "prism-v2", name: "Prism V2", preview: true, listen: "standard", controls: ["glow", "zoom", "spin", "folds", "motion", "morph", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, create: (app) => createSwarmV2(app, "prism") },
+  { id: "ember-v2", key: "ember-v2", name: "Ember V2", preview: true, listen: "standard", controls: ["glow", "zoom", "spin", "motion", "morph", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, create: (app) => createSwarmV2(app, "ember") },
+  { id: "canopy-v2", key: "canopy-v2", name: "Canopy V2", preview: true, listen: "standard", controls: ["glow", "zoom", "spin", "motion", "morph", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, create: (app) => createSwarmV2(app, "canopy") },
+  { id: "relic-v2", key: "relic-v2", name: "Relic V2", preview: true, listen: "standard", controls: ["glow", "zoom", "spin", "motion", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 4, folds: 0, trail: 0, motion: 50, morph: 50, color: 14, depth: 50 }, create: createRelicV2 },
+  { id: "fold-v2", key: "fold-v2", name: "Fold V2", preview: true, listen: "standard", controls: ["glow", "zoom", "spin", "motion", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, create: createFoldV2 },
+  { id: "portal-v2", key: "portal-v2", name: "Portal V2", preview: true, listen: "standard", controls: ["glow", "zoom", "spin", "motion", "morph", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, create: createPortalV2 },
   // Sunshine: 3D, after the California Sunshine cover (Three.js loads only when it is picked; P walks)
   { id: "sunshine", key: "sunshine", name: "Sunshine", listen: "standard", controls: ["glow", "zoom", "motion", "color"], defaults: { dynamic: false, glow: 50, pixel: 1, zoom: 50, spin: 0, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, create: createSunshine },
 ];
