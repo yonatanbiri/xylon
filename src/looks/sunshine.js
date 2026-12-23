@@ -1,7 +1,7 @@
 // Sunshine: after the "California Sunshine" cover (Miko & Har-El). Four robot dancers in seamless
 // patterned skins (ice chrome with dark veins, yellow paint with magenta blots, a fine chrome mosaic,
 // magenta camo) dance on a pink floor with dark green spots under a magenta sunset with a white sun; two
-// tall black PA cabinets with gold horns and cones stand behind them and big teal dolphins leap past them.
+// tall black PA cabinets with silver horns and cones stand behind them and big teal dolphins leap past them.
 // Built with Three.js (vendor/three, loaded only when this look is picked) from code and one baked file
 // (data/sunshine: the robot body and CMU motion-capture dances, see analysis/sunshine-bake.mjs).
 //
@@ -11,11 +11,12 @@
 // they dance follows the passage's intensity; a breakdown eases them toward a slow sway. They dance in
 // formations that change with the phrases: spread out like the cover, together in a circle (always in a
 // breakdown), in couples facing each other, apart again; the drop after a break bursts them apart.
-// The cones pump on the kick (woofers) and the hats (tweeter); the floor's spots breathe with the bass
+// The speakers work like an Evo 6 system: woofers and the mid-bass cone pump with the kick, the sub and
+// the rolling bass, by how low their band is; the floor's spots breathe with the bass
 // and slowly change shape with the drive; the rims swell with the bass; the clouds drift with the energy.
 // Dolphins leap past the speakers on drops and every eight bars of a full section. The camera holds a
 // shot per phrase and eases to the next (front like the cover, low looking up, three-quarter, high wide);
-// a drop pushes in.
+// a drop pushes in. P puts you on the floor instead: walk with W A S D or the arrows, look with the mouse.
 // Smooth by construction: the motion capture is read with cubic interpolation, the beat marks are warped
 // along a smooth curve and every input to a pose is continuous, so nothing on the dancers pops or flashes.
 // Pause: the dancers settle into the idle, the camera eases back to a wide calm shot, the rims dim.
@@ -134,9 +135,9 @@ function load(app) {
     fetchData(`data/sunshine/sunshine.json?v=${V}`),
     fetchData(`data/sunshine/sunshine.bin?v=${V}`, "arrayBuffer"),
   ])
-    .then(([THREE, { buildWorld, STAGE, coverInk }, meta, bin]) => {
+    .then(([THREE, { buildWorld, STAGE }, meta, bin]) => {
       const world = buildWorld(THREE, meta, bin, canvas);
-      shared = { THREE, world, STAGE, coverInk, canvas, meta, clips: decodeClips(meta, bin) };
+      shared = { THREE, world, STAGE, canvas, meta, clips: decodeClips(meta, bin) };
       if (window.xylon) window.xylon.sunshine = shared; // debug handle
       log("sunshine-ready", { ms: Math.round(performance.now() - started), clips: meta.clips.length });
       return shared;
@@ -200,20 +201,53 @@ export function createSunshine(app) {
   let kickOn = 0;
   let lastFrac = 0;
   let tod = DUSK;
-  let hue = 0;
-  let hueGoal = 0;
   let calm = 0; // 1 in a calm passage: dancers stay where they are and dance slowly
   const cam = { pos: null, look: null };
+
+  // walk mode (P): you stand on the dance floor and steer yourself, W A S D or the arrows to walk, the
+  // mouse to look (the pointer is captured; Esc frees it, then drag to look). The show camera keeps its
+  // place in the background and eases back from where you stood when you leave
+  const pov = { on: false, x: 0, z: 0, eye: 1.6, yaw: 0, pitch: 0, yawGoal: 0, pitchGoal: 0, vx: 0, vz: 0, keys: new Set(), drag: false };
+  const MOVE = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+  const onKeyDown = (e) => {
+    if (!pov.on || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const k = e.key.toLowerCase();
+    if (k in MOVE) {
+      pov.keys.add(k);
+      e.preventDefault();
+    } else if (k === "escape") leavePov();
+  };
+  const onKeyUp = (e) => pov.keys.delete(e.key.toLowerCase());
+  const onBlur = () => {
+    pov.keys.clear();
+    pov.drag = false;
+  };
+  const onMouseMove = (e) => {
+    if (!pov.on || !S) return;
+    if (document.pointerLockElement !== S.canvas && !pov.drag) return;
+    pov.yawGoal -= e.movementX * 0.0022;
+    pov.pitchGoal = Math.max(-1.2, Math.min(1.2, pov.pitchGoal - e.movementY * 0.0022));
+  };
+  const onMouseDown = (e) => {
+    if (!pov.on || e.button !== 0 || (e.target.closest && e.target.closest(".panel, .dock, button, a, input"))) return;
+    pov.drag = true;
+    lockPointer();
+  };
+  const onMouseUp = () => (pov.drag = false);
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", onBlur);
+  window.addEventListener("mousemove", onMouseMove);
+  window.addEventListener("mousedown", onMouseDown);
+  window.addEventListener("mouseup", onMouseUp);
 
   // per dancer: which dance, where in it (u in beat marks), the one it is leaving, its idle clock, and
   // where it stands (x, z, yaw) with the velocities of the spring that walks it to its formation place
   const dancers = [0, 1, 2, 3].map((i) => ({ clip: 1 + i, u: 0, kpb: 1, prev: null, fade: 1, idleT: i * 1.7, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, vyaw: 0, offX: 0, offZ: 0 }));
 
   let tmp = null;
-  let coverInk = null;
   function setup() {
     const { THREE } = S;
-    coverInk = S.coverInk;
     const nb = S.meta.anim.length;
     const mk = () => Array.from({ length: nb }, () => new THREE.Quaternion());
     tmp = {
@@ -427,7 +461,6 @@ export function createSunshine(app) {
     calm += ((inBreak || sm.energy < 0.32 ? 1 : 0) - calm) * Math.min(1, sec * 0.5);
     if (L.beat && !hold) {
       kicks += 1;
-      if (kicks % 16 === 0) hueGoal += 0.25;
       // new places only while the music drives; in a calm passage everyone stays put
       if (calm < 0.2 && sm.energy > 0.45 && kicks - formKicks >= 32 && kicks % 16 === 0) setForm(SEQUENCE[formStep++ % SEQUENCE.length]);
     }
@@ -550,46 +583,26 @@ export function createSunshine(app) {
     tod = (tod + (sec / DAY_SECONDS) * live) % 1;
     if (S.force && S.force.tod != null) tod = S.force.tod;
     const day = world.setTimeOfDay(tod);
-    // ---- speakers: woofers punch on the kick and light up with rings and rays; the mid follows the
-    // leads and pads, the tweeter and horn throats the hats; a level meter; colours move every 16 kicks
-    const hats = (L.hats || 0) * live;
-    // the lights show most at night; on the bright gold by day they stay gentler
-    const calmLights = (0.25 + 0.75 * live) * (0.5 + 0.5 * day.night);
-    hue += (hueGoal - hue) * Math.min(1, sec * 2.5);
-    const [cw, cm, ct] = world.speakerMats.cones.map((m) => m.userData.u);
-    cw.uRing.value = kicks + lastFrac; // one ring leaves the centre every beat
-    cw.uRings.value = (0.25 + 1.3 * kick) * kickOn * calmLights;
-    cw.uRays.value = (0.1 + 0.8 * sm.bass) * calmLights;
-    cw.uSpin.value += sec * (0.03 + 0.25 * sm.energy);
-    cw.uCap.value = (0.2 + 1.2 * sm.sub) * calmLights;
-    cw.uHue.value = hue;
-    cm.uRing.value += sec * (0.3 + 0.8 * sm.pad);
-    cm.uRings.value = (0.1 + 0.9 * sm.pad) * calmLights;
-    cm.uRays.value = (0.1 + 1.1 * sm.lead) * calmLights;
-    cm.uSpin.value -= sec * (0.05 + 0.35 * sm.lead);
-    cm.uCap.value = (0.15 + 0.8 * sm.lead) * calmLights;
-    cm.uHue.value = hue + 0.25;
-    ct.uRing.value += sec * (1 + 2 * hats);
-    ct.uRings.value = hats * 1.2;
-    ct.uRays.value = (0.1 + 1.2 * hats) * calmLights;
-    ct.uSpin.value += sec * (0.1 + 0.6 * hats);
-    ct.uCap.value = (0.1 + 1.4 * hats) * calmLights;
-    ct.uHue.value = hue + 0.5;
-    coverInk(hue + 0.75, world.speakerMats.throat.color).multiplyScalar((0.04 + 0.7 * hats) * calmLights);
-    const level = Math.min(1, (0.15 + 0.45 * sm.bass + 0.5 * kick + 0.2 * sm.energy) * live);
+    // ---- speakers: each driver moves as its part of an Evo 6 system would. A cone is a mass on a
+    // springy suspension pushed by its band: the woofers (the bass enclosures) by the kick's body and the
+    // sub, the mid cone (the 15" mid-bass) by the kick's punch and the rolling bass between kicks. Lower
+    // bands move further. Horns, phase plugs and the tweeter stay still, as they look in real life
+    const pushSub = ((L.kick || 0) * 0.15 + (L.sub || 0) * 0.05) * live;
+    const pushMid = ((L.kick || 0) * 0.06 + (L.bass || 0) * 0.07) * live;
+    const steps = Math.max(1, Math.ceil(sec / 0.004));
+    const h = sec / steps;
     world.speakers.forEach((sp) => {
       sp.cones.forEach((c) => {
-        const pump = c.woofer ? kick * 0.14 + sm.sub * 0.03 : hats * 0.05;
-        c.cone.position.z = c.lift + c.R * pump;
-        c.surround.position.z = c.lift + c.R * (pump * 0.5 - 0.01);
+        if (c.kind === "high") return;
+        const goal = c.kind === "sub" ? pushSub : pushMid;
+        const w = c.kind === "sub" ? 48 : 70; // the suspension: about 8 and 11 Hz, a little bounce
+        for (let k = 0; k < steps; k += 1) {
+          c.v += (w * w * (goal - c.x) - 2 * 0.55 * w * c.v) * h;
+          c.x += c.v * h;
+        }
+        c.cone.position.z = c.lift + c.R * c.x;
+        c.surround.position.z = c.lift - 0.005 + c.R * c.x * 0.5;
       });
-      for (let k = 0; k < sp.segs; k += 1) {
-        const f = k / (sp.segs - 1);
-        const on = Math.max(0, Math.min(1, (level - f) * sp.segs + 1));
-        coverInk(0.25 + f * 0.75 + hue * 0.1, tmp.col).multiplyScalar(0.06 + 1.6 * on);
-        sp.meter.setColorAt(k, tmp.col);
-      }
-      sp.meter.instanceColor.needsUpdate = true;
     });
 
     // ---- floor, sky, lights ----
@@ -666,9 +679,12 @@ export function createSunshine(app) {
     const ly = shot.look[1] + (REST_SHOT.look[1] - shot.look[1]) * w;
     const lz = shot.look[2] + (REST_SHOT.look[2] - shot.look[2]) * w;
     follow(cam.look, cam.lookVel, lx, ly, lz, sec, snap);
-    world.camera.position.copy(cam.pos);
-    world.camera.position.y -= hit * 0.008;
-    world.camera.lookAt(cam.look);
+    if (pov.on) stepPov(sec);
+    else {
+      world.camera.position.copy(cam.pos);
+      world.camera.position.y -= hit * 0.008;
+      world.camera.lookAt(cam.look);
+    }
     world.sky.mesh.position.copy(world.camera.position);
 
     world.renderer.render(world.scene, world.camera);
@@ -726,6 +742,115 @@ export function createSunshine(app) {
     });
   }
 
+  function lockPointer() {
+    if (!S || document.pointerLockElement === S.canvas || !S.canvas.requestPointerLock) return;
+    try {
+      const r = S.canvas.requestPointerLock();
+      if (r && r.catch) r.catch(() => {});
+    } catch (e) {
+      // no capture: dragging still looks around
+    }
+  }
+
+  function enterPov() {
+    const c = S.world.camera;
+    const dir = c.getWorldDirection(new S.THREE.Vector3());
+    pov.on = true;
+    pov.x = c.position.x;
+    pov.z = c.position.z;
+    pov.eye = c.position.y;
+    pov.yaw = pov.yawGoal = Math.atan2(-dir.x, -dir.z);
+    pov.pitch = pov.pitchGoal = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+    pov.vx = 0;
+    pov.vz = 0;
+    lockPointer();
+  }
+
+  function leavePov() {
+    if (!pov.on) return;
+    pov.on = false;
+    pov.keys.clear();
+    pov.drag = false;
+    if (S && document.pointerLockElement === S.canvas) document.exitPointerLock();
+    if (!S) return;
+    // the show camera eases back from where you stood, looking where you looked
+    const c = S.world.camera;
+    cam.pos.copy(c.position);
+    cam.vel.set(0, 0, 0);
+    cam.look.copy(c.position).addScaledVector(c.getWorldDirection(new S.THREE.Vector3()), 6);
+    cam.lookVel.set(0, 0, 0);
+  }
+
+  // one step of walking: eased speed, eased look, kept out of the dancers and the cabinets
+  const WALK = 2.6; // m/s
+  const EYE = 1.62;
+  function stepPov(sec) {
+    let fx = 0;
+    let fz = 0;
+    for (const k of pov.keys) {
+      fx += MOVE[k][0];
+      fz += MOVE[k][1];
+    }
+    const len = Math.hypot(fx, fz) || 1;
+    const sy = Math.sin(pov.yaw);
+    const cy = Math.cos(pov.yaw);
+    const gx = ((-sy * fz + cy * fx) / len) * WALK;
+    const gz = ((-cy * fz - sy * fx) / len) * WALK;
+    const a = 1 - Math.exp(-sec * 7);
+    pov.vx += (gx - pov.vx) * a;
+    pov.vz += (gz - pov.vz) * a;
+    pov.x += pov.vx * sec;
+    pov.z += pov.vz * sec;
+    collide();
+    const l = 1 - Math.exp(-sec * 24);
+    pov.yaw += (pov.yawGoal - pov.yaw) * l;
+    pov.pitch += (pov.pitchGoal - pov.pitch) * l;
+    pov.eye += (EYE - pov.eye) * (1 - Math.exp(-sec * 2.5));
+    const c = S.world.camera;
+    c.position.set(pov.x, pov.eye, pov.z);
+    c.rotation.set(pov.pitch, pov.yaw, 0, "YXZ");
+  }
+
+  function collide() {
+    const R = 0.35;
+    S.world.dancers.forEach((b) => {
+      const dx = pov.x - b.root.position.x;
+      const dz = pov.z - b.root.position.z;
+      const d = Math.hypot(dx, dz);
+      const need = 0.45 + R;
+      if (d < need) {
+        const k = d > 1e-4 ? need / d : 0;
+        pov.x = b.root.position.x + (k ? dx * k : need);
+        pov.z = b.root.position.z + (k ? dz * k : 0);
+      }
+    });
+    S.world.speakers.forEach((sp) => {
+      const g = sp.group;
+      const sc = g.scale.x;
+      const hx = 1.1 * sc + R;
+      const hz = 0.65 * sc + 0.25 * sc + R; // the cones stand proud of the front
+      const c = Math.cos(g.rotation.y);
+      const sn = Math.sin(g.rotation.y);
+      const dx = pov.x - g.position.x;
+      const dz = pov.z - g.position.z;
+      const lx = c * dx - sn * dz;
+      const lz = sn * dx + c * dz;
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
+        let nx = lx;
+        let nz = lz;
+        if (hx - Math.abs(lx) < hz - Math.abs(lz)) nx = Math.sign(lx || 1) * hx;
+        else nz = Math.sign(lz || 1) * hz;
+        pov.x = g.position.x + c * nx + sn * nz;
+        pov.z = g.position.z - sn * nx + c * nz;
+      }
+    });
+    const r = Math.hypot(pov.x, pov.z);
+    if (r > 22) {
+      pov.x *= 22 / r;
+      pov.z *= 22 / r;
+    }
+  }
+
   // the camera's spring: it eases into a move and out of it, never starting at full speed
   const CAM_RATE = 1.15; // rad/s: about four seconds from shot to shot
   function follow(p, v, tx, ty, tz, sec, snap) {
@@ -774,11 +899,24 @@ export function createSunshine(app) {
       trackNow = index;
       if (ready && !audio.paused) nextShot(SHOT_FOR[form]);
     },
-    key() {
-      return null;
+    key(k) {
+      if (k !== "p" || !ready) return null;
+      if (pov.on) {
+        leavePov();
+        return "back to the show";
+      }
+      enterPov();
+      return "walk: W A S D or arrows · look: mouse · P to leave";
     },
     dispose() {
+      leavePov();
       alive = false;
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("mouseup", onMouseUp);
       if (S) S.canvas.hidden = true;
     },
   };

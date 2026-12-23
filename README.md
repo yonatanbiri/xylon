@@ -44,13 +44,20 @@ src/
     relic.js          Relic
     relic-shapes.js   Relic's endless shape families
     portal.js         Portal: a sculpted geodesic dome of lit pyramids in black leading, a finer web behind the glass, per pixel on the GPU (C: petals)
+    sunshine.js       Sunshine: a 3D dance floor after the California Sunshine cover (Three.js): four
+                      patterned mannequins dancing motion capture locked to the kick, in formations
+                      that change with the phrases; two PA stacks whose drivers move like a real
+                      system's; leaping dolphins; a day cycle. P walks you onto the floor (W A S D,
+                      mouse to look). Three.js and the baked file load only when Sunshine is picked
+    sunshine-world.js Sunshine's scene: sky, floor, speakers, dolphins, skins, lights, day cycle
     fold.js           Fold: a zigzag-folded sheet (Miura-ori) under one lamp, ray-marched as real height (shadows, depth, fine pleats), each column on its own band; a leaf-shaped sheet that ends on its creases and folds up or opens out like an accordion
   ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
                       volume, playlist, ident, visuals panel, overlay, keys,
                       session (lock screen and media keys), pull (pull to refresh),
                       logview (the event log on screen, #log), loading (the seed that
                       grows with the download, ~10 s of the mix; the stream status after a play)
-data/                 tracks.json, music.json/bin, envelope.json/bin
+data/                 tracks.json, music.json/bin, envelope.json/bin; sunshine/ (body and dances, baked)
+vendor/three/         Three.js r188 (MIT), used only by Sunshine
 assets/sigil.jpg      the point source for the point looks (Portal and Fold draw their own geometry)
 analysis/             offline scripts that build data/ from the WAV
 research/             canopy board, VJ art board, stage and mapping notes
@@ -80,7 +87,7 @@ crashed frames (a look that throws no longer stops the loop). Shift+D downloads 
 
 ## Keys
 
-Space play/pause · F fullscreen · V visuals · L tracks · M mute · Esc close · `[` `]` sync −/+10 ms · `{` `}` ±50 ms · `\` reset sync · C canopy ink (swarm looks) · Shift+D save the event log.
+Space play/pause · F fullscreen · V visuals · L tracks · M mute · Esc close · `[` `]` sync −/+10 ms · `{` `}` ±50 ms · `\` reset sync · C canopy ink (swarm looks) · P walk mode in Sunshine (W A S D or arrows, mouse to look, Esc frees the pointer) · Shift+D save the event log.
 
 ## Rebuilding the music map
 
@@ -103,6 +110,14 @@ on the plain V3 render too. Track starts 22–29 are the cue times the user gave
 that works on true peaks (4× oversampled): −10 LUFS integrated, −1 dBTP, about as loud as V1 was but without
 its clipping, so the mix is full on headphones with the player at its default full volume. Same length and
 sample positions as the plain render, so the map fits both.
+
+## Credits
+
+Sunshine is made after the cover of *California Sunshine* (Miko & Har-El). Its dancers move to motion
+capture from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from
+NSF EIA-0196217), in the BVH conversion by B. Hahne (cgspeed). The body is Mixamo's X Bot (Adobe), baked
+into `data/sunshine` by `analysis/sunshine-bake.mjs`. 3D by Three.js (MIT licence, `vendor/three/LICENSE`).
+The speakers work like a Funktion-One Evo 6 system (bands from Funktion-One's published specifications).
 
 ## Hosting (xylon.live)
 

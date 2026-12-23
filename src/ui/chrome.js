@@ -38,7 +38,10 @@ export function createChrome(app) {
     noteTimer = setTimeout(() => noteEl.classList.remove("on"), 1600);
   }
 
-  window.addEventListener("mousemove", show);
+  // a captured pointer (looking around in a 3D look) moves without meaning to call the controls
+  window.addEventListener("mousemove", () => {
+    if (!document.pointerLockElement) show();
+  });
   window.addEventListener("touchstart", show, { passive: true });
   app.stage.parentElement.addEventListener("click", (event) => {
     if (event.target.closest(".panel, .dock, .ident")) return;
