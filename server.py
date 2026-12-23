@@ -82,7 +82,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if not os.path.isfile(AUDIO):
-        raise SystemExit(f"Missing audio file: {AUDIO}")
+    for audio in AUDIO.values():
+        if not os.path.isfile(audio):
+            raise SystemExit(f"Missing audio file: {audio}")
     print(f"XYLON at http://127.0.0.1:{PORT}")
     Server(("127.0.0.1", PORT), Handler).serve_forever()
