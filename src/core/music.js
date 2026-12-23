@@ -128,6 +128,8 @@ export function createMusic() {
       }
     }
     const beatPhase = clamp01(sinceKick / beatLen);
+    // the next kick, from the map: lets a look move into a hit instead of only reacting to it
+    const toKick = ki + 1 < map.kickT.length ? map.kickT[ki + 1] - t : 9;
 
     const second = Math.max(0, Math.floor(t));
     const type = map.secType[second] || SECTION.none;
@@ -200,6 +202,8 @@ export function createMusic() {
       dropFlash,
       beatPhase,
       beatLen,
+      sinceKick,
+      toKick,
       music: true,
     };
   }

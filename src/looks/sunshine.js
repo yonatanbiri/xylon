@@ -1,39 +1,37 @@
-// Sunshine: after the "California Sunshine" cover. Four robot dancers in liquid skins (ice chrome with
-// dark veins, yellow paint with magenta blots, a chrome mosaic, magenta camo) dance on a glossy liquid
-// floor that mirrors them, under a magenta sunset with a white sun on the horizon and a rainbow; two PA
-// stacks with gold cones stand behind them and teal dolphins leap out of the floor.
+// Sunshine: after the "California Sunshine" cover (Miko & Har-El). Four robot dancers in seamless
+// patterned skins (ice chrome with dark veins, yellow paint with magenta blots, a fine chrome mosaic,
+// magenta camo) dance on a pink floor with dark green spots under a magenta sunset with a white sun; two
+// tall black PA cabinets with gold horns and cones stand behind them and big teal dolphins leap past them.
 // Built with Three.js (vendor/three, loaded only when this look is picked) from code and one baked file
 // (data/sunshine: the robot body and CMU motion-capture dances, see analysis/sunshine-bake.mjs).
 //
-// Music: every dancer steps from beat mark to beat mark of its dance, one mark per kick (or two, or half,
-// whatever keeps the dance near its own pace), phase-locked to the kicks, so the steps land on the kick.
-// How much they dance follows the passage's intensity: a breakdown eases them toward a slow idle sway,
-// a build brings them back, full sections dance all out, and every kick drops their hips and nods their
-// heads. The cones pump on the kick (woofers) and the hats (tweeters); the floor's pools breathe with the
-// bass and its pattern flows toward the viewer with the drive; the coloured rims swell with the bass;
-// the rainbow shimmers on the beat and glows with the pads and leads; the clouds drift with the energy.
-// Dolphins leap on drops and every eight bars of a full section, landing on the bar. The camera holds a
-// shot per phrase and eases to the next (front, low looking up at the sky, three-quarter, high wide);
+// Music: every dancer steps from beat mark to beat mark of its dance, locked to the kick grid. The music
+// map knows the next kick, so the lock is a gentle continuous pull, never a jump. Every kick the knees
+// bend into the hit (down on the kick, up over half a beat), the chest dips and the head nods. How much
+// they dance follows the passage's intensity; a breakdown eases them toward a slow sway. They dance in
+// formations that change with the phrases: spread out like the cover, together in a circle (always in a
+// breakdown), in couples facing each other, apart again; the drop after a break bursts them apart.
+// The cones pump on the kick (woofers) and the hats (tweeter); the floor's spots breathe with the bass
+// and slowly change shape with the drive; the rims swell with the bass; the clouds drift with the energy.
+// Dolphins leap past the speakers on drops and every eight bars of a full section. The camera holds a
+// shot per phrase and eases to the next (front like the cover, low looking up, three-quarter, high wide);
 // a drop pushes in.
+// Smooth by construction: the motion capture is read with cubic interpolation, the beat marks are warped
+// along a smooth curve and every input to a pose is continuous, so nothing on the dancers pops or flashes.
 // Pause: the dancers settle into the idle, the camera eases back to a wide calm shot, the rims dim.
 
 import { log, describeError } from "../core/log.js";
 import { fetchData, SECTION } from "../core/util.js";
 
 const V = 2; // data/sunshine version
-const TAU = Math.PI * 2;
-const SPOTS = [
-  { x: -2.5, z: 0.25 },
-  { x: -0.85, z: -0.7 },
-  { x: 0.95, z: 0.05 },
-  { x: 2.6, z: -0.95 },
-];
 const SHOTS = [
-  { pos: [0, 1.05, 6.1], look: [0, 1.5, -2] }, // front, like the cover
-  { pos: [-1.7, 0.42, 4.9], look: [0.3, 1.95, -3] }, // low, looking up at the sky
-  { pos: [3.1, 1.4, 5.3], look: [-0.4, 1.25, -2] }, // three-quarter
-  { pos: [0.3, 2.5, 8.6], look: [0, 1.05, -3] }, // high wide
+  { pos: [0.15, 1.35, 6.1], look: [0.25, 1.55, -3] }, // front, like the cover
+  { pos: [-1.0, 0.5, 5.3], look: [0.4, 2.2, -4] }, // low, looking up at the sky
+  { pos: [5.0, 2.0, 7.6], look: [-0.4, 1.5, -2.5] }, // three-quarter
+  { pos: [0.3, 3.4, 10.2], look: [0, 1.0, -3.5] }, // high wide
 ];
+const REST_SHOT = { pos: [0, 1.6, 10.5], look: [0, 1.35, -2] }; // the calm wide shot of a pause
+const SHOT_FOR = { spread: [0, 1, 2], circle: [3, 2, 0], couples: [0, 2, 1] };
 // the kick's knee bend, in each leg bone's own frame: [animated bone index, share of phi]
 // (anim order: 14 LeftUpLeg, 15 LeftLeg, 16 LeftFoot, 18 RightUpLeg, 19 RightLeg, 20 RightFoot)
 const BOUNCE = [
@@ -44,19 +42,80 @@ const BOUNCE = [
   [19, 2],
   [20, -1],
 ];
-const REST_SHOT = { pos: [0, 1.6, 10.5], look: [0, 1.35, -2] };
+// formations (metres). The circle: its centre, radius and each dancer's place around it, in the order
+// they already stand in, so nobody crosses on the way in. The couples: ice with yellow on the left, the
+// mosaic with magenta on the right, side by side and facing each other.
+const CIRCLE = { x: 0.35, z: -0.15, r: 1.65, at: [-Math.PI / 4, (-3 * Math.PI) / 4, Math.PI / 4, (3 * Math.PI) / 4] };
+const COUPLES = { half: 0.8, centres: [{ x: -1.45, z: 0.4 }, { x: 1.65, z: -0.5 }] };
+const SEQUENCE = ["circle", "spread", "couples", "spread"];
+// one day (sunrise, noon, the cover's dusk, night with the moon) per seven minutes of playing; it starts
+// at the cover's dusk and stands still while paused
+const DAY_SECONDS = 420;
+const DUSK = 0.527;
+// paused (and before the first play) the dancers stand in a front row facing the viewer
+const ROW = [
+  { x: -2.5, z: 0.25 },
+  { x: -0.85, z: -0.7 },
+  { x: 0.95, z: 0.05 },
+  { x: 2.6, z: -0.95 },
+];
 
 let shared = null;
 let loading = null;
+
+// beat marks with their spacing evened out (70% the local average of five, 30% as detected), so the
+// playback speed barely changes from beat to beat
+function steadyMarks(m, frames) {
+  if (!m || m.length < 4) return m;
+  const gaps = m.slice(1).map((v, k) => v - m[k]);
+  const out = [m[0]];
+  for (let k = 0; k < gaps.length; k += 1) {
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, k - 2); j <= Math.min(gaps.length - 1, k + 2); j += 1) {
+      sum += gaps[j];
+      n += 1;
+    }
+    out.push(Math.min(frames - 1, out[k] + (sum / n) * 0.7 + gaps[k] * 0.3));
+  }
+  return out;
+}
+
+// a clip's rotations as floats, each bone's track kept in one hemisphere and lightly smoothed over time
+// (a 1-4-6-4-1 filter), which takes out the capture's small tremor before the spline reads it
+function smoothQuats(raw, frames, nb) {
+  const q = new Float32Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) q[i] = raw[i] / 32767;
+  for (let b = 0; b < nb; b += 1) {
+    for (let f = 1; f < frames; f += 1) {
+      const o = (f * nb + b) * 4;
+      const p = o - nb * 4;
+      if (q[o] * q[p] + q[o + 1] * q[p + 1] + q[o + 2] * q[p + 2] + q[o + 3] * q[p + 3] < 0) for (let k = 0; k < 4; k += 1) q[o + k] = -q[o + k];
+    }
+  }
+  const out = new Float32Array(q.length);
+  const W = [1, 4, 6, 4, 1];
+  for (let f = 0; f < frames; f += 1) {
+    for (let b = 0; b < nb; b += 1) {
+      const o = (f * nb + b) * 4;
+      for (let k = 0; k < 4; k += 1) {
+        let sum = 0;
+        for (let t = -2; t <= 2; t += 1) sum += W[t + 2] * q[(Math.max(0, Math.min(frames - 1, f + t)) * nb + b) * 4 + k];
+        out[o + k] = sum / 16;
+      }
+    }
+  }
+  return out;
+}
 
 function decodeClips(meta, bin) {
   const nb = meta.anim.length;
   return meta.clips.map((c) => ({
     name: c.name,
     frames: c.frames,
-    q: new Int16Array(bin, c.quats, c.frames * nb * 4),
+    q: smoothQuats(new Int16Array(bin, c.quats, c.frames * nb * 4), c.frames, nb),
     h: new Float32Array(bin, c.hips, c.frames * 3),
-    marks: c.marks || null,
+    marks: steadyMarks(c.marks || null, c.frames),
     period: c.period || 0,
   }));
 }
@@ -71,15 +130,13 @@ function load(app) {
   const started = performance.now();
   loading = Promise.all([
     import("../../vendor/three/three.module.js"),
-    import("../../vendor/three/addons/Reflector.js"),
     import("./sunshine-world.js"),
     fetchData(`data/sunshine/sunshine.json?v=${V}`),
     fetchData(`data/sunshine/sunshine.bin?v=${V}`, "arrayBuffer"),
   ])
-    .then(([THREE, { Reflector }, { buildWorld }, meta, bin]) => {
-      const small = Math.min(innerWidth, innerHeight) < 600;
-      const world = buildWorld(THREE, Reflector, meta, bin, canvas, { mirror: { w: 512, h: 512, msaa: small ? 0 : 4 } });
-      shared = { THREE, world, canvas, meta, clips: decodeClips(meta, bin), small };
+    .then(([THREE, { buildWorld, STAGE, coverInk }, meta, bin]) => {
+      const world = buildWorld(THREE, meta, bin, canvas);
+      shared = { THREE, world, STAGE, coverInk, canvas, meta, clips: decodeClips(meta, bin) };
       if (window.xylon) window.xylon.sunshine = shared; // debug handle
       log("sunshine-ready", { ms: Math.round(performance.now() - started), clips: meta.clips.length });
       return shared;
@@ -106,12 +163,19 @@ function kicksPerMark(period, beatLen) {
   return best;
 }
 
+const wrapHalf = (x) => x - Math.round(x);
+const wrapAngle = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+
+// the groove: knees most bent on the kick, straightest halfway to the next, on a plain cosine of the
+// beat, so the body bobs with the music without any sudden drop
+const bobShape = (beatFrac) => 0.5 + 0.5 * Math.cos(2 * Math.PI * beatFrac);
+
 export function createSunshine(app) {
   const audio = app.audio.el;
   let alive = true;
   let S = null; // shared, once loaded
   let ready = false;
-  // music, smoothed for the slow movers; the kick stays instant
+  // music, smoothed for the slow movers; the cones' kick stays instant
   const sm = { bass: 0, sub: 0, pad: 0, lead: 0, hats: 0, energy: 0.3, drive: 0.3 };
   let rest = app.rest;
   let wake = audio.paused ? 0 : 1;
@@ -122,23 +186,40 @@ export function createSunshine(app) {
   let section = -1;
   let push = 0;
   let lastDrop = 0;
-  let shimmer = 0;
   let trackNow = -1;
+  let leaps = 0;
+  // formation: which one, the kick count when it began, the circle's turn, a breakdown with hysteresis
+  let form = "spread";
+  let formKicks = 0;
+  let formStep = 0;
+  let orbit = 0;
+  let inBreak = false;
+  let breakFor = 0;
+  let paused = audio.paused; // the front row while paused
+  let hopAmt = 0;
+  let kickOn = 0;
+  let lastFrac = 0;
+  let tod = DUSK;
+  let hue = 0;
+  let hueGoal = 0;
+  let calm = 0; // 1 in a calm passage: dancers stay where they are and dance slowly
   const cam = { pos: null, look: null };
 
-  // per dancer: which dance, where in it (u in beat marks), the one it is leaving, its idle clock
-  const dancers = SPOTS.map((spot, i) => ({ spot, clip: 1 + i, u: 0, kpb: 1, prev: null, fade: 1, idleT: i * 1.7, yaw: 0 }));
+  // per dancer: which dance, where in it (u in beat marks), the one it is leaving, its idle clock, and
+  // where it stands (x, z, yaw) with the velocities of the spring that walks it to its formation place
+  const dancers = [0, 1, 2, 3].map((i) => ({ clip: 1 + i, u: 0, kpb: 1, prev: null, fade: 1, idleT: i * 1.7, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, vyaw: 0, offX: 0, offZ: 0 }));
 
   let tmp = null;
+  let coverInk = null;
   function setup() {
-    const { THREE, world } = S;
+    const { THREE } = S;
+    coverInk = S.coverInk;
     const nb = S.meta.anim.length;
     const mk = () => Array.from({ length: nb }, () => new THREE.Quaternion());
     tmp = {
-      qa: new THREE.Quaternion(),
-      qb: new THREE.Quaternion(),
       nod: new THREE.Quaternion(),
       axisX: new THREE.Vector3(1, 0, 0),
+      axisY: new THREE.Vector3(0, 1, 0),
       idle: mk(),
       dance: mk(),
       old: mk(),
@@ -146,44 +227,128 @@ export function createSunshine(app) {
       danceH: new THREE.Vector3(),
       oldH: new THREE.Vector3(),
       v: new THREE.Vector3(),
-      look: new THREE.Vector3(),
+      col: new THREE.Color(),
+      place: { x: 0, z: 0, yaw: 0 },
     };
     cam.pos = new THREE.Vector3(...REST_SHOT.pos);
     cam.look = new THREE.Vector3(...REST_SHOT.look);
-    world.dancers.forEach((d, i) => {
-      const spot = SPOTS[i];
-      d.root.position.set(spot.x, 0, spot.z);
-      d.root.rotation.y = Math.atan2(-spot.x, 8 - spot.z) * 0.55;
+    cam.vel = new THREE.Vector3();
+    cam.lookVel = new THREE.Vector3();
+    dancers.forEach((d, i) => {
+      placeOf(i, tmp.place);
+      d.x = tmp.place.x;
+      d.z = tmp.place.z;
+      d.yaw = tmp.place.yaw;
+      pickClip(d, i, true); // each dancer starts on a different dance
     });
-    // each dancer starts on a different dance
-    dancers.forEach((d, i) => pickClip(d, i, true));
     resize();
     S.canvas.hidden = false;
     ready = true;
   }
 
-  function sample(clip, f, outQ, outH) {
-    const nb = outQ.length;
-    const x = Math.max(0, Math.min(clip.frames - 1.001, f));
-    const i = Math.floor(x);
-    const t = x - i;
-    const q = clip.q;
-    for (let b = 0; b < nb; b += 1) {
-      const o = (i * nb + b) * 4;
-      const p = o + nb * 4;
-      tmp.qa.set(q[o] / 32767, q[o + 1] / 32767, q[o + 2] / 32767, q[o + 3] / 32767).normalize();
-      tmp.qb.set(q[p] / 32767, q[p + 1] / 32767, q[p + 2] / 32767, q[p + 3] / 32767).normalize();
-      outQ[b].slerpQuaternions(tmp.qa, tmp.qb, t);
+  // where dancer i belongs in the current formation
+  function placeOf(i, out) {
+    if (paused) {
+      const at = ROW[i];
+      out.x = at.x;
+      out.z = at.z;
+      out.yaw = Math.atan2(-at.x, 8 - at.z) * 0.55;
+    } else if (form === "circle") {
+      const a = CIRCLE.at[i] + orbit;
+      out.x = CIRCLE.x + CIRCLE.r * Math.sin(a);
+      out.z = CIRCLE.z + CIRCLE.r * Math.cos(a);
+      out.yaw = Math.atan2(CIRCLE.x - out.x, CIRCLE.z - out.z); // facing the middle
+    } else if (form === "couples") {
+      const c = COUPLES.centres[i >> 1];
+      const b = (i % 2 ? Math.PI / 2 : -Math.PI / 2) + 0.55 * Math.sin(clock * 0.21 + (i >> 1) * 2);
+      out.x = c.x + COUPLES.half * Math.sin(b);
+      out.z = c.z + COUPLES.half * Math.cos(b);
+      const toPartner = Math.atan2(c.x - out.x, c.z - out.z);
+      const toCamera = Math.atan2(-out.x, 8 - out.z);
+      out.yaw = toPartner + wrapAngle(toCamera - toPartner) * 0.2;
+    } else {
+      const at = S.STAGE.dancers[i];
+      out.x = at.x;
+      out.z = at.z;
+      out.yaw = Math.atan2(-at.x, 8 - at.z) * 0.55; // roughly toward the viewer, like the cover
     }
-    const h = clip.h;
-    outH.set(h[i * 3] + (h[i * 3 + 3] - h[i * 3]) * t, h[i * 3 + 1] + (h[i * 3 + 4] - h[i * 3 + 1]) * t, h[i * 3 + 2] + (h[i * 3 + 5] - h[i * 3 + 2]) * t);
+    return out;
   }
 
-  // frame of a dance at beat position u (marks are frame numbers)
+  function setForm(next) {
+    if (next === form) return;
+    form = next;
+    formKicks = kicks;
+    nextShot(SHOT_FOR[form]);
+  }
+
+  // one pose of a dance at fractional frame f: a uniform cubic B-spline over four samples (quaternions in
+  // one hemisphere, then normalised). It glides near the samples rather than through them, which smooths
+  // the capture's small noise, and it has no corner at any sample, so nothing jolts at any frame rate
+  function sample(clip, f, outQ, outH) {
+    const nb = outQ.length;
+    const last = clip.frames - 1;
+    const x = Math.max(0, Math.min(last - 0.001, f));
+    const i = Math.floor(x);
+    const t = x - i;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const u1 = 1 - t;
+    const w0 = (u1 * u1 * u1) / 6;
+    const w1 = (3 * t3 - 6 * t2 + 4) / 6;
+    const w2 = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6;
+    const w3 = t3 / 6;
+    const r0 = Math.max(0, i - 1) * nb * 4;
+    const r1 = i * nb * 4;
+    const r2 = Math.min(last, i + 1) * nb * 4;
+    const r3 = Math.min(last, i + 2) * nb * 4;
+    const q = clip.q;
+    for (let b = 0; b < nb; b += 1) {
+      const o = b * 4;
+      const a0 = r0 + o;
+      const a1 = r1 + o;
+      const a2 = r2 + o;
+      const a3 = r3 + o;
+      const dot = (p) => q[p] * q[a1] + q[p + 1] * q[a1 + 1] + q[p + 2] * q[a1 + 2] + q[p + 3] * q[a1 + 3];
+      const s0 = dot(a0) < 0 ? -w0 : w0;
+      const s2 = dot(a2) < 0 ? -w2 : w2;
+      const s3 = dot(a3) < 0 ? -w3 : w3;
+      outQ[b]
+        .set(
+          s0 * q[a0] + w1 * q[a1] + s2 * q[a2] + s3 * q[a3],
+          s0 * q[a0 + 1] + w1 * q[a1 + 1] + s2 * q[a2 + 1] + s3 * q[a3 + 1],
+          s0 * q[a0 + 2] + w1 * q[a1 + 2] + s2 * q[a2 + 2] + s3 * q[a3 + 2],
+          s0 * q[a0 + 3] + w1 * q[a1 + 3] + s2 * q[a2 + 3] + s3 * q[a3 + 3]
+        )
+        .normalize();
+    }
+    const h = clip.h;
+    const h0 = Math.max(0, i - 1) * 3;
+    const h1 = i * 3;
+    const h2 = Math.min(last, i + 1) * 3;
+    const h3 = Math.min(last, i + 2) * 3;
+    outH.set(
+      w0 * h[h0] + w1 * h[h1] + w2 * h[h2] + w3 * h[h3],
+      w0 * h[h0 + 1] + w1 * h[h1 + 1] + w2 * h[h2 + 1] + w3 * h[h3 + 1],
+      w0 * h[h0 + 2] + w1 * h[h1 + 2] + w2 * h[h2 + 2] + w3 * h[h3 + 2]
+    );
+  }
+
+  // frame of a dance at beat position u (marks are frame numbers): a monotone cubic through the marks,
+  // so the playback speed glides from one beat's length to the next instead of jumping at each mark
   function frameAt(clip, u) {
     const m = clip.marks;
-    const k = Math.max(0, Math.min(m.length - 2, Math.floor(u)));
-    return m[k] + (m[k + 1] - m[k]) * (u - k);
+    const n = m.length;
+    const k = Math.max(0, Math.min(n - 2, Math.floor(u)));
+    const t = Math.max(0, Math.min(1, u - k));
+    const p0 = m[k];
+    const p1 = m[k + 1];
+    const d = p1 - p0;
+    const m0 = Math.min(3 * d, k > 0 ? (m[k + 1] - m[k - 1]) / 2 : d);
+    const m1 = Math.min(3 * d, k + 2 < n ? (m[k + 2] - m[k]) / 2 : d);
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
   }
 
   function pickClip(d, i, first) {
@@ -191,11 +356,12 @@ export function createSunshine(app) {
     const taken = new Set(dancers.filter((o) => o !== d).map((o) => o.clip));
     let c = 1 + ((d.clip + i + Math.floor(Math.random() * n)) % n);
     for (let tries = 0; tries < n && taken.has(c); tries += 1) c = 1 + (c % n);
+    if (!first && Math.random() < 0.5) c = d.clip; // half the time it carries on with the same dance
     if (!first) d.prev = { clip: d.clip, u: d.u, kpb: d.kpb };
     d.clip = c;
     const clip = S.clips[c];
     d.kpb = kicksPerMark(clip.period, 60 / 145);
-    d.u = first ? Math.random() * (clip.marks.length - 3) : 0;
+    d.u = first ? Math.random() * (clip.marks.length - 3) : c === d.prev?.clip ? Math.random() * clip.marks.length * 0.3 : 0;
     d.fade = first ? 1 : 0;
   }
 
@@ -207,13 +373,10 @@ export function createSunshine(app) {
     world.renderer.setSize(v.width, v.height, false);
     const aspect = v.width / Math.max(1, v.height);
     world.camera.aspect = aspect;
-    // keep the dancers in frame on a tall screen: at least ~54 degrees across
-    const vFov = Math.max(40, Math.min(78, (2 * Math.atan(Math.tan((27 * Math.PI) / 180) / aspect) * 180) / Math.PI));
+    // keep the scene in frame on a tall screen: at least ~56 degrees across
+    const vFov = Math.max(38, Math.min(80, (2 * Math.atan(Math.tan((28 * Math.PI) / 180) / aspect) * 180) / Math.PI));
     world.camera.fov = vFov;
     world.camera.updateProjectionMatrix();
-    const rt = world.floor.mesh.getRenderTarget();
-    const scale = S.small ? 0.5 : 0.6;
-    rt.setSize(Math.max(256, Math.round(v.pxW * scale)), Math.max(256, Math.round(v.pxH * scale)));
   }
 
   load(app).then((s) => {
@@ -226,9 +389,9 @@ export function createSunshine(app) {
     if (!ready || !alive) return;
     const { world } = S;
     const dt = app.frameDt;
-    const sec = dt / 60;
+    const sec = Math.min(0.1, dt / 60);
     clock += sec;
-    const paused = audio.paused;
+    paused = audio.paused;
     const intro = paused && !!app.intro;
     const hold = paused && !intro;
     const wakeGoal = hold ? 0 : 1;
@@ -236,7 +399,7 @@ export function createSunshine(app) {
     rest = Math.max(app.rest, 1 - wake);
     const live = 1 - rest;
     const user = app.lookUser;
-    const motionUser = Math.max(0.2, Math.min(1.6, (user.motion || 1) / 1));
+    const motionUser = Math.max(0.2, Math.min(1.6, user.motion || 1));
 
     const kick = hold ? 0 : L.kick || 0;
     const ease = (k, v) => (sm[k] += (v - sm[k]) * Math.min(1, 0.12 * dt));
@@ -248,104 +411,210 @@ export function createSunshine(app) {
     sm.energy += ((L.intensity || 0) * live - sm.energy) * Math.min(1, 0.05 * dt);
     sm.drive += ((L.drive || 0) * live - sm.drive) * Math.min(1, 0.08 * dt);
     const beatLen = L.beatLen || 60 / 145;
-    if (L.beat && !hold) kicks += 1;
+    // where we are between two kicks (0 on a kick), when there are kicks around
+    let beatFrac = -1;
+    if (L.sinceKick !== undefined) {
+      if (L.sinceKick < beatLen * 1.25 && L.toKick < beatLen * 1.25) beatFrac = L.sinceKick / Math.max(0.05, L.sinceKick + L.toKick);
+    } else if (intro) beatFrac = L.beatPhase || 0;
+
+    // ---- formations: they change with the phrases; a breakdown gathers them, its drop spreads them ----
+    const breakdown = L.section === SECTION.break || (L.section === SECTION.none && sm.energy < 0.2);
+    breakFor = breakdown === inBreak ? 0 : breakFor + sec;
+    if (breakFor > (inBreak ? 1.0 : 1.5)) {
+      inBreak = !inBreak;
+      breakFor = 0;
+    }
+    calm += ((inBreak || sm.energy < 0.32 ? 1 : 0) - calm) * Math.min(1, sec * 0.5);
+    if (L.beat && !hold) {
+      kicks += 1;
+      if (kicks % 16 === 0) hueGoal += 0.25;
+      // new places only while the music drives; in a calm passage everyone stays put
+      if (calm < 0.2 && sm.energy > 0.45 && kicks - formKicks >= 32 && kicks % 16 === 0) setForm(SEQUENCE[formStep++ % SEQUENCE.length]);
+    }
+    orbit += sec * (0.08 + 0.14 * sm.energy) * live * (1 - calm);
 
     // ---- dancers ----
-    const amp = Math.min(1, live * (0.28 + 0.85 * sm.energy) * motionUser);
-    const breakdown = L.section === SECTION.break || (L.section === SECTION.none && sm.energy < 0.2);
+    const hopGoal = !paused && L.section === SECTION.full ? Math.max(0, Math.min(1, (sm.energy - 0.55) * 3)) : 0;
+    hopAmt += (hopGoal - hopAmt) * Math.min(1, sec * 0.8);
+    const amp = Math.min(1, live * (0.28 + 0.85 * sm.energy) * (1 - 0.35 * calm) * motionUser);
+    // the bob fades in and out with the kicks (no jump when they stop or return)
+    kickOn += ((beatFrac >= 0 && !hold ? 1 : 0) - kickOn) * Math.min(1, sec * 1.5);
+    if (beatFrac >= 0) lastFrac = beatFrac;
+    const hit = bobShape(lastFrac) * kickOn * (0.35 + 0.65 * amp) * (1 - 0.5 * calm) * live;
+    const phi = 0.3 * hit;
+    const walk = 1.3; // the formation spring's rate (rad/s): about three seconds to a new place
     dancers.forEach((d, i) => {
       const body = world.dancers[i];
       const clip = S.clips[d.clip];
-      const kpb = d.kpb * (breakdown ? 2 : 1);
-      const pace = hold ? 0.25 : intro ? 0.5 : 1;
+      const kpb = d.kpb;
+      // a calm passage plays the dance at half speed; the beat lock lets go meanwhile
+      const pace = (hold ? 0.25 : intro ? 0.5 : 1) * (1 - 0.5 * calm);
       d.u += (sec / (beatLen * kpb)) * pace;
-      if (L.beat && !hold) {
-        // lock: on a kick the dance should sit on a mark (or half a mark, two kicks to a mark)
-        const pos = d.u * kpb - (L.beatPhase || 0);
-        const err = pos - Math.round(pos);
-        d.u -= (err / kpb) * 0.7;
+      if (beatFrac >= 0 && !hold && calm < 0.99) {
+        // lock: on a kick the dance should sit on a mark (or half a mark, two kicks to a mark); a steady
+        // pull toward that, never a jump
+        const err = wrapHalf(d.u * kpb - beatFrac);
+        d.u -= (err / kpb) * Math.min(1, sec * 2.5 * (1 - calm));
       }
       if (d.prev) {
-        d.prev.u += (sec / (beatLen * d.prev.kpb * (breakdown ? 2 : 1))) * pace;
-        d.fade = Math.min(1, d.fade + sec / (beatLen * 2));
+        d.prev.u += (sec / (beatLen * d.prev.kpb)) * pace;
+        d.fade = Math.min(1, d.fade + sec / (beatLen * 4));
         if (d.fade >= 1) d.prev = null;
       }
-      if (d.u >= clip.marks.length - 2) pickClip(d, i, false);
+      // change early enough that the old dance still has four beats to play while it fades
+      if (!d.prev && d.u >= clip.marks.length - 1 - Math.max(1, 4 / kpb)) pickClip(d, i, false);
       const now = S.clips[d.clip];
       sample(now, frameAt(now, d.u), tmp.dance, tmp.danceH);
       if (d.prev) {
         const was = S.clips[d.prev.clip];
-        sample(was, frameAt(was, Math.min(d.prev.u, was.marks.length - 1.01)), tmp.old, tmp.oldH);
-        const f = d.fade * d.fade * (3 - 2 * d.fade);
+        sample(was, frameAt(was, Math.min(d.prev.u, was.marks.length - 1.001)), tmp.old, tmp.oldH);
+        const f = d.fade * d.fade * d.fade * (d.fade * (d.fade * 6 - 15) + 10); // smootherstep
         for (let b = 0; b < tmp.dance.length; b += 1) tmp.dance[b].slerp(tmp.old[b], 1 - f);
         tmp.danceH.lerp(tmp.oldH, 1 - f);
       }
       d.idleT += sec * (0.6 + 0.4 * live);
       const idle = S.clips[0];
-      sample(idle, (d.idleT * S.meta.fps) % (idle.frames - 1), tmp.idle, tmp.idleH);
+      const span = idle.frames - 1;
+      sample(idle, span * (0.5 - 0.5 * Math.cos((Math.PI * d.idleT * S.meta.fps) / span)), tmp.idle, tmp.idleH);
       const a = amp * (0.92 + 0.08 * Math.sin(i * 1.7));
       for (let b = 0; b < tmp.dance.length; b += 1) body.animated[b].quaternion.slerpQuaternions(tmp.idle[b], tmp.dance[b], a);
       body.hips.position.lerpVectors(tmp.idleH, tmp.danceH, a);
-      // every kick: the knees bend (thigh forward, shin back, foot level, so the feet stay planted and
-      // the hips drop about 45 cm x phi^2), the chest dips and the head nods
-      const hit = kick * (0.35 + 0.65 * amp);
-      const phi = 0.42 * hit;
+      // the dance's heading (its turn about the vertical): followed only for quick sways, at most ~23
+      // degrees; long turns and spins fade out, so a dancer keeps facing its place in the formation
+      const hq = body.animated[0].quaternion;
+      const yawRaw = 2 * Math.atan2(hq.y, hq.w);
+      if (d.headLast === undefined) d.headLast = d.head = d.headAvg = yawRaw;
+      d.head += wrapAngle(yawRaw - d.headLast);
+      d.headLast = yawRaw;
+      d.headAvg += (d.head - d.headAvg) * Math.min(1, sec * 1.5);
+      const keep = 0.4 * Math.tanh((d.head - d.headAvg) / 0.4);
+      hq.premultiply(tmp.nod.setFromAxisAngle(tmp.axisY, keep - yawRaw));
+      if (S.trace && i === S.trace.who) S.trace.rows.push([clock, d.clip, d.u, d.prev ? d.prev.clip : -1, d.prev ? d.prev.u : -1, d.fade, beatFrac, hit, yawRaw, keep, a]); // debug
+      // the groove: the knees bend (thigh forward, shin back, foot level; the grounding below keeps the
+      // feet on the floor, so the hips drop), the chest dips and the head nods
       for (const [b, k] of BOUNCE) body.animated[b].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, phi * k));
-      body.hips.position.y -= 45 * (1 - Math.cos(phi)) * 2;
-      body.animated[2].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, hit * 0.07));
-      body.animated[4].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, hit * 0.16));
-      // contact shadow under the hips
-      const fu = world.floor.uniforms.uFeet.value[i];
-      body.hips.getWorldPosition(tmp.v);
-      fu.set(tmp.v.x, tmp.v.z, 0.5 + 0.1 * a, 0.7);
+      body.animated[2].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, hit * 0.05));
+      body.animated[4].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, hit * 0.1));
+      // walk to the formation place: a critically damped spring on x, z and the facing
+      const p = placeOf(i, tmp.place);
+      const ax = walk * walk * (p.x - d.x) - 2 * walk * d.vx;
+      const az = walk * walk * (p.z - d.z) - 2 * walk * d.vz;
+      const ay = walk * walk * wrapAngle(p.yaw - d.yaw) - 2 * walk * d.vyaw;
+      d.vx += ax * sec;
+      d.vz += az * sec;
+      d.vyaw += ay * sec;
+      d.x += d.vx * sec;
+      d.z += d.vz * sec;
+      d.yaw += d.vyaw * sec;
+      // a hop between kicks: off the floor as the knees straighten, down on the next kick
+      let lift = 0;
+      if (lastFrac > 0.15 && lastFrac < 0.85 && hopAmt > 0.01) lift = hopAmt * kickOn * (0.05 + 0.04 * ((i * 0.618) % 1)) * (0.5 - 0.5 * Math.cos((2 * Math.PI * (lastFrac - 0.15)) / 0.7));
+      // feet on the floor: the whole body moves up or down so the lower foot rests on the floor (the
+      // dance's own height is kept only as far as it is right), then the hop lifts it
+      body.root.position.set(d.x + d.offX, 0, d.z + d.offZ);
+      body.root.rotation.y = d.yaw;
+      body.root.updateMatrixWorld(true);
+      let low = 9;
+      for (let f = 0; f < body.feet.length; f += 1) {
+        const foot = body.feet[f];
+        foot.bone.getWorldPosition(tmp.v);
+        const h = tmp.v.y - foot.rest;
+        low = Math.min(low, h);
+        foot.x = tmp.v.x;
+        foot.z = tmp.v.z;
+        foot.h = h;
+      }
+      d.ground = d.ground === undefined ? -low : d.ground + (-low - d.ground) * Math.min(1, sec * 30);
+      body.root.position.y = d.ground + lift;
+      // a soft contact shade under each foot, fading as it lifts (the key light casts the real shadows)
+      for (let f = 0; f < 2; f += 1) {
+        const foot = body.feet[f];
+        const up = foot.h - low + lift;
+        world.floor.uniforms.uFeet.value[i * 2 + f].set(foot.x, foot.z, 0.24 + up * 0.5, 0.95 * Math.max(0.35, 1 - up * 2.5));
+      }
     });
 
-    // ---- skins: the liquid patterns flow with the bass and catch the kick ----
+    // ---- personal space: no two dancers' parts closer than SPACE; they ease apart, then drift back ----
+    keepApart(sec);
+
+    // ---- skins: the patterns flow slowly with the bass and the drive ----
     world.dancers.forEach((d, i) => {
       const u = d.skin.userData.u;
-      u.uFlow.value.x += sec * (0.03 + sm.bass * 0.25) * (i % 2 ? 1 : -1);
-      u.uFlow.value.y += sec * (0.05 + sm.drive * 0.3);
-      u.uGlow.value = kick * 0.12 * live;
+      u.uFlow.value.x += sec * (0.03 + sm.bass * 0.2) * (i % 2 ? 1 : -1);
+      u.uFlow.value.y += sec * (0.04 + sm.drive * 0.22);
+      u.uGlow.value = 0;
     });
-    world.shared.uSat.value = Math.max(0, Math.min(1.4, (user.color || 1) * 1.0));
+    world.shared.uSat.value = Math.max(0, Math.min(1.4, user.color || 1));
 
-    // ---- speakers ----
-    world.speakers.forEach((s) => {
-      s.cones.forEach((c, k) => {
-        const woofer = k < 2;
-        const push = woofer ? kick * 0.11 + sm.sub * 0.03 : (L.hats || 0) * live * 0.05;
-        c.cone.position.z = c.lift + c.R * push;
-        c.surround.position.z = c.lift + c.R * (push * 0.5 - 0.01);
+    // the time of day; the stage lights matter most at night
+    tod = (tod + (sec / DAY_SECONDS) * live) % 1;
+    if (S.force && S.force.tod != null) tod = S.force.tod;
+    const day = world.setTimeOfDay(tod);
+    // ---- speakers: woofers punch on the kick and light up with rings and rays; the mid follows the
+    // leads and pads, the tweeter and horn throats the hats; a level meter; colours move every 16 kicks
+    const hats = (L.hats || 0) * live;
+    // the lights show most at night; on the bright gold by day they stay gentler
+    const calmLights = (0.25 + 0.75 * live) * (0.5 + 0.5 * day.night);
+    hue += (hueGoal - hue) * Math.min(1, sec * 2.5);
+    const [cw, cm, ct] = world.speakerMats.cones.map((m) => m.userData.u);
+    cw.uRing.value = kicks + lastFrac; // one ring leaves the centre every beat
+    cw.uRings.value = (0.25 + 1.3 * kick) * kickOn * calmLights;
+    cw.uRays.value = (0.1 + 0.8 * sm.bass) * calmLights;
+    cw.uSpin.value += sec * (0.03 + 0.25 * sm.energy);
+    cw.uCap.value = (0.2 + 1.2 * sm.sub) * calmLights;
+    cw.uHue.value = hue;
+    cm.uRing.value += sec * (0.3 + 0.8 * sm.pad);
+    cm.uRings.value = (0.1 + 0.9 * sm.pad) * calmLights;
+    cm.uRays.value = (0.1 + 1.1 * sm.lead) * calmLights;
+    cm.uSpin.value -= sec * (0.05 + 0.35 * sm.lead);
+    cm.uCap.value = (0.15 + 0.8 * sm.lead) * calmLights;
+    cm.uHue.value = hue + 0.25;
+    ct.uRing.value += sec * (1 + 2 * hats);
+    ct.uRings.value = hats * 1.2;
+    ct.uRays.value = (0.1 + 1.2 * hats) * calmLights;
+    ct.uSpin.value += sec * (0.1 + 0.6 * hats);
+    ct.uCap.value = (0.1 + 1.4 * hats) * calmLights;
+    ct.uHue.value = hue + 0.5;
+    coverInk(hue + 0.75, world.speakerMats.throat.color).multiplyScalar((0.04 + 0.7 * hats) * calmLights);
+    const level = Math.min(1, (0.15 + 0.45 * sm.bass + 0.5 * kick + 0.2 * sm.energy) * live);
+    world.speakers.forEach((sp) => {
+      sp.cones.forEach((c) => {
+        const pump = c.woofer ? kick * 0.14 + sm.sub * 0.03 : hats * 0.05;
+        c.cone.position.z = c.lift + c.R * pump;
+        c.surround.position.z = c.lift + c.R * (pump * 0.5 - 0.01);
       });
+      for (let k = 0; k < sp.segs; k += 1) {
+        const f = k / (sp.segs - 1);
+        const on = Math.max(0, Math.min(1, (level - f) * sp.segs + 1));
+        coverInk(0.25 + f * 0.75 + hue * 0.1, tmp.col).multiplyScalar(0.06 + 1.6 * on);
+        sp.meter.setColorAt(k, tmp.col);
+      }
+      sp.meter.instanceColor.needsUpdate = true;
     });
 
-    // ---- floor, sky, rainbow, lights ----
+    // ---- floor, sky, lights ----
     const fl = world.floor.uniforms;
     fl.uTime.value = clock;
-    fl.uFlow.value += sec * (0.04 + sm.drive * 0.5) * (hold ? 0.2 : 1);
+    fl.uMorph.value += sec * (0.02 + sm.drive * 0.16) * (hold ? 0.2 : 1);
     fl.uBreath.value = sm.bass;
-    fl.uKick.value = kick * live;
+    fl.uKick.value = hit * 0.6;
     const sky = world.sky.uniforms;
     sky.uTime.value = clock;
     sky.uCloud.value += sec * (0.01 + sm.energy * 0.05);
-    sky.uSun.value = 0.85 + sm.sub * 0.35 * live;
-    if (L.beat && !hold) shimmer += 1.2;
-    shimmer += sec * (0.6 + sm.lead * 2);
-    world.rainbow.uniforms.uShimmer.value = shimmer;
-    world.rainbow.uniforms.uGlow.value = 0.55 + (sm.pad * 0.5 + sm.lead * 0.35) * live;
-    const rim = 10 + 34 * sm.bass * live + 6 * kick * live;
+    sky.uSun.value = 0.85 + sm.sub * 0.3 * live;
+    const rim = (12 + 26 * sm.bass * live) * (0.6 * day.day + day.dusk + 1.8 * day.night);
     world.rimA.intensity = rim;
     world.rimB.intensity = rim * 0.9;
-    world.renderer.toneMappingExposure = (0.82 + 0.2 * live) * Math.max(0.6, Math.min(1.5, user.glow || 1));
+    world.renderer.toneMappingExposure = (0.84 + 0.18 * live) * (0.97 * day.day + day.dusk + 0.95 * day.night) * Math.max(0.6, Math.min(1.5, user.glow || 1));
 
-    // ---- dolphins: on drops, and every eight bars of a full section, landing on the bar ----
+    // ---- dolphins: on drops (both sides), and every eight bars of a full section ----
     const dropNow = (L.dropFlash || 0) > 0.95 && clock - lastDrop > 4;
     if (dropNow) {
       lastDrop = clock;
       push = 1;
-      launch(0, beatLen * 8, 4.2);
-      launch(1, beatLen * 8, 3.6);
-    } else if (L.beat && !hold && L.section === SECTION.full && kicks % 32 === 0) launch(kicks % 3, beatLen * 8, 3 + Math.random());
+      launch(0, beatLen * 8, 6.2);
+      launch(1, beatLen * 8, 5.4);
+    } else if (L.beat && !hold && L.section === SECTION.full && kicks % 32 === 0) launch(leaps, beatLen * 8, 4.6 + Math.random() * 1.4);
     world.dolphins.forEach((dp) => {
       if (dp.t >= 1) {
         dp.mesh.visible = false;
@@ -369,11 +638,16 @@ export function createSunshine(app) {
     });
 
     // ---- camera ----
+    const force = S.force; // debug: { shot, form, snap } from the console or a test
+    if (force) {
+      if (force.form && force.form !== form) setForm(force.form);
+      if (force.shot != null) shotIndex = force.shot;
+    }
     if (L.section !== section) {
       section = L.section;
-      if (live > 0.5 && clock - shotSince > 6) nextShot();
+      if (live > 0.5 && clock - shotSince > 6) nextShot(SHOT_FOR[form]);
     }
-    if (live > 0.5 && clock - shotSince > beatLen * 64) nextShot();
+    if (live > 0.5 && clock - shotSince > beatLen * 64) nextShot(SHOT_FOR[form]);
     push = Math.max(0, push - sec * 0.35);
     const shot = SHOTS[shotIndex];
     const w = Math.min(1, rest * 1.4);
@@ -381,41 +655,110 @@ export function createSunshine(app) {
     const gy = shot.pos[1] + (REST_SHOT.pos[1] - shot.pos[1]) * w;
     const gz = shot.pos[2] + (REST_SHOT.pos[2] - shot.pos[2]) * w;
     const zoomUser = Math.max(0.6, Math.min(1.5, user.zoom || 1));
-    const pushK = 1 - 0.16 * Math.sin(Math.min(1, push) * Math.PI * 0.5);
+    const pushK = 1 - 0.12 * Math.sin(Math.min(1, push) * Math.PI);
     const drift = clock * 0.045;
-    const tx = gx + Math.sin(drift) * 0.9;
-    const ty = gy + Math.sin(drift * 1.3) * 0.12 - kick * 0.02 * live;
-    const tz = gz * pushK / zoomUser;
-    const k = Math.min(1, sec * 0.55);
-    cam.pos.x += (tx - cam.pos.x) * k;
-    cam.pos.y += (ty - cam.pos.y) * k;
-    cam.pos.z += (tz - cam.pos.z) * k;
+    const tx = gx + Math.sin(drift) * 0.6;
+    const ty = gy + Math.sin(drift * 1.3) * 0.12;
+    const tz = (gz * pushK) / zoomUser;
+    const snap = force && force.snap;
+    follow(cam.pos, cam.vel, tx, ty, tz, sec, snap);
     const lx = shot.look[0] + (REST_SHOT.look[0] - shot.look[0]) * w;
     const ly = shot.look[1] + (REST_SHOT.look[1] - shot.look[1]) * w;
     const lz = shot.look[2] + (REST_SHOT.look[2] - shot.look[2]) * w;
-    cam.look.x += (lx - cam.look.x) * k;
-    cam.look.y += (ly - cam.look.y) * k;
-    cam.look.z += (lz - cam.look.z) * k;
+    follow(cam.look, cam.lookVel, lx, ly, lz, sec, snap);
     world.camera.position.copy(cam.pos);
-    world.camera.position.y -= kick * 0.015 * live;
+    world.camera.position.y -= hit * 0.008;
     world.camera.lookAt(cam.look);
     world.sky.mesh.position.copy(world.camera.position);
 
     world.renderer.render(world.scene, world.camera);
   }
 
-  function nextShot() {
-    shotIndex = (shotIndex + 1 + Math.floor(Math.random() * (SHOTS.length - 1))) % SHOTS.length;
+  // personal space: head, hands, elbows, feet and hips of every pair are checked; where two come closer
+  // than SPACE (or two bodies closer than BODY), both dancers get pushed apart along that line. The push
+  // builds a small offset from their places that fades once there is room again
+  const SPACE = 0.36;
+  const BODY = 1.15;
+  const PARTS = ["Head", "LeftHand", "RightHand", "LeftForeArm", "RightForeArm", "LeftFoot", "RightFoot", "Hips"];
+  let parts = null;
+  function keepApart(sec) {
+    const bodies = S.world.dancers;
+    if (!parts) parts = bodies.map((b) => PARTS.map((n) => ({ bone: b.bones.find((x) => x.name === n), p: new S.THREE.Vector3() })));
+    parts.forEach((list) => list.forEach((o) => o.bone.getWorldPosition(o.p)));
+    const push = dancers.map(() => [0, 0]);
+    for (let i = 0; i < parts.length; i += 1) {
+      for (let j = i + 1; j < parts.length; j += 1) {
+        let near = 9;
+        let dx = 0;
+        let dz = 0;
+        for (const a of parts[i]) {
+          for (const b of parts[j]) {
+            const dd = a.p.distanceTo(b.p);
+            if (dd < near) {
+              near = dd;
+              dx = a.p.x - b.p.x;
+              dz = a.p.z - b.p.z;
+            }
+          }
+        }
+        const hi = parts[i][7].p;
+        const hj = parts[j][7].p;
+        const apart = Math.hypot(hi.x - hj.x, hi.z - hj.z);
+        const need = Math.max(SPACE - near, BODY - apart, 0);
+        if (need <= 0) continue;
+        let len = Math.hypot(dx, dz);
+        if (len < 0.05) {
+          dx = hi.x - hj.x;
+          dz = hi.z - hj.z;
+          len = Math.hypot(dx, dz) || 1;
+        }
+        push[i][0] += (dx / len) * need * 0.5;
+        push[i][1] += (dz / len) * need * 0.5;
+        push[j][0] -= (dx / len) * need * 0.5;
+        push[j][1] -= (dz / len) * need * 0.5;
+      }
+    }
+    const k = Math.min(1, sec * 24);
+    const back = Math.min(1, sec * 0.25);
+    dancers.forEach((d, i) => {
+      d.offX += push[i][0] * k - d.offX * back;
+      d.offZ += push[i][1] * k - d.offZ * back;
+    });
+  }
+
+  // the camera's spring: it eases into a move and out of it, never starting at full speed
+  const CAM_RATE = 1.15; // rad/s: about four seconds from shot to shot
+  function follow(p, v, tx, ty, tz, sec, snap) {
+    if (snap) {
+      p.set(tx, ty, tz);
+      v.set(0, 0, 0);
+      return;
+    }
+    const w = CAM_RATE;
+    v.x += (w * w * (tx - p.x) - 2 * w * v.x) * sec;
+    v.y += (w * w * (ty - p.y) - 2 * w * v.y) * sec;
+    v.z += (w * w * (tz - p.z) - 2 * w * v.z) * sec;
+    p.x += v.x * sec;
+    p.y += v.y * sec;
+    p.z += v.z * sec;
+  }
+
+  function nextShot(prefer) {
+    const list = (prefer || [0, 1, 2, 3]).filter((s) => s !== shotIndex);
+    shotIndex = list[Math.floor(Math.random() * list.length)];
     shotSince = clock;
   }
 
+  // a dolphin leaps far out behind the speakers, from one side toward the middle, out of the floor and
+  // back in
   function launch(n, dur, apex) {
-    const dp = S.world.dolphins[n % S.world.dolphins.length];
-    if (dp.t < 1) return;
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const z = -8 - Math.random() * 6;
-    dp.from.set(side * (3 + Math.random() * 3), 0, z - 1 + Math.random() * 2);
-    dp.to.set(-side * (2 + Math.random() * 3), 0, z + (Math.random() - 0.5) * 3);
+    const dp = S.world.dolphins.find((o) => o.t >= 1);
+    if (!dp) return;
+    leaps += 1;
+    const side = n % 2 ? 1 : -1;
+    const z = -13 - Math.random() * 6;
+    dp.from.set(side * (7 + Math.random() * 3), 0, z + 1);
+    dp.to.set(side * (0.5 + Math.random() * 2), 0, z - 1);
     dp.dur = dur;
     dp.apex = apex;
     dp.t = 0;
@@ -429,7 +772,7 @@ export function createSunshine(app) {
     track(index) {
       if (index === trackNow) return;
       trackNow = index;
-      if (ready && !audio.paused) nextShot();
+      if (ready && !audio.paused) nextShot(SHOT_FOR[form]);
     },
     key() {
       return null;

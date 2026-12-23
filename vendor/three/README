@@ -1,3 +1,2 @@
-Three.js r188 (npm three@0.188.0, MIT, see LICENSE): build/three.module.js and build/three.core.js unchanged;
-addons/Reflector.js from examples/jsm/objects with its import pointed at ../three.module.js.
+Three.js r188 (npm three@0.188.0, MIT, see LICENSE): build/three.module.js and build/three.core.js unchanged.
 Loaded only by the Sunshine look.
