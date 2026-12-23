@@ -10,7 +10,8 @@ import { createAccents } from "../core/accents.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
 
-const BASE = 170; // glass prisms tumbling in the kaleidoscope's one wedge
+const BASE = 170; // glass prisms tumbling in the kaleidoscope's one wedge in the pause
+const FINE = 420; // while it plays, small faceted crystals fill in around them
 const FOLDS = 6; // mirrored into 2 x FOLDS wedges on screen
 
 const COMMON = /* glsl */ `
@@ -58,7 +59,9 @@ vec3 kaleido(vec3 p, float c) {
 const VS = /* glsl */ `
 attribute vec4 aSeed; // u, v, w, hue
 attribute float aCopy;
+uniform float uShard, uThick;
 varying vec3 vN;
+varying float vDepth;
 varying vec3 vV;
 varying float vHue;
 varying float vAcc;
@@ -83,13 +86,14 @@ void main() {
   vec3 sd = side * cos(tw) + nrm * sin(tw);
   vec3 nd = cross(dir, sd);
   float len = (0.12 + 0.3 * s.y * s.y) * (1.0 + acc * 0.6);
-  float wid = 0.02 + 0.035 * s.w;
+  float wid = (0.02 + 0.035 * s.w) * uThick;
   vec3 lp = position;
-  vec3 world = c0 + dir * lp.y * len + sd * lp.x * wid + nd * lp.z * wid;
-  world *= uScale;
+  // the prism keeps the size it has in the pause however wide the kaleidoscope opens
+  vec3 world = c0 * uScale + (dir * lp.y * len + sd * lp.x * wid + nd * lp.z * wid) * uShard;
   vec4 mv = modelViewMatrix * vec4(world, 1.0);
   vN = normalize(normalMatrix * (dir * normal.y + sd * normal.x + nd * normal.z));
   vV = -mv.xyz;
+  vDepth = -mv.z;
   vHue = s.w;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -101,6 +105,8 @@ varying vec3 vN;
 varying vec3 vV;
 varying float vHue;
 varying float vAcc;
+varying float vDepth;
+uniform float uDepthFall;
 vec3 spectral(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
 }
@@ -120,6 +126,8 @@ void main() {
   float spec = pow(max(0.0, dot(n, H)), 60.0);
   // dark glass: the body barely shows, the light splits into a spectrum along the edges and the lit facets
   vec3 col = c * (0.04 + 0.75 * pow(facing, 3.0) + 1.3 * fres) * (0.5 + 0.7 * vAcc) * uGlow + vec3(spec) * 1.1;
+  // layers: glass further back is dimmer, so the kaleidoscope has depth
+  col *= mix(1.0, mix(1.0, 0.3, smoothstep(-0.25, 0.5, vDepth - uDepthFall)), step(0.001, uDepthFall));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -132,7 +140,7 @@ export function createPrismV2(app) {
   const flavour = createFlavour({ sat: [0.86, 0.78, 0.58], satDefault: 1 });
   const fl = flavour.cur;
   const look = { glow: 1, pixel: 1, zoom: 1, spin: 1, folds: 0, trail: 1, motion: 1, morph: 1, color: 1, depth: 1 };
-  const sm = { scale: { x: 0.35, v: 0 }, w: [1, 0.3, 0.3, 0.1], spin: 0, spinV: 0, tilt: { x: 0, v: 0 }, tiltGoal: 0.35, yaw: 0, hueT: 0 };
+  const sm = { scale: { x: 0.35, v: 0 }, w: [1, 0.3, 0.3, 0.1], spin: 0, spinV: 0, tilt: { x: 0, v: 0 }, tiltGoal: 0.35, yaw: 0, hueT: 0, many: 0 };
   let clock = 0;
   let wake = 0;
 
@@ -154,7 +162,7 @@ export function createPrismV2(app) {
     const copy = new Float32Array(n);
     let rnd = 1234567;
     const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
-    for (let b = 0; b < BASE; b += 1) {
+    for (let b = 0; b < n; b += 1) {
       const s = [rand(), rand(), rand(), rand()];
       seed.set(s, b * 4);
       copy[b] = 0;
@@ -177,12 +185,32 @@ export function createPrismV2(app) {
       uSat: { value: 1 },
       uHueT: { value: 0 },
       uLight: { value: new THREE.Vector3(0.4, 0.6, 1) },
+      uShard: { value: 0.4 },
+      uThick: { value: 1 },
+      uDepthFall: { value: 0 },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, toneMapped: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     const holder = new THREE.Group();
     holder.add(mesh);
+    // the fine crystals: pointed hexagonal prisms with facets, so each has volume
+    const lathe = new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(1, 0.22), new THREE.Vector2(1, 0.72), new THREE.Vector2(0, 1)], 6);
+    const crystal = lathe.toNonIndexed();
+    lathe.dispose();
+    crystal.computeVertexNormals();
+    const fineGeo = new THREE.InstancedBufferGeometry();
+    fineGeo.setAttribute("position", crystal.getAttribute("position"));
+    fineGeo.setAttribute("normal", crystal.getAttribute("normal"));
+    const fseed = new Float32Array(FINE * 4);
+    for (let b = 0; b < FINE; b += 1) fseed.set([rand(), rand(), rand(), rand()], b * 4);
+    fineGeo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(fseed, 4));
+    fineGeo.setAttribute("aCopy", new THREE.InstancedBufferAttribute(new Float32Array(FINE), 1));
+    fineGeo.instanceCount = 0;
+    const FU = { ...U, uShard: { value: 0 }, uThick: { value: 1.6 } };
+    const fine = new THREE.Mesh(fineGeo, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: FU, toneMapped: false, side: THREE.DoubleSide }));
+    fine.frustumCulled = false;
+    holder.add(fine);
     const scene = new THREE.Scene();
     scene.add(holder);
     const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50);
@@ -215,7 +243,7 @@ export function createPrismV2(app) {
     const postScene = new THREE.Scene();
     postScene.add(post);
     const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    world = { THREE, scene, camera, holder, mesh, U, rt, KU, postScene, postCam };
+    world = { THREE, scene, camera, holder, mesh, fine, U, FU, rt, KU, postScene, postCam };
     if (window.xylon) window.xylon.prismV2 = world;
     resize();
     st.show(true);
@@ -246,6 +274,10 @@ export function createPrismV2(app) {
     accents.update(dt, !paused || intro, rest * 0.7);
     flavour.blend(Math.min(1, 0.06 * dt));
     driveLook(look, app.lookUser, L, { dynamic: app.lookDynamic, rest, punch: beat.thump, variant: "swarm" });
+    // Folds: the kaleidoscope's mirrors (Auto keeps six; 4-16 sets 2-8)
+    const fq = look.folds > 0 ? Math.max(2, look.folds / 2) : FOLDS;
+    U.uFold.value = fq;
+    world.KU.uFold.value = fq;
     const motion = Math.max(0.2, Math.min(2, look.motion));
     const surge = Math.exp(-(L.sinceKick == null ? 9 : L.sinceKick) / 0.14) * beat.on;
     clock += sec * (0.2 + live * (0.5 + 1.4 * surge) * motion);
@@ -278,6 +310,14 @@ export function createPrismV2(app) {
     U.uPop.value = (0.08 + 0.12 * beat.energy) * motion;
     U.uPump.value = beat.thump * 0.06 * motion;
     U.uScale.value = sm.scale.x * 1.15;
+    // while it plays: more prisms, each the size it is in the pause but fatter, so they have volume
+    sm.many += (live - sm.many) * Math.min(1, sec * 0.8);
+    const pauseSize = 0.4 * 1.15 * (0.6 + 0.4 * (look.zoom || 1));
+    U.uShard.value = pauseSize;
+    U.uThick.value = 1;
+    world.fine.geometry.instanceCount = sm.many > 0.01 ? FINE : 0;
+    world.FU.uShard.value = pauseSize * 0.55 * Math.min(1, sm.many * 1.5);
+    U.uDepthFall.value = sm.many > 0.01 ? world.camera.position.length() : 0;
     U.uSpin.value = sm.spin;
     U.uHue.value = (fl.hueShift || 0) / 360;
     U.uHueT.value = sm.hueT;

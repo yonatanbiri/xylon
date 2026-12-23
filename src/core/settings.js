@@ -23,9 +23,14 @@ export const CONTROLS = {
   morph: { label: "Morph", to: mix, from: unmix },
   color: { label: "Color", to: (v) => v / 50, from: (x) => x * 50 },
   depth: { label: "Depth", to: (v) => v / 50, from: (x) => x * 50 },
+  // Relic V2's own: the core's light, the skin's chrome, the warp behind it, the crystals' size
+  core: { label: "Core", to: (v) => v / 50, from: (x) => x * 50 },
+  chrome: { label: "Chrome", to: (v) => v / 50, from: (x) => x * 50 },
+  warp: { label: "Warp", to: (v) => v / 50, from: (x) => x * 50 },
+  facets: { label: "Facets", to: (v) => 0.5 + v / 100, from: (x) => (x - 0.5) * 100 },
 };
 
-const BASE = { dynamic: true, glow: 50, pixel: 4, zoom: 50, spin: 50, folds: 0, trail: 50, motion: 50, morph: 50, color: 50, depth: 50 };
+const BASE = { dynamic: true, glow: 50, pixel: 4, zoom: 50, spin: 50, folds: 0, trail: 50, motion: 50, morph: 50, color: 50, depth: 50, core: 50, chrome: 50, warp: 50, facets: 50 };
 
 export function createSettings() {
   const all = visit.get(KEY, {}) || {};
@@ -33,6 +38,9 @@ export function createSettings() {
   function get(look) {
     const s = all[look.key] || (all[look.key] = { ...BASE, ...look.defaults });
     if (s.dynamic == null) s.dynamic = true;
+    // settings saved before a look gained a slider: fill the new slider in at its default
+    const base = { ...BASE, ...look.defaults };
+    for (const name in CONTROLS) if (!Number.isFinite(Number(s[name])) || s[name] === null || s[name] === "") s[name] = base[name];
     return s;
   }
 

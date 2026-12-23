@@ -114,7 +114,14 @@ export function freeScene(scene) {
   if (!scene) return;
   scene.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
-    for (const m of [].concat(o.material || [], o.customDepthMaterial || [])) m.dispose();
+    for (const m of [].concat(o.material || [], o.customDepthMaterial || [])) {
+      // the textures a look made for its materials (sprite glows, atlases) go too; three uploads a
+      // disposed texture again if anything still uses it, so a shared one is safe
+      for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose();
+      if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture) v.dispose(); }
+      m.dispose();
+    }
     if (o.shadow && o.shadow.map) o.shadow.map.dispose();
+    if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose(); // its bone texture
   });
 }

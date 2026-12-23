@@ -18,7 +18,8 @@ import { createAccents } from "../core/accents.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { pointNet } from "../core/sigil.js";
 import { createShapePool, makeGenome, makeShape, pickFamily } from "./relic-shapes.js";
-import { createSpace, createRays } from "../gfx/space.js";
+import { createSpace } from "../gfx/space.js";
+import { createPlanets, createStars } from "../gfx/planets.js";
 import { driveLook } from "../core/drive.js";
 
 const HEAD = /* glsl */ `
@@ -52,48 +53,47 @@ mat3 relicTurn() {
 }
 `;
 
-const BEAMS = 14;
-const BEAM_VS = /* glsl */ `
-attribute vec3 aDir;
-attribute vec3 aCorner; // along (0 core, 1 tip), side (-1, 1), beam index
-uniform float uEnv[${BEAMS}];
-uniform float uLen[${BEAMS}];
-uniform float uWidth;
-uniform vec2 uView;
+// the warp behind it, after the Beyond Third Spring "Oasis of Memorys" cover: soft light trails streaming
+// out from the vanishing point behind the relic, mostly electric blue, a few cyan, green, red and yellow.
+// Each is a ribbon from its head to its tail, a few px wide on screen, soft across, fading down its tail
+const WARP = 170;
+const WARP_INKS = [[0.3, 0.55, 1], [0.3, 0.55, 1], [0.3, 0.55, 1], [0.3, 0.55, 1], [0.3, 0.55, 1]]; // one ink: all alike
+const WARP_VS = /* glsl */ `
+attribute vec4 aW; // angle, radius, phase, ink
+uniform float uTravel, uSpan, uNear, uLen, uWidth, uGain;
+uniform vec2 uRes;
+uniform vec3 uInks[5];
+varying vec3 vCol;
 varying float vSide;
 varying float vAlong;
-varying float vI;
 void main() {
-  int i = int(aCorner.z);
-  vec4 a = projectionMatrix * modelViewMatrix * vec4(aDir * 0.03, 1.0);
-  vec4 b = projectionMatrix * modelViewMatrix * vec4(aDir * uLen[i], 1.0);
-  // a beam toward the camera stops short of it
-  if (b.w < 0.3) b = mix(a, b, (a.w - 0.3) / max(a.w - b.w, 1e-3));
-  vec2 sa = a.xy / a.w;
-  vec2 sb = b.xy / b.w;
-  vec2 d = (sb - sa) * uView;
-  d = length(d) > 1e-4 ? normalize(d) : vec2(1.0, 0.0);
-  vec2 n = vec2(-d.y, d.x);
-  vec4 p = mix(a, b, aCorner.x);
-  float w = uWidth * (1.0 - 0.6 * aCorner.x);
-  p.xy += n * aCorner.y * w / uView * 2.0 * p.w;
-  vSide = aCorner.y * w / max(uWidth * 0.09, 1e-3); // in core half-widths
-  vAlong = aCorner.x;
-  vI = uEnv[i];
-  gl_Position = p;
+  float f = fract(aW.z + uTravel / uSpan);
+  float z = mix(-uSpan, uNear, f);
+  float len = uLen;
+  vec3 head = vec3(cos(aW.x) * aW.y, sin(aW.x) * aW.y, z);
+  vec3 tail = head - vec3(0.0, 0.0, len);
+  vec3 P = mix(head, tail, position.x);
+  vec4 c = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
+  vec4 ch = projectionMatrix * modelViewMatrix * vec4(head, 1.0);
+  vec4 ct = projectionMatrix * modelViewMatrix * vec4(tail, 1.0);
+  vec2 sd = ch.xy / ch.w * uRes - ct.xy / ct.w * uRes;
+  vec2 n2 = normalize(vec2(-sd.y, sd.x) + 1e-6);
+  float w = uWidth;
+  c.xy += n2 * position.y * w / (uRes * 0.5) * c.w;
+  gl_Position = c;
+  vSide = position.y;
+  vAlong = position.x;
+  float fade = smoothstep(0.0, 0.25, f) * (1.0 - smoothstep(uNear - 1.5, uNear, z));
+  // the wide trails are the soft, out-of-focus ones: dimmer per pixel
+  vCol = uInks[int(aW.w + 0.5)] * fade * uGain;
 }`;
-const BEAM_FS = /* glsl */ `
+const WARP_FS = /* glsl */ `
+varying vec3 vCol;
 varying float vSide;
 varying float vAlong;
-varying float vI;
 void main() {
-  if (vI < 0.002) discard;
-  float x = abs(vSide);
-  float core = clamp(1.4 - x, 0.0, 1.0);
-  float halo = exp(-x * 0.45) * 0.28;
-  float along = pow(1.0 - vAlong, 0.7) * smoothstep(0.0, 0.04, vAlong);
-  float v = (core + halo) * along * vI;
-  gl_FragColor = vec4(vec3(v), 1.0);
+  float a = exp(-vSide * vSide * 2.2) * pow(1.0 - vAlong, 1.4);
+  gl_FragColor = vec4(vCol * a, 1.0);
 }`;
 
 export function createRelicV2(app) {
@@ -115,17 +115,18 @@ export function createRelicV2(app) {
   let hold = 0;
   let lastSection = -1;
   let lastDrop = -99;
-  const turn = { yaw: 0, pitch: 0.3, roll: 0, vy: 0, vp: 0, vr: 0 };
+  const turn = { w: 0, axis: null, goal: null, q: null, dq: null, bank: { x: 0, v: 0 }, head: { x: 0, y: 0, gx: 0, gy: 0 } };
   let travel = 0; // distance flown through space
   let flight = 0.4; // its speed
   let waveAge = 9; // the glow wave from the core, since the last kick
   let core = 0;
+  let coreSwell = 0;
   let lastFrac = 0;
   let storm = 0;
   let scale = 0.6;
-  const look = { glow: 1, pixel: 1, zoom: 1, spin: 0.08, folds: 0, trail: 0, motion: 1, morph: 1, color: 1, depth: 1 };
-  const beamEnv = new Float32Array(BEAMS);
-  const beamLen = new Float32Array(BEAMS).fill(2);
+  const look = { glow: 1, pixel: 1, zoom: 1, spin: 0.08, folds: 0, trail: 0, motion: 1, morph: 1, color: 1, depth: 1, core: 1, chrome: 1, warp: 1, facets: 1 };
+  let warpTravel = 0;
+  let warpSpeed = 0.5;
   let envTurn = 0;
   let envTurnV = 0;
   let size = { x: 0.8, v: 0 };
@@ -179,7 +180,8 @@ export function createRelicV2(app) {
     // thin pearly film whose colour turns only where the surface turns away
     // the skin: grey metal in black space. Soft white panels round it are reflected in every face, so
     // bands of bright and dark run over the surface; they turn with the music
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xb4b4b8, roughness: 0.34, metalness: 0.78, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 1.1 });
+    // (the Chrome slider takes it from the first V2's pale grey metal to the cover's black chrome)
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0x333336, roughness: 0.22, metalness: 0.9, clearcoat: 0.8, clearcoatRoughness: 0.12, envMapIntensity: 1.3 });
     Object.assign(u, { uGlowA: { value: new THREE.Color(0xffffff) }, uGlowB: { value: new THREE.Color(0xb8bcc4) }, uWaveR: { value: 9 }, uWaveE: { value: 0 }, uCore: { value: 0 }, uLive: { value: 1 } });
     mat.onBeforeCompile = (shader) => {
       hook(shader, false);
@@ -199,9 +201,13 @@ export function createRelicV2(app) {
           // the light inside: crystals near the core glow, a wave runs out to the skin on the kick, and a
           // crystal whose band hits lights up in the track's ink
           vec3 glowInk = mix(uGlowA, uGlowB, smoothstep(0.2, 0.8, vRelicSeed));
-          float wave = uWaveE * exp(-pow((vRelicR - uWaveR) / 0.035, 2.0));
-          float core = uCore * smoothstep(0.2, 0.0, vRelicR);
-          float hit = pow(vRelicAcc, 3.0) * 0.45 * uLive;
+          // no flashes over the body: only the core burns, white-hot at the centre, fading out through the
+          // inner crystals with a faint blue halo, like a reactor's core
+          float wave = 0.0;
+          float coreF = smoothstep(0.2, 0.0, vRelicR);
+          float core = uCore * coreF * coreF * 3.6;
+          glowInk = mix(vec3(1.0, 0.06, 0.02), vec3(1.0, 0.4, 0.18), smoothstep(0.08, 0.0, vRelicR)); // burning red, hot at the centre
+          float hit = 0.0;
           totalEmissiveRadiance += glowInk * (wave * 0.9 + core * 1.4 + hit);`
         );
     };
@@ -231,19 +237,71 @@ export function createRelicV2(app) {
     scene.add(rim);
     const hemi = new THREE.HemisphereLight(0x505058, 0x000000, 0.25);
     scene.add(hemi);
-    // the light inside, flaring on the kick; it lights the inner faces, which show between the crystals
-    const inner = new THREE.PointLight(0xffffff, 0, 0, 0);
+    // the core: a light inside that lights the inner faces, and a glow at the centre that shows through
+    // the gaps between the crystals (the crystals in front hide it)
+    const inner = new THREE.PointLight(0xffffff, 0, 0, 1.2);
     holder.add(inner);
+    const gc = document.createElement("canvas");
+    gc.width = gc.height = 128;
+    const g2 = gc.getContext("2d");
+    const grd = g2.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0, "rgba(255,190,150,1)");
+    grd.addColorStop(0.12, "rgba(255,50,18,0.95)");
+    grd.addColorStop(0.32, "rgba(210,6,0,0.45)");
+    grd.addColorStop(0.55, "rgba(150,0,0,0)");
+    grd.addColorStop(1, "rgba(0,0,0,0)");
+    g2.fillStyle = grd;
+    g2.fillRect(0, 0, 128, 128);
+    const coreTex = new THREE.CanvasTexture(gc);
+    const coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: coreTex, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
+    coreGlow.renderOrder = 2; // burns through the lattice
+    coreGlow.scale.setScalar(0.5);
+    holder.add(coreGlow);
+    // the cover's halo: a soft cyan-white glow behind the relic, so its silhouette stands out of the warp
+    const hc = document.createElement("canvas");
+    hc.width = hc.height = 256;
+    const h2 = hc.getContext("2d");
+    const hg = h2.createRadialGradient(128, 128, 0, 128, 128, 128);
+    hg.addColorStop(0, "rgba(255,255,255,1)");
+    hg.addColorStop(0.35, "rgba(200,240,255,0.75)");
+    hg.addColorStop(0.6, "rgba(90,170,255,0.22)");
+    hg.addColorStop(1, "rgba(20,60,255,0)");
+    h2.fillStyle = hg;
+    h2.fillRect(0, 0, 256, 256);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, transparent: true, toneMapped: false }));
+    halo.position.set(0, 0, -1.2);
+    halo.renderOrder = -1;
     const space = createSpace(THREE);
     scene.add(space.group);
-    const rays = createRays(THREE, 240);
-    holder.add(rays.mesh);
+    // deep space: fine steady stars far off, and now and then a planet passing by on the flight
+    const stars = createStars(THREE);
+    space.group.add(stars.points);
+    const planets = createPlanets(THREE);
+    space.group.add(planets.group);
+    scene.add(halo);
+    const wg = new THREE.InstancedBufferGeometry();
+    const wp = new Float32Array(6 * 3);
+    for (let j = 0; j <= 2; j += 1) wp.set([j / 2, -1, 0, j / 2, 1, 0], j * 6);
+    wg.setAttribute("position", new THREE.BufferAttribute(wp, 3));
+    wg.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]);
+    const wa = new Float32Array(WARP * 4);
+    for (let i = 0; i < WARP; i += 1) {
+      // evenly spread round the flight line (golden angle), all the same ink
+      wa.set([i * 2.39996, 2.2 + 6 * Math.sqrt((i + 0.5) / WARP), Math.random(), 0], i * 4);
+    }
+    wg.setAttribute("aW", new THREE.InstancedBufferAttribute(wa, 4));
+    wg.instanceCount = WARP;
+    const wu = { uTravel: { value: 0 }, uSpan: { value: 28 }, uNear: { value: 3.6 }, uLen: { value: 1 }, uWidth: { value: 2 }, uGain: { value: 0.5 }, uRes: { value: new THREE.Vector2(1, 1) }, uInks: { value: WARP_INKS.map((c) => new THREE.Color(c[0], c[1], c[2])) } };
+    const warp = new THREE.Mesh(wg, new THREE.ShaderMaterial({ vertexShader: WARP_VS, fragmentShader: WARP_FS, uniforms: wu, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false }));
+    warp.frustumCulled = false;
+    scene.add(warp);
     // the studio the metal reflects: black, with a few soft white panels (rendered once)
     const envScene = new THREE.Scene();
     const panelMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-    for (const [x, y, z, w, h, k] of [[0, 6, 2, 9, 2.2, 1], [-7, 1, 3, 2, 7, 0.7], [7, -1, -2, 1.4, 6, 0.55], [0, -6, -3, 6, 1.2, 0.35], [3, 2, -7, 3, 3, 0.45]]) {
+    for (const [x, y, z, w, h, k, blue] of [[0, 6, 2, 9, 2.2, 1], [-7, 1, 3, 2, 7, 0.7], [7, -1, -2, 1.4, 6, 0.55], [0, -6, -3, 6, 1.2, 0.5, 1], [3, 2, -7, 3, 3, 0.45, 1]]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), panelMat.clone());
-      m.material.color.setScalar(k * 3);
+      if (blue) m.material.color.setRGB(0.25 * k * 3, 0.5 * k * 3, k * 3);
+      else m.material.color.setScalar(k * 3);
       m.position.set(x, y, z);
       m.lookAt(0, 0, 0);
       envScene.add(m);
@@ -253,36 +311,8 @@ export function createRelicV2(app) {
     pmrem.dispose();
     freeScene(envScene);
     scene.environment = envRT.texture;
-    // beams: long thin white beams from the core, strobing with the beat like a ship's lights
-    const bPos = new Float32Array(BEAMS * 4 * 3);
-    const bDir = new Float32Array(BEAMS * 4 * 3);
-    const bCorner = new Float32Array(BEAMS * 4 * 3);
-    const bIdx = [];
-    for (let i = 0; i < BEAMS; i += 1) {
-      const zz = 1 - (2 * (i + 0.5)) / BEAMS;
-      const rr = Math.sqrt(1 - zz * zz);
-      const ph = i * 2.399963;
-      const d = [Math.cos(ph) * rr, Math.sin(ph) * rr, zz];
-      for (let c = 0; c < 4; c += 1) {
-        const o = (i * 4 + c) * 3;
-        bDir.set(d, o);
-        bCorner.set([c >> 1, c & 1 ? 1 : -1, i], o);
-      }
-      const q = i * 4;
-      bIdx.push(q, q + 1, q + 3, q, q + 3, q + 2);
-    }
-    const bGeo = new THREE.BufferGeometry();
-    bGeo.setAttribute("position", new THREE.BufferAttribute(bPos, 3));
-    bGeo.setAttribute("aDir", new THREE.BufferAttribute(bDir, 3));
-    bGeo.setAttribute("aCorner", new THREE.BufferAttribute(bCorner, 3));
-    bGeo.setIndex(bIdx);
-    const beamU = { uEnv: { value: beamEnv }, uLen: { value: beamLen }, uWidth: { value: 14 }, uView: { value: new THREE.Vector2(1, 1) } };
-    const beams = new THREE.Mesh(bGeo, new THREE.ShaderMaterial({ vertexShader: BEAM_VS, fragmentShader: BEAM_FS, uniforms: beamU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
-    beams.frustumCulled = false;
-    beams.renderOrder = 6;
-    holder.add(beams);
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
-    world = { THREE, scene, camera, mesh, holder, mat, key, rim, hemi, inner, space, rays, beams, beamU, envRT, u, aA, aB, n, glowA: new THREE.Color(), glowB: new THREE.Color(), tmp: new THREE.Color() };
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 160);
+    world = { THREE, scene, camera, mesh, holder, mat, key, rim, hemi, inner, coreGlow, halo, space, stars, planets, sincePlanet: 28, warp, wu, envRT, u, aA, aB, n, glowA: new THREE.Color(), glowB: new THREE.Color(), tmp: new THREE.Color() };
     upload(aA, shapeA);
     upload(aB, shapeB);
     if (window.xylon) window.xylon.relicV2 = world;
@@ -303,6 +333,7 @@ export function createRelicV2(app) {
 
   // a new shape: bake the half-done morph into A so the new one starts from what is on screen
   function arrive(next, sec) {
+    if (world) world.arrivals = (world.arrivals || 0) + 1; // debug: shapes so far
     if (blend < 1) {
       const t = blend * blend * (3 - 2 * blend);
       const n = net.count;
@@ -348,8 +379,11 @@ export function createRelicV2(app) {
     const next = pool.next(shapeB, L, reach, drop || newSection || hold < -2.5);
     if (!next) return;
     const beatLen = L.beatLen || 0.43;
-    arrive(next, drop ? beatLen : Math.min(1.4, beatLen * (heat > 0.6 ? 1.5 : 2.5)));
-    hold = 1.5 + (1 - heat) * 1.7;
+    // Morph: 0.25..1.75 from the slider; above the middle the rate climbs steeply (top: about four times)
+    const m = Math.max(0.3, look.morph || 1);
+    const rate = m <= 1 ? m : 1 + (m - 1) * 4;
+    arrive(next, (drop ? beatLen : Math.min(1.4, beatLen * (heat > 0.6 ? 1.5 : 2.5))) / Math.sqrt(rate));
+    hold = (1.5 + (1 - heat) * 1.7) / rate;
   }
 
   function resize() {
@@ -384,48 +418,69 @@ export function createRelicV2(app) {
     u.uPop.value = (0.06 + 0.08 * beat.energy) * motion;
     u.uPump.value = beat.thump * 0.05 * motion;
 
-    // the turn: yaw, pitch and roll, each kicked on the beat and easing between (Spin scales it)
+    // the turn: a tumble round the core about an axis that changes every four bars, so it spins one way,
+    // then another; each kick pushes it round and it settles before the next (Spin scales it). In a
+    // breakdown it floats round slowly on the pads
     const spin = user.spin ?? 0.08;
-    if (L.beat && live > 0.5) {
-      const k = (0.25 + 0.75 * beat.energy) * motion;
-      turn.vy += (0.5 + Math.random() * 0.4) * k;
-      turn.vp += (Math.random() - 0.5) * 0.5 * k;
-      turn.vr += (Math.random() - 0.5) * 0.35 * k;
+    if (!turn.axis) {
+      turn.axis = new THREE.Vector3(0.2, 1, 0.1).normalize();
+      turn.goal = turn.axis.clone();
+      turn.dq = new THREE.Quaternion();
+      holder.quaternion.setFromEuler(new THREE.Euler(0.3, 0, 0));
     }
-    const damp = Math.exp(-sec * 2.2);
-    turn.vy *= damp;
-    turn.vp *= damp;
-    turn.vr *= damp;
-    turn.yaw += (turn.vy + 0.08 + spin * 0.6) * sec * (held ? 0.4 : 1);
-    turn.pitch += turn.vp * sec + (0.3 - turn.pitch) * sec * 0.3;
-    turn.roll += turn.vr * sec - turn.roll * sec * 0.3;
-    holder.rotation.set(turn.pitch, turn.yaw, turn.roll);
+    if (L.beat && live > 0.5 && beat.kicks % 16 === 0) {
+      // a new axis, well away from the old one, and the way round chosen afresh
+      const v = new THREE.Vector3();
+      do v.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1);
+      while (v.lengthSq() > 1 || v.lengthSq() < 0.1 || Math.abs(v.clone().normalize().dot(turn.axis)) > 0.6);
+      turn.goal.copy(v.normalize());
+    }
+    turn.axis.lerp(turn.goal, Math.min(1, sec * 1.6)).normalize();
+    if (beat.drop) storm = 1;
+    storm = Math.max(0, storm - sec * 0.7);
+    const kickless = (L.sinceKick == null ? 9 : L.sinceKick) > 1.5;
+    if (L.beat && live > 0.5) turn.w += (1.3 + Math.random() * 0.3) * (0.35 + 0.65 * beat.energy) * motion * (0.6 + spin * 2);
+    turn.w *= Math.exp(-sec * 5);
+    const drift = held ? 0.06 : kickless ? 0.1 + 0.25 * (L.pad || 0) : 0.02;
+    turn.dq.setFromAxisAngle(turn.axis, (turn.w + drift + spin * 0.3) * sec);
+    holder.quaternion.premultiply(turn.dq).normalize();
     // size breathes with the music: small and close in the calm, swelling as it builds, a kick at a time
     scale += ((held ? 0.62 : intro ? 0.72 : 0.78 + 0.32 * beat.energy * beat.energy) - scale) * Math.min(1, sec * 1.2);
     spring(size, Math.max(0.5, Math.min(1.6, user.zoom || 1)), 5, sec);
     const zoom = size.x;
-    holder.scale.setScalar(scale * zoom * 1.6 * (1 + Math.max(0, beat.thump) * 0.035 * live * motion));
+    holder.scale.setScalar(scale * zoom * 1.6 * (1 + Math.max(0, beat.thump) * 0.06 * live * motion));
+    u.uSize.value = 0.014 * Math.max(0.5, Math.min(1.5, user.facets || 1));
 
-    // colour: none. Grey metal, white light, black and grey space
+    // colour, after the "Oasis of Memorys" cover: black chrome with silver highlights, a cyan-white glow
+    // round it, electric blue light behind. Color 0 is the grey metal in grey space; past 1 it deepens
+    const col = Math.max(0, Math.min(2, user.color ?? 1));
+    const ck = Math.min(1, col);
+    const sat = 1 + Math.max(0, col - 1) * 0.6;
+    const tint = (r, g, b, grey) => [grey + (r - grey) * ck * sat, grey + (g - grey) * ck * sat, grey + (b - grey) * ck * sat].map((v) => Math.max(0, v));
     u.uGlowA.value.setRGB(1, 1, 1);
     u.uGlowB.value.setRGB(0.72, 0.74, 0.78);
-    world.rays.inkA.setRGB(1, 1, 1);
-    world.rays.inkB.setRGB(0.8, 0.82, 0.86);
-    world.space.inkA.setRGB(0.05, 0.05, 0.055);
-    world.space.inkB.setRGB(0.022, 0.022, 0.026);
-    world.rim.color.setRGB(1, 1, 1);
-    world.hemi.color.setRGB(0.3, 0.3, 0.33);
-    mat.color.setRGB(0.7, 0.7, 0.72);
+    world.space.inkA.setRGB(...tint(0.03, 0.09, 0.5, 0.05));
+    world.space.inkB.setRGB(...tint(0.0, 0.015, 0.12, 0.022));
+    world.rim.color.setRGB(...tint(0.55, 0.85, 1, 1));
+    world.hemi.color.setRGB(...tint(0.12, 0.2, 0.5, 0.3));
+    for (let i = 0; i < 5; i += 1) world.wu.uInks.value[i].setRGB(...tint(WARP_INKS[i][0], WARP_INKS[i][1], WARP_INKS[i][2], 0.75));
+    // the skin: Chrome 0 pale grey metal, 1 the cover's black chrome, 2 a black mirror
+    const chrome = Math.max(0, Math.min(2, user.chrome ?? 1));
+    const g = 0.72 - 0.52 * Math.min(1, chrome) - 0.12 * Math.max(0, chrome - 1);
+    mat.color.setRGB(g, g, g * 1.02);
+    mat.roughness = 0.36 - 0.14 * Math.min(1, chrome) - 0.12 * Math.max(0, chrome - 1);
+    mat.metalness = 0.78 + 0.12 * Math.min(1, chrome) + 0.08 * Math.max(0, chrome - 1);
+    mat.clearcoat = 0.5 + 0.3 * Math.min(1, chrome) + 0.2 * Math.max(0, chrome - 1);
+    mat.envMapIntensity = 1.1 + 0.2 * Math.min(1, chrome) + 0.5 * Math.max(0, chrome - 1);
     const glow = Math.max(0.4, Math.min(1.8, user.glow || 1));
     key.intensity = (2.2 + 0.5 * live) * glow;
-    world.rim.intensity = (0.8 + 0.6 * live + Math.max(0, beat.thump) * 1.4) * glow;
+    world.rim.intensity = (0.8 + 0.6 * live) * glow;
     // the studio's reflections turn on each kick and settle, so the bright and dark bands sweep over the
     // skin with the beat; the key light walks round once every few bars
-    if (L.beat && live > 0.5) envTurnV += (0.5 + 0.7 * beat.energy) * motion;
-    envTurnV *= Math.exp(-sec * 3);
+    envTurnV = 0.04 + 0.1 * live * beat.energy;
     envTurn += (envTurnV + 0.05) * sec;
     world.scene.environmentRotation.set(0.3 * Math.sin(envTurn * 0.37), envTurn, 0);
-    world.scene.environmentIntensity = (0.75 + 0.35 * live + 0.25 * Math.max(0, beat.thump) * live) * glow;
+    world.scene.environmentIntensity = (0.75 + 0.3 * live) * glow;
     const ka = clock * 0.11;
     key.position.set(-3 * Math.cos(ka) + 2 * Math.sin(ka), 4, 4 * Math.cos(ka * 0.7));
 
@@ -434,61 +489,80 @@ export function createRelicV2(app) {
     waveAge += sec;
     const waveR = waveAge * 2.2;
     u.uWaveR.value = waveR;
-    u.uWaveE.value = Math.exp(-waveAge * 3) * beat.amp * live * (0.5 + 0.6 * beat.energy) * glow;
+    u.uWaveE.value = 0;
     core += ((0.25 + 0.5 * beat.energy) * live + (held ? 0.18 : intro ? 0.3 : 0) - core) * Math.min(1, sec * 2);
-    u.uCore.value = (core + beat.thump * 0.9 * live) * glow;
+    // the core swells with each kick and settles (no flash): it burns brighter as the music builds
+    coreSwell += (Math.max(0, beat.thump) - coreSwell) * Math.min(1, sec * (beat.thump > coreSwell ? 14 : 3));
+    const coreK = Math.max(0, Math.min(2, user.core ?? 1));
+    u.uCore.value = (core * 1.3 + coreSwell * 0.6 * live) * glow * coreK;
     u.uLive.value = 0.3 + 0.7 * live;
-    world.inner.color.setRGB(1, 1, 1);
-    world.inner.intensity = (0.4 + 2.2 * Math.max(0, beat.thump) + 0.8 * beat.energy) * live * glow + (held ? 0.25 : 0);
+    world.inner.color.setRGB(1, 0.16, 0.05);
+    world.inner.intensity = ((2.2 + 2.2 * coreSwell + 1.6 * beat.energy) * live * glow + (held ? 1.2 : 0)) * coreK;
+    world.coreGlow.scale.setScalar((0.16 + 0.04 * beat.energy * live + 0.05 * coreSwell * live + (held ? 0.02 : 0)) * glow * (0.4 + 0.6 * coreK));
+    world.coreGlow.material.opacity = Math.min(1, 0.5 + 0.2 * live + 0.2 * coreSwell) * Math.min(1, coreK * 1.5);
+    world.coreGlow.visible = coreK > 0.02;
 
-    // beams: a ship's lights. On every kick a few long thin white beams strobe out of the core, a new set
-    // each kick so the light walks round; more of them as it builds, on the off-beats too at the peaks,
-    // all of them flaring on a drop. Only the biggest hits splash a few white sparks.
-    const rays = world.rays;
-    if (beat.drop) storm = 1;
-    storm = Math.max(0, storm - sec * 0.7);
-    const heat = beat.energy;
-    for (let i = 0; i < BEAMS; i += 1) beamEnv[i] *= Math.exp(-sec / (0.05 + 0.1 * (1 - heat) + 0.25 * storm));
-    const flash = (count, strength, offset) => {
-      for (let j = 0; j < count; j += 1) {
-        const i = (offset + j * Math.floor(BEAMS / Math.max(1, count))) % BEAMS;
-        beamEnv[i] = Math.max(beamEnv[i], strength);
-        beamLen[i] = 1.1 + 1.1 * Math.random() * (0.5 + heat);
-      }
-    };
-    if (live > 0.5) {
-      if (L.beat) {
-        flash(Math.round(2 + 5 * heat * heat + 7 * storm), (0.55 + 0.6 * beat.amp) * glow, beat.kicks * 3);
-        if (beat.amp > 0.92 && heat > 0.55) rays.spawn(Math.round((3 + 6 * heat) * motion), { speed: 2.2, length: 0.12, strength: 0.6 * glow, jets: 0, spread: 0.6 });
-      }
-      const frac = beat.frac;
-      if (lastFrac < 0.5 && frac >= 0.5 && beat.on > 0.5 && heat > 0.6 && (L.hats || 0) > 0.4) flash(2, 0.4 * glow, beat.kicks * 5 + 1);
-      lastFrac = frac;
-      if (beat.drop) {
-        flash(BEAMS, 1.3 * glow, 0);
-        rays.spawn(Math.round(24 * motion), { speed: 2.6, length: 0.16, strength: 0.8 * glow, jets: 0, spread: 0.8 });
-      }
-    } else if (intro && L.beat) {
-      flash(2, 0.35, beat.kicks * 3);
-    }
-    world.beamU.uWidth.value = 13 * app.view.dpr;
-    world.beamU.uView.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
-    rays.uniforms.uDecay.value = 7 - 1.5 * beat.energy;
-    rays.uniforms.uWidth.value = 1.5 * app.view.dpr;
-    rays.uniforms.uGain.value = 1.3;
-    rays.update(sec * (held ? 0.25 : 1), { w: st.renderer.domElement.width, h: st.renderer.domElement.height });
-
-    // the flight through space: faster with the energy, a surge on each kick, a rush on a drop; a drift
+    // the flight through space (paced by the tempo, see above); a drift
     // when paused
-    const flightGoal = held ? 0.15 : intro ? 0.3 : 0.5 + 2.2 * beat.energy * beat.energy + 3 * storm;
-    flight += (flightGoal - flight) * Math.min(1, sec * 1.2);
-    travel += sec * (flight + Math.max(0, beat.thump) * 2.4 * live * motion);
-    world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: 0.55 + 0.25 * beat.energy, nebula: 0.45 * (0.6 + 0.4 * glow), stretch: storm * 0.6 });
+    // the flight: its speed is the tempo (a 145 bpm track flies faster than a 135), steady between kicks;
+    // a breakdown coasts, a drop jumps; the heading swings every few bars, the relic banking into the turn
+    const bpm = Math.max(90, Math.min(180, 60 / Math.max(0.25, L.beatLen || 0.43)));
+    const tempo = (bpm / 140) ** 2;
+    const flightGoal = held ? 0.15 : intro ? 0.3 : (kickless ? 0.45 : 1) * (0.7 + 1.1 * tempo) * 2.2 + 5 * storm;
+    flight += (flightGoal - flight) * Math.min(1, sec * 0.8);
+    travel += sec * flight;
+    const hd = turn.head;
+    if (L.beat && live > 0.5 && beat.kicks % 32 === 8) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.08 + Math.random() * 0.12;
+      hd.gx = Math.cos(a) * r;
+      hd.gy = Math.sin(a) * r * 0.7;
+    }
+    if (held || intro) {
+      hd.gx *= 0.98;
+      hd.gy *= 0.98;
+    }
+    const hx0 = hd.x;
+    hd.x += (hd.gx + 0.03 * Math.sin(clock * 0.21) - hd.x) * Math.min(1, sec * 0.45);
+    hd.y += (hd.gy + 0.02 * Math.sin(clock * 0.17 + 1) - hd.y) * Math.min(1, sec * 0.45);
+    spring(turn.bank, Math.max(-0.25, Math.min(0.25, ((hd.x - hx0) / Math.max(1e-3, sec)) * 2.5)), 3, sec);
+    world.warp.rotation.set(hd.y, hd.x, 0);
+    world.space.group.rotation.set(hd.y * 0.6, hd.x * 0.6, 0);
+    // a planet comes up out of the distance on the kick that starts a phrase (or after a long breakdown),
+    // one at a time, and passes by at the speed of the flight
+    world.sincePlanet += sec * live;
+    if (!world.planets.active && live > 0.5 && ((L.beat && beat.kicks % 32 === 0 && world.sincePlanet > 12) || world.sincePlanet > 45)) {
+      world.planets.launch();
+      world.sincePlanet = 0;
+    }
+    world.planets.update(sec * flight * 2.6, sec);
+    world.stars.u.uPx.value = app.view.dpr || 1;
+    world.stars.u.uBright.value = 0.55 + 0.25 * glow;
+    world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: 0.55 + 0.25 * beat.energy, nebula: (0.8 + 0.5 * live * beat.energy) * (0.6 + 0.4 * glow) * (0.5 + 0.5 * ck), stretch: storm * 0.6 });
+    // the warp: a slow drift in the calm and the breakdowns, streaming faster as it builds, every kick a
+    // the warp: one even stream of light paced by the tempo, a jump on a drop (the Warp slider scales it)
+    const warpK = Math.max(0, Math.min(2, user.warp ?? 1));
+    const wGoal = held ? 0.25 : intro ? 0.5 : (kickless ? 0.4 : 1) * (2.5 + 5.5 * tempo) * 2.2 * (0.6 + 0.4 * motion) + 24 * storm;
+    warpSpeed += (wGoal - warpSpeed) * Math.min(1, sec * 0.8);
+    warpTravel += sec * warpSpeed * warpK;
+    const wu = world.wu;
+    wu.uTravel.value = warpTravel;
+    wu.uLen.value = (0.35 + 0.08 * warpSpeed) * (0.5 + 0.5 * warpK);
+    wu.uGain.value = (0.3 + 0.12 * live) * Math.min(1.5, warpK) * (0.6 + 0.4 * glow);
+    wu.uWidth.value = 1.6 * (app.view.dpr || 1);
+    wu.uRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
+    world.warp.visible = warpK > 0.01;
+    // the halo follows the relic's size, swells with the kick, tinted with the palette
+    const hs = holder.scale.x * 1.35;
+    world.halo.scale.setScalar(hs * 1.5);
+    world.halo.material.color.setRGB(...tint(0.55, 0.75, 1, 0.7));
+    world.halo.material.opacity = (0.1 + 0.06 * live * beat.energy) * (0.6 + 0.4 * glow);
 
     const aspect = camera.aspect;
     camera.fov = aspect < 1 ? (2 * Math.atan(Math.tan((32 * Math.PI) / 360) / Math.max(0.5, aspect)) * 180) / Math.PI : 32;
     camera.updateProjectionMatrix();
     camera.position.set(Math.sin(clock * 0.06) * 0.25, Math.sin(clock * 0.045) * 0.15, 4.6 - beat.thump * 0.1 * motion);
+    camera.up.set(Math.sin(turn.bank.x), Math.cos(turn.bank.x), 0);
     camera.lookAt(0, 0, 0);
     st.renderer.toneMapping = THREE.NeutralToneMapping;
     st.renderer.toneMappingExposure = 1;

@@ -1,113 +1,173 @@
-// Canopy V2 (sketch): a real UV party canopy stretched over you. A star-shaped sheet of fabric, pinned
-// at its points and sagging between them, painted in Canopy's fluorescent inks: bands with black
-// keylines flowing outward from the centre like lights in a tunnel, each band keeping the ink set it
-// was born with. The bass billows it, every kick sends a ripple out through the cloth and steps the
-// bands, the pads sway it, the hats split the bands finer, each band lights with its own part of the
-// spectrum, and a drop floods every band at once. Pause: it hangs small and still.
-import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js";
-import { createAccents } from "../core/accents.js";
+// Canopy V2 (draft 5): a sunset at sea, after the "Future Prophecy" sleeve and K.U.R.O.'s "Charm". The sky
+// of fire orange, magenta and violet cloud streaks raying out from the horizon, floating and billowing like
+// clouds, and a soft cloud deck drifting overhead; the sun in the middle, its lower edge touching the
+// water, the horizon round it burning orange; a real sea of rolling waves below, mirror-like far off and
+// dark near, reflecting the sky, with the sun's path of glitter running down the water toward us.
+// The music: every kick swells the sun and flashes its glitter path; the bass lifts the swell; the hats
+// make the glitter sparkle (re-seeded on the sixteenths); the clouds float at the track's tempo; pads
+// and leads warm the sky; a drop floods the light. Pause: the clouds and the waves slow to a drift.
+import { threeStage, createBeat, freeScene } from "../gfx/three-stage.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
 
-const INKS = [
-  [[20, 255, 185], [40, 70, 255], [255, 35, 175]],
-  [[150, 45, 255], [255, 40, 190], [175, 255, 30]],
-  [[40, 70, 255], [255, 125, 20], [175, 255, 30]],
-  [[255, 110, 25], [25, 235, 215], [55, 80, 255]],
-  [[30, 205, 255], [150, 45, 255], [20, 255, 185]],
-  [[255, 35, 175], [255, 225, 35], [40, 70, 255]],
-  [[255, 45, 80], [30, 205, 255], [150, 45, 255]],
-  [[175, 255, 30], [40, 70, 255], [255, 35, 175]],
-];
-const RING_N = 6; // ripple fronts in flight
-
 const VS = /* glsl */ `
-uniform float uT, uPoints, uSag, uBillow, uSway, uScale;
-uniform vec4 uRip[${RING_N}]; // front radius, strength, -, -
-varying vec3 vP;
-varying vec2 vPol;
-float edgeR(float a) {
-  // the star outline: pinned at the points, cut in between in soft scallops
-  float k = 0.5 + 0.5 * cos(a * uPoints);
-  return 1.0 - 0.2 * (1.0 - pow(k, 0.7));
-}
+varying vec2 vUv;
 void main() {
-  vec2 q = position.xy;
-  float r = length(q);
-  float a = atan(q.y, q.x);
-  float er = edgeR(a);
-  float rn = r / er; // 0 at the centre, 1 at the outline
-  vPol = vec2(rn, a);
-  // the cloth hangs from its points and its centre ring: it sags between the points and toward the rim
-  float pin = pow(0.5 + 0.5 * cos(a * uPoints), 3.0);
-  float z = -uSag * (rn * rn) * (1.0 - 0.75 * pin) - uSag * 0.35 * sin(3.14159 * rn) * (1.0 - pin);
-  // the bass billows it in slow broad swells; the pads sway it round
-  z += uBillow * (sin(a * 2.0 + uT * 0.7) * 0.5 + sin(rn * 5.0 - uT * 1.1) * 0.5) * rn * (1.0 - 0.6 * pin);
-  z += uSway * sin(a * 3.0 - uT * 0.4 + rn * 2.0) * rn;
-  // every kick: a ripple runs out through the cloth
-  for (int i = 0; i < ${RING_N}; i++) {
-    float d = (rn - uRip[i].x) / 0.07;
-    z += uRip[i].y * exp(-d * d) * (0.35 + 0.65 * rn);
-  }
-  vec3 p = vec3(q * uScale, z * uScale);
-  vP = p;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
 const FS = /* glsl */ `
-uniform float uT, uPoints, uFlow, uBands, uKey, uGlow, uFlood, uSat, uLamp;
-uniform float uSpec[24];
-uniform vec3 uInk[24];
-uniform float uSetOf[64]; // ink set of each band ring (wraps)
-uniform vec3 uEye;
-varying vec3 vP;
-varying vec2 vPol;
-float specAt(float x) {
-  float f = clamp(x, 0.0, 1.0) * 23.0;
-  int i = int(min(22.0, floor(f)));
-  return mix(uSpec[i], uSpec[i + 1], f - float(i));
+precision highp float;
+uniform vec2 uRes;
+uniform float uT, uTravel, uDrift, uWave, uPortal, uSwell, uKick, uBass, uHats, uEnergy, uLive, uGlow, uSat, uZoom;
+uniform float uDrop, uWarm, uMotion, uSixteenth, uBillow, uSail, uRoll, uPitch;
+varying vec2 vUv;
+const float HOR = -0.16;                  // the horizon
+const float FOC = 1.6;                    // focal length (screen units)
+const vec2 SUN = vec2(0.0, HOR + 0.032);  // the sun, its lower edge in the water
+
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  return s;
+}
+
+// the sky: cloud streaks raying out from the horizon's centre, streaming outward with the tempo and
+// floating: the whole field drifts sideways and billows (a slow warp that never stops changing)
+vec3 sky(vec2 p) {
+  vec2 d = p - vec2(0.0, HOR);
+  float r = length(d) + 1e-3;
+  float a = atan(d.x, max(d.y, 0.0) + 0.02);
+  float lr = log(r);
+  vec2 bw = vec2(vn(vec2(a * 2.2 + uDrift * 0.5, lr * 1.4 + uBillow * 0.03)), vn(vec2(a * 2.2 + 7.1, lr * 1.4 - uDrift * 0.4 - uBillow * 0.025))) - 0.5;
+  float n = fbm(vec2(a * 4.0 + uDrift * 0.3 + bw.x * 1.1, lr * 1.5 - uTravel + bw.y * 0.9));
+  float n2 = fbm(vec2(a * 9.0 + 3.0 - uDrift * 0.45 + bw.y * 1.4, lr * 2.3 - uTravel * 1.3 + bw.x));
+  float hgt = clamp((p.y - HOR) / 1.2, 0.0, 1.0);
+  vec3 deep = vec3(0.09, 0.05, 0.3), violet = vec3(0.4, 0.15, 0.68), magenta = vec3(0.86, 0.17, 0.6), fire = vec3(1.0, 0.34, 0.07), haze = vec3(0.97, 0.86, 0.96);
+  vec3 c = mix(violet, deep, smoothstep(0.3, 1.0, hgt));
+  c = mix(c, magenta, smoothstep(0.42, 0.66, n2) * 0.7);
+  c = mix(c, fire, smoothstep(0.5, 0.76, n + 0.12 * (1.0 - hgt)) * (0.55 + 0.45 * uWarm));
+  c += vec3(1.0, 0.6, 0.35) * pow(smoothstep(0.62, 0.9, n), 2.0) * 0.35;
+  c = mix(c, haze, exp(-hgt * 10.0) * 0.6);
+  // a cloud deck overhead, in perspective, floating toward us and across; lit from below by the low sun
+  float dy = p.y - HOR;
+  vec3 dir = normalize(vec3(p.x, dy, FOC));
+  vec2 xz = dir.xz / max(dir.y, 0.02) * 0.45 + vec2(uDrift * 0.2, uSail * 0.12); // passing over us as we sail
+  float dn = fbm(xz * 1.1 + vec2(vn(xz * 0.5 + uBillow * 0.02), vn(xz * 0.5 - uBillow * 0.02)) * 1.6);
+  float cl = smoothstep(0.52, 0.8, dn) * smoothstep(0.06, 0.3, dy);
+  float lit = exp(-abs(p.x - SUN.x) * 0.9) * (1.0 - smoothstep(0.0, 1.0, dy));
+  vec3 under = mix(vec3(0.22, 0.08, 0.36), vec3(1.0, 0.42, 0.32), lit * (0.5 + 0.5 * uWarm));
+  c = mix(c, under, cl * 0.55);
+  return c;
+}
+
+// the sun as it sets: a sharp disc, a little flattened by the air near the horizon, deep gold with its
+// rim darker and redder (limb darkening) and its lower edge reddest, where it meets the sea; a warm glow
+// round it, and the sunset burning along the horizon either side. The kick only warms the glow a little
+vec4 sun(vec2 p) {
+  vec2 d = p - SUN;
+  d.y /= 0.86;
+  float r = length(d);
+  float R = 0.05;
+  float aa = fwidth(r) * 1.2 + 1e-4;
+  float disc = smoothstep(R + aa, R - aa, r);
+  float mu = sqrt(max(0.0, 1.0 - (r / R) * (r / R)));
+  float low = clamp((SUN.y + R * 0.86 - p.y) / (2.0 * R * 0.86), 0.0, 1.0);
+  vec3 core = mix(vec3(1.0, 0.52, 0.16), vec3(1.0, 0.86, 0.58), pow(mu, 0.55));
+  core = mix(core, vec3(0.98, 0.32, 0.1), smoothstep(0.5, 1.0, low) * 0.7);
+  core *= 1.05 + 0.1 * uSwell + 0.25 * uDrop;
+  float up = max(p.y - HOR, 0.0);
+  vec3 c = vec3(1.0, 0.62, 0.32) * exp(-r / (R * 1.8)) * (0.32 + 0.1 * uSwell + 0.06 * uPortal);
+  c += vec3(1.0, 0.45, 0.28) * exp(-r / (R * 6.0)) * (0.16 + 0.05 * uSwell);
+  c += vec3(1.0, 0.36, 0.1) * exp(-up / 0.045) * exp(-abs(p.x) / 0.5) * (0.45 + 0.3 * uWarm);
+  c += vec3(1.0, 0.22, 0.42) * exp(-up / 0.16) * exp(-abs(p.x) / 1.1) * (0.16 + 0.1 * uWarm);
+  // the disc covers the glow and the sky behind it, so its colours stay true
+  return vec4(mix(c, core, disc), disc);
+}
+
+vec3 heaven(vec2 p) {
+  vec4 s = sun(p);
+  return sky(p) * (0.55 + 0.25 * uLive) * (1.0 - s.a) + s.rgb;
+}
+
+// the sea's surface slope at a point (world units, camera one unit above the water): eight swells from
+// different directions, longer ones slower (deep-water waves), and a fine chop; waves finer than a pixel
+// fade out so the far sea is a clean mirror
+vec2 slope(vec2 xz, float foot) {
+  vec2 g = vec2(0.0);
+  float amp = (0.6 + 0.8 * uBass * uMotion);
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    float ang = 1.3 + fi * 2.39996 * 0.42 + sin(fi * 3.1) * 0.5;
+    vec2 D = vec2(cos(ang), sin(ang));
+    float k = 1.6 * pow(1.45, fi);
+    float A = 0.011 / pow(1.38, fi);
+    float sp = sqrt(9.8 * k) * 0.35;
+    float fade = smoothstep(1.6, 0.4, k * foot);
+    g += D * (A * k * cos(dot(D, xz) * k - uWave * sp + fi * 1.7)) * fade * amp;
+  }
+  // chop: the gradient of a small noise, also faded with distance
+  float e = 0.03;
+  vec2 cq = xz * 9.0 + vec2(uWave * 0.6, -uWave * 0.9);
+  float c0 = vn(cq), cx = vn(cq + vec2(e * 9.0, 0.0)), cz = vn(cq + vec2(0.0, e * 9.0));
+  g += vec2(cx - c0, cz - c0) / e * 0.006 * smoothstep(1.2, 0.2, 60.0 * foot) * (0.7 + 0.6 * uBass);
+  return g;
+}
+
 void main() {
-  float rn = vPol.x;
-  if (rn > 1.0) discard;
-  float a = vPol.y;
-  // bands flow outward; each keeps the ink set it was born with
-  float s = rn * uBands - uFlow;
-  float k = floor(s);
-  float f = s - k;
-  int ki = int(mod(k, 64.0));
-  float set = uSetOf[ki];
-  // the gores between the points: alternate inks of the band's set
-  float gx = (a / 6.2831853) * uPoints * 2.0;
-  float gore = floor(gx);
-  int gi = int(mod(gore + k + 30.0, 3.0));
-  vec3 ink = uInk[int(set) * 3 + gi];
-  // black keylines between the bands and along the seams, a hairline at any size
-  float fw = fwidth(s);
-  float key = smoothstep(0.0, fw * 1.5, f - uKey) * smoothstep(0.0, fw * 1.5, 1.0 - uKey - f);
-  float gw = fwidth(gx);
-  float gd = min(fract(gx), 1.0 - fract(gx));
-  float seamLine = 1.0 - smoothstep(gw * 0.6, gw * 1.8, gd);
-  // each band lights with its part of the spectrum (bass at the centre, air at the rim)
-  float band = specAt(rn * 0.95 + 0.02);
-  float lit = 0.22 + 0.78 * clamp(band * 1.6, 0.0, 1.0);
-  lit = mix(lit, 1.0, uFlood);
-  // the cloth: a UV lamp below lights the folds, the fluorescent ink glows on its own
-  vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
-  vec3 V = normalize(uEye - vP);
-  if (dot(n, V) < 0.0) n = -n;
-  vec3 Ldir = normalize(vec3(0.75 * cos(uT * 0.2), 0.75 * sin(uT * 0.2), -1.0));
-  float diff = max(0.0, dot(n, -Ldir));
-  float fold = 0.12 + 0.88 * pow(diff, 1.8);
-  float grey = dot(ink, vec3(0.299, 0.587, 0.114));
-  ink = mix(vec3(grey), ink, uSat);
-  vec3 col = ink * (fold * uLamp * 1.4 + lit * uGlow * 0.55) * (0.35 + 0.65 * lit);
-  // a glow inside each band toward its leading edge, like the lights in a tunnel
-  col *= 0.7 + 0.6 * smoothstep(0.0, 1.0, f);
-  col *= key * (1.0 - seamLine * 0.9);
-  // the rim: a black hem
-  col *= smoothstep(1.0, 0.985, rn);
-  gl_FragColor = vec4(col, 1.0);
+  vec2 p0 = (vUv - 0.5) * 2.0;
+  float asp = uRes.x / uRes.y;
+  p0.x *= asp;
+  // the boat: the bow rises and falls once a bar and rolls gently every two (a few thousandths, so the
+  // horizon breathes rather than sways)
+  float cr = cos(uRoll), sr = sin(uRoll);
+  vec2 q0 = vec2(p0.x, p0.y - HOR);
+  p0 = vec2(cr * q0.x + sr * q0.y, -sr * q0.x + cr * q0.y) + vec2(0.0, HOR + uPitch);
+  vec2 p = SUN + (p0 - SUN) / uZoom;
+  vec3 c;
+  if (p.y >= HOR) {
+    c = heaven(p);
+  } else {
+    // the sea, seen from one unit above it: each pixel's ray meets the water, the waves tilt the surface,
+    // and it reflects the sky (Fresnel: a mirror at a glance far off, dark and deep looking down)
+    float dy = HOR - p.y;
+    vec3 dir = normalize(vec3(p.x, -dy, FOC));
+    float t = 1.0 / -dir.y;
+    vec2 xz = dir.xz * t;
+    float foot = length(fwidth(xz));
+    xz.y += uSail; // sailing toward the sun: the sea flows toward us
+    vec2 g = slope(xz, foot);
+    vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+    vec3 R = reflect(dir, n);
+    R.y = max(R.y, 0.004);
+    vec2 pr = vec2(R.x / R.z * FOC, HOR + R.y / R.z * FOC);
+    float fr = 0.02 + 0.98 * pow(1.0 - max(dot(n, -dir), 0.0), 5.0);
+    vec3 refl = heaven(pr);
+    vec3 deep = vec3(0.04, 0.018, 0.1) + vec3(0.12, 0.04, 0.2) * max(0.0, n.x * 0.5 + 0.5) * 0.25;
+    c = mix(deep, refl, clamp(fr * 1.15, 0.0, 1.0));
+    // the sun's path of glitter: sharp highlights where a wave faces the sun, brightest on the kick,
+    // sparkling with the hats
+    vec3 S = normalize(vec3(SUN.x, SUN.y - HOR, FOC));
+    float sd = max(dot(R, S), 0.0);
+    float spark = 0.8 + 0.3 * step(0.55, h21(floor(xz * 40.0) + uSixteenth)) * uHats;
+    float glit = (pow(sd, 1400.0) * 7.0 * spark + pow(sd, 220.0) * 0.1) * (0.35 + 0.65 * smoothstep(0.0, 0.12, dy));
+    vec3 gold = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.78, 0.5), smoothstep(0.0, 0.5, dy));
+    c += gold * glit * (0.75 + 0.3 * uKick + 0.15 * uEnergy * uLive);
+    // haze where the sea meets the sky
+    c = mix(c, vec3(0.95, 0.7, 0.8), exp(-dy * 45.0) * 0.35);
+  }
+  c *= uGlow;
+  c += vec3(1.0, 0.6, 0.4) * uDrop * 0.05 * exp(-length(p - SUN) * 2.0);
+  float lum = dot(c, vec3(0.3, 0.55, 0.15));
+  c = max(vec3(0.0), mix(vec3(lum), c, uSat));
+  gl_FragColor = vec4(c, 1.0);
 }`;
 
 export function createCanopyV2(app) {
@@ -115,79 +175,34 @@ export function createCanopyV2(app) {
   let st = null;
   let world = null;
   const beat = createBeat();
-  const accents = createAccents();
-  const flavour = createFlavour({ sat: [0.86, 0.78, 0.58], satDefault: 1 });
-  const look = { glow: 1, pixel: 1, zoom: 1, spin: 1, folds: 0, trail: 1, motion: 1, morph: 1, color: 1, depth: 1 };
-  const rip = [];
-  for (let i = 0; i < RING_N; i += 1) rip.push({ r: 9, s: 0 });
-  let ripNext = 0;
-  const sm = { scale: { x: 0.5, v: 0 }, billow: 0.05, sway: 0.03, flow: 0, bands: 7, spin: 0, flood: 0 };
+  const flavour = createFlavour({ sat: [0.9, 0.85, 0.3], satDefault: 1 });
+  const look = { glow: 1, pixel: 1, zoom: 1, spin: 1, folds: 0, trail: 0, motion: 1, morph: 1, color: 1, depth: 1 };
+  let wake = app.audio.el.paused ? 0 : 1;
   let clock = 0;
-  let wake = 0;
-  let setCounter = 0;
-  const setOf = new Float32Array(64);
-  let bornK = null;
-  let trackSet = 0;
-  const camState = { a: 0 };
+  let travel = 0;
+  let drift = 0;
+  let wave = 0;
+  let billow = 0;
+  let sail = 0;
+  let storm = 0;
+  let swell = 0;
 
   threeStage(app).then((stage) => {
     if (!alive || !stage) return;
     st = stage;
     const { THREE } = stage;
-    const U = {
-      uT: { value: 0 },
-      uPoints: { value: 6 },
-      uSag: { value: 0.45 },
-      uBillow: { value: 0.05 },
-      uSway: { value: 0.03 },
-      uScale: { value: 1 },
-      uRip: { value: Array.from({ length: RING_N }, () => new THREE.Vector4(9, 0, 0, 0)) },
-      uFlow: { value: 0 },
-      uBands: { value: 7 },
-      uKey: { value: 0.06 },
-      uGlow: { value: 1 },
-      uFlood: { value: 0 },
-      uSat: { value: 1 },
-      uLamp: { value: 0.6 },
-      uSpec: { value: new Float32Array(24) },
-      uInk: { value: new Float32Array(24 * 3) },
-      uSetOf: { value: setOf },
-      uEye: { value: new THREE.Vector3() },
-    };
-    INKS.forEach((set, i) => set.forEach((c, j) => c.forEach((v, k) => (U.uInk.value[(i * 3 + j) * 3 + k] = (v / 255) ** 2.2))));
-    const geo = new THREE.CircleGeometry(1.0, 320, 0, Math.PI * 2);
-    // more rings: a circle geometry is a fan; use a fine polar grid instead
-    const R = 200;
-    const A = 384;
-    const pos = new Float32Array((R + 1) * (A + 1) * 3);
-    const idx = [];
-    for (let i = 0; i <= R; i += 1) {
-      for (let j = 0; j <= A; j += 1) {
-        const r = (i / R) ** 1.15;
-        const a = (j / A) * Math.PI * 2;
-        const o = (i * (A + 1) + j) * 3;
-        pos[o] = r * Math.cos(a);
-        pos[o + 1] = r * Math.sin(a);
-        pos[o + 2] = 0;
-        if (i < R && j < A) {
-          const p = i * (A + 1) + j;
-          idx.push(p, p + 1, p + A + 2, p, p + A + 2, p + A + 1);
-        }
-      }
-    }
-    geo.dispose();
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, side: THREE.DoubleSide, toneMapped: false });
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.frustumCulled = false;
-    const holder = new THREE.Group();
-    holder.add(mesh);
     const scene = new THREE.Scene();
-    scene.add(holder);
-    const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 50);
-    world = { THREE, scene, camera, holder, mesh, U };
+    const U = {
+      uRes: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uTravel: { value: 0 }, uDrift: { value: 0 }, uWave: { value: 0 }, uKick: { value: 0 }, uPortal: { value: 0.5 }, uSwell: { value: 0 },
+      uBass: { value: 0 }, uHats: { value: 0 }, uEnergy: { value: 0 }, uLive: { value: 0 }, uGlow: { value: 1 }, uSat: { value: 1 }, uZoom: { value: 1 },
+      uDrop: { value: 0 }, uWarm: { value: 0.5 }, uMotion: { value: 1 }, uSixteenth: { value: 0 }, uBillow: { value: 0 }, uSail: { value: 0 }, uRoll: { value: 0 }, uPitch: { value: 0 },
+    };
+    const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, depthTest: false, depthWrite: false, toneMapped: false });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    quad.frustumCulled = false;
+    scene.add(quad);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    world = { THREE, scene, camera, U };
     if (window.xylon) window.xylon.canopyV2 = world;
     resize();
     st.show(true);
@@ -196,18 +211,11 @@ export function createCanopyV2(app) {
   function resize() {
     if (!st || !world) return;
     st.size(app.view);
-    world.camera.aspect = app.view.width / Math.max(1, app.view.height);
-    world.camera.updateProjectionMatrix();
-  }
-
-  function newSet() {
-    setCounter += 1;
-    return (trackSet + Math.floor(setCounter / 3)) % INKS.length;
   }
 
   function frame(L) {
     if (!world || !alive) return;
-    const { camera, holder, U } = world;
+    const { U } = world;
     const dt = app.frameDt;
     const sec = Math.min(0.1, dt / 60);
     const paused = app.audio.el.paused;
@@ -216,77 +224,57 @@ export function createCanopyV2(app) {
     wake += ((held ? 0 : 1) - wake) * Math.min(1, (held ? 0.05 : 0.035) * dt);
     const rest = Math.max(app.rest, 1 - wake);
     const live = 1 - rest;
-    clock += sec * (0.25 + 0.75 * live);
     beat.update(L, sec, rest);
-    accents.update(dt, !paused || intro, rest * 0.7);
     flavour.blend(Math.min(1, 0.06 * dt));
-    driveLook(look, app.lookUser, L, { dynamic: app.lookDynamic, rest, punch: beat.thump, variant: "swarm" });
-    const motion = Math.max(0.2, Math.min(2, look.motion));
+    driveLook(look, app.lookUser, L, { dynamic: app.lookDynamic, rest, punch: Math.max(0, beat.thump), variant: "swarm" });
+    const motion = Math.max(0.2, Math.min(2, look.motion || 1));
+    const spin = Math.max(0, Math.min(2, look.spin ?? 1));
+    clock += sec;
+    const beatLen = Math.max(0.25, L.beatLen || 0.43);
+    const kickless = (L.sinceKick == null ? 9 : L.sinceKick) > 1.5;
+    if (beat.drop) storm = 1;
+    storm = Math.max(0, storm - sec * 0.6);
 
-    // size: small and hanging in the pause, wide in the calm, flooding past the edges at the peaks
-    const goal = (0.55 + live * (0.35 + 0.55 * beat.energy * beat.energy)) * (0.6 + 0.4 * look.zoom);
-    spring(sm.scale, goal, 2.2, sec);
-    // kicks: a ripple out through the cloth, the bands step outward
-    if (L.beat && live > 0.5) {
-      const r = rip[ripNext];
-      ripNext = (ripNext + 1) % RING_N;
-      r.r = 0;
-      r.s = (0.05 + 0.09 * beat.energy) * beat.amp * motion;
-      sm.flowKick = (sm.flowKick || 0) + 1;
-    }
-    for (const r of rip) {
-      r.r += sec * (0.9 + 0.8 * beat.energy);
-      r.s *= Math.exp(-sec * 1.6);
-    }
-    // the bands flow outward, surging on each kick and settling between
-    const surge = Math.exp(-(L.sinceKick == null ? 9 : L.sinceKick) / 0.12);
-    sm.flow += sec * (0.12 + live * (0.25 + 1.6 * surge * beat.on) * (0.6 + 0.6 * beat.energy)) * motion;
-    // the hats split the bands finer, the calm opens them wide
-    const bandsGoal = 5 + 6 * Math.min(1, (L.hats || 0) * 1.3) * live + 3 * beat.energy * live;
-    sm.bands += (bandsGoal - sm.bands) * Math.min(1, sec * 0.6);
-    // bands newly born at the centre take the ink set of this moment
-    const kNow = Math.floor(0 * sm.bands - sm.flow);
-    if (bornK === null) {
-      for (let k = kNow; k < kNow + 64; k += 1) setOf[((k % 64) + 64) % 64] = trackSet;
-      bornK = kNow;
-    }
-    while (bornK > kNow) {
-      bornK -= 1;
-      setOf[((bornK % 64) + 64) % 64] = newSet();
-    }
-    sm.billow += ((0.02 + live * (0.04 + 0.14 * (L.bass || 0))) * motion - sm.billow) * Math.min(1, sec * 4);
-    sm.sway += ((0.02 + live * 0.06 * (L.pad || 0)) * motion - sm.sway) * Math.min(1, sec * 1.5);
-    const dropGoal = beat.drop ? 1 : 0;
-    sm.flood = Math.max(dropGoal, sm.flood * Math.exp(-sec * 1.2));
-    sm.spin += sec * (0.02 + 0.06 * live * (look.spin || 0)) * (1 + surge * 0.5);
+    // tempo: the sky streams outward and the clouds float at the track's pace (Spin scales the float);
+    // half pace in a breakdown, a drift when paused. The waves roll on, slower when paused
+    const pace = held ? 0.06 : intro ? 0.15 : live * (kickless ? 0.5 : 1) + 0.06;
+    travel += (sec / (beatLen * 16)) * pace * (1 + 2 * storm);
+    drift += (sec / (beatLen * 8)) * pace * (0.4 + 0.6 * spin) * (1 + storm);
+    // the clouds billow (change shape) at the Morph rate
+    billow += sec * Math.max(0.25, Math.min(2, look.morph || 1)) * (held ? 0.3 : 0.5 + 0.5 * live) * 1.6;
+    // sailing toward the sun at the track's pace: about two boat lengths a beat
+    sail += (sec / beatLen) * 0.32 * pace * (0.6 + 0.4 * motion) * (1 + storm);
+    wave += sec * (held ? 0.35 : 0.6 + 0.4 * live) * (0.7 + 0.3 * motion);
+    // the kick: the sun swells and its glitter path flashes, at once, and both fall back inside the beat
+    swell += (Math.max(0, beat.thump) - swell) * Math.min(1, sec * (beat.thump > swell ? 16 : 3));
 
+    U.uRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
     U.uT.value = clock;
-    U.uScale.value = sm.scale.x * 1.55;
-    U.uBillow.value = sm.billow;
-    U.uSway.value = sm.sway;
-    U.uSag.value = 0.62 - 0.12 * live * beat.energy;
-    for (let i = 0; i < RING_N; i += 1) U.uRip.value[i].set(rip[i].r, rip[i].s, 0, 0);
-    U.uFlow.value = sm.flow % 64;
-    U.uBands.value = sm.bands;
-    U.uKey.value = 0.05 + 0.04 * (1 - beat.energy);
-    for (let b = 0; b < 24; b += 1) U.uSpec.value[b] = accents.values[b] * (0.25 + 0.75 * live);
-    U.uFlood.value = sm.flood * 0.8;
-    U.uGlow.value = (0.55 + 0.25 * live + 0.35 * beat.thump) * Math.min(1.6, look.glow);
-    U.uSat.value = Math.min(1.2, 0.5 + 0.5 * look.color);
-    U.uLamp.value = 0.75 + 0.15 * live;
-    holder.rotation.z = sm.spin;
-
-    // the camera lies below, looking up; it drifts and leans so the cloth's sag and folds read
-    camState.a += sec * (0.05 + 0.08 * live);
-    const lean = 0.5 + 0.2 * Math.sin(camState.a * 0.7);
-    camera.position.set(Math.sin(camState.a) * lean, Math.cos(camState.a * 0.8) * lean * 0.7, -2.1 + beat.thump * 0.06 * live);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(0, 0, 0.6);
-    U.uEye.value.copy(camera.position).applyMatrix4(holder.matrixWorld.clone().invert());
-    const r = st.renderer;
-    r.toneMapping = world.THREE.NoToneMapping;
-    r.shadowMap.enabled = false;
-    r.render(world.scene, camera);
+    U.uTravel.value = travel;
+    U.uDrift.value = drift;
+    U.uWave.value = wave;
+    U.uBillow.value = billow;
+    U.uSail.value = sail;
+    // the bow on the bar, the roll over two, locked to the beat clock; still when paused
+    const bars = ((beat.kicks || 0) + Math.max(0, Math.min(0.999, L.beatPhase || 0))) / 4;
+    U.uPitch.value = (0.006 * Math.sin(bars * Math.PI * 2) + 0.003 * Math.sin(clock * 0.37)) * (0.3 + 0.7 * live) * motion;
+    U.uRoll.value = (0.005 * Math.sin(bars * Math.PI) + 0.002 * Math.sin(clock * 0.23)) * (0.3 + 0.7 * live) * motion;
+    U.uPortal.value = (0.35 + 0.65 * beat.energy) * live + (held ? 0.25 : intro ? 0.35 : 0) + storm * 0.6;
+    U.uSwell.value = swell * live * motion;
+    U.uKick.value = Math.max(0, beat.thump) * live * motion;
+    U.uBass.value = (L.bass || 0) * live;
+    U.uHats.value = (L.hats || 0) * live;
+    U.uEnergy.value = beat.energy;
+    U.uLive.value = live;
+    U.uWarm.value = Math.min(1, 0.3 + 0.5 * (L.pad || 0) + 0.4 * (L.lead || 0) * live + 0.3 * beat.energy);
+    U.uDrop.value = storm;
+    // the glitter re-seeds on the sixteenth notes of the beat clock, so it sparkles in time
+    U.uSixteenth.value = Math.floor(((beat.kicks || 0) + Math.max(0, Math.min(0.999, L.beatPhase || 0))) * 4);
+    U.uMotion.value = motion;
+    U.uGlow.value = Math.max(0.4, Math.min(1.8, look.glow || 1));
+    U.uSat.value = Math.max(0, Math.min(2, look.color ?? 1)) * (0.85 + 0.15 * flavour.cur.satMul);
+    U.uZoom.value = Math.max(0.6, Math.min(1.6, look.zoom || 1)) * (1 + 0.008 * swell * live * motion);
+    st.renderer.render(world.scene, world.camera);
   }
 
   return {
@@ -296,8 +284,6 @@ export function createCanopyV2(app) {
     play() {},
     track(index, first) {
       flavour.setTrack(app.tracks.list[index], index, first);
-      trackSet = index % INKS.length;
-      if (first) bornK = null;
     },
     key() {
       return null;

@@ -41,7 +41,11 @@ uniform vec3 uBend;
 uniform float uColOff;
 uniform float uLift;
 uniform float uCurl;
+uniform float uWrapOpen; // V2: 0 wrapped into a closed lantern ball (the pause), 1 the open sheet
+uniform vec2 uBound;
+uniform vec3 uLampQ;
 varying vec3 vQ;
+varying float vWrapLit;
 const float PI = 3.14159265;
 // the rows shift the columns sideways (the zigzag); returns the shift and its slope along y
 float rowShift(float y, out float dS) {
@@ -90,7 +94,29 @@ void main() {
   float r0 = (cx - uWave.x) / (1.7 * uPer.x);
   float r1 = (cx - uWave.z) / (1.7 * uPer.x);
   float lift = (uWave.y * exp(-r0 * r0) + uWave.w * exp(-r1 * r1)) * uPer.x * uLift;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(x, y, h + curl + lift, 1.0);
+  vec3 flatP = vec3(x, y, h + curl + lift);
+  vWrapLit = 1.0;
+  if (uWrapOpen < 0.999) {
+    // closed: the pleated sheet wraps round into a lantern, its columns round the axis, its rows closing
+    // toward the poles, the pleats standing out from the ball; it unrolls from the middle out on play
+    float Wx = max(uBound.x, 1e-3);
+    float Wy = max(uBound.y, 1e-3);
+    float Rb = 0.5 * (Wx / PI + Wy / 1.35);
+    float ph = clamp(x / Wx, -1.0, 1.0) * PI * 0.97;
+    float th = clamp(y / Wy, -1.0, 1.0) * 1.35;
+    vec3 nb = vec3(cos(th) * sin(ph), sin(th), cos(th) * cos(ph));
+    float Sb = clamp(0.55 / Rb, 1.0, 6.0); // the paused packet is small: the lantern is shown at a readable size
+    vec3 ball = (vec3(0.0, 0.0, -Rb) + nb * (Rb + h * 0.8)) * Sb;
+    float ax = abs(x) / Wx;
+    float k = clamp(uWrapOpen * 1.8 - ax * 0.8, 0.0, 1.0);
+    k = k * k * (3.0 - 2.0 * k);
+    flatP = mix(ball, flatP, k);
+    flatP.z += sin(PI * k) * 0.35 * Rb * ax;
+    // the ball's own light: lit toward the lamp, falling into shade round its back
+    float lb = max(0.0, dot(nb, normalize(uLampQ - ball)));
+    vWrapLit = mix(1.0, 0.28 + 0.95 * lb + 0.35 * pow(1.0 - abs(nb.z), 3.0), 1.0 - k);
+  }
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(flatP, 1.0);
 }`;
 
 const FS3 = /* glsl */ `
@@ -125,11 +151,15 @@ uniform vec4 uShape;     // x: curved creases (0 a sharp zigzag, 1 a soft wave),
 uniform vec3 uMicro;     // fine pleats on every face: count, slope, how much the high bands deepen them
 uniform float uHMax;     // the tallest a fold can stand: the march starts there
 uniform float uShadow;   // how dark the folds' shadows fall
+uniform float uWrapOpen;
 uniform float uRich;     // 0 the first inks, 1 Portal's lessons (print voicing, dichroic turn, gradients, lit glass)
 uniform vec2 uGrad;      // the gradients' spread: wide and soft in the calm, tight when the music drives (x the sheet, y its phase)
 uniform vec4 uCol[80];   // each column, worked out once a frame: steepness, where its strip starts, its high band, the kick wave on it
 uniform vec3 uEye;   // the eye in the sheet's frame
 uniform vec3 uLampQ; // the lamp in the sheet's frame
+uniform float uIri;   // V2: how far the paper's hue turns with the angle it is seen at
+uniform float uEdgeT; // V2: light running along the outline
+varying float vWrapLit;
 varying vec3 vQ;
 const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -227,12 +257,16 @@ void main() {
   vec2 fq = fwidth(P.xy);
   float pxq = max(max(fq.x, fq.y), 1e-5);
   float micro = smoothstep(2.0, 5.0, uPer.x / (2.0 * uMicro.x) / pxq); // fine pleats only where they stay sharp
+  // the wrapped lantern has no fine pleats: its mesh carries none, and the eye's ray is in the flat frame
+  micro *= smoothstep(0.9, 1.0, uWrapOpen);
   float fwt = 0.0;
   // the mesh is the sheet without its fine pleats; they stand on it as Fold's own relief. A short march
   // along the eye's ray through that relief finds the point Fold's rays would, so a pleat hides the facet
   // behind it exactly as in Fold
   float mhMax = uMicro.y * (0.35 + uMicro.z) * micro * uPer.x / (4.0 * uMicro.x);
-  if (mhMax > 0.004 * uPer.x) { // pleats too shallow to hide anything need no march
+  // (and none while wrapped into the ball: the eye's ray is in the flat sheet's frame, so the march would
+  // land on the wrong pleats and blot dark patches over the lantern)
+  if (mhMax > 0.004 * uPer.x && uWrapOpen > 0.97) { // pleats too shallow to hide anything need no march
     vec3 Ve = normalize(ro - P);
     vec3 M = vec3(P.xy, max(sheetH(P.xy, 0.0), 0.0));
     float tTop = mhMax * 1.05 / max(Ve.z, 0.12);
@@ -265,7 +299,7 @@ void main() {
   gx -= uBend.x * sin(bArg) * 0.32 * sin(P.x * 0.8);
   gy += uBend.x * uBend.y * cos(bArg) * (0.6 + 0.4 * cos(P.x * 0.8));
   vec3 n = normalize(vec3(-gx, -gy, 1.0));
-  bool wall = P.z < F.h - 0.02 * uPer.x; // the ray came in under the paper's cut edge
+  bool wall = uWrapOpen > 0.97 && P.z < F.h - 0.02 * uPer.x; // the ray came in under the paper's cut edge
 
   // one lamp hanging over the sheet; the folds cast shadows across each other
   vec3 Ls = lampQ - P;
@@ -284,7 +318,9 @@ void main() {
       vec3 Q = P0 + Ld * s;
       sh = min(sh, clamp(14.0 * (Q.z - sheetH(Q.xy, 0.0)) / s + 0.25, 0.0, 1.0));
     }
-    sh = mix(1.0, sh, uShadow);
+    // the march follows the flat sheet, so while it is wrapped into the lantern ball it would throw
+    // shadows in the wrong places: no traced shadows until the sheet has opened out
+    sh = mix(1.0, sh, uShadow * smoothstep(0.85, 1.0, uWrapOpen));
   }
   float spec = pow(max(dot(n, normalize(Ld + V)), 0.0), 60.0) * sh;
   vec2 toSun = P.xy - lampQ.xy;
@@ -337,6 +373,12 @@ void main() {
     neonC = mix(neonC, mix(mix(acc, A, 0.3), vec3(1.0), 0.3), uRich);
   }
   face *= 1.0 + F.wv * 0.9 * k; // the kick wave lights the faces it passes
+  // V2 colour: the kick wave turns the hue of the faces it passes, the fine pleats alternate their inks,
+  // a loud column turns its own way, and the paper is iridescent, its hue turning with the angle it is seen at
+  float side = step(0.5, fract(F.u));
+  face = mix(face, hueTurn(face, 0.55 * side - 0.25), 0.55 * micro * clamp(F.mh / (0.01 * uPer.x), 0.0, 1.0));
+  face = hueTurn(face, F.wv * 1.3 + (F.band - 0.4) * 0.6 * sin(F.col * 2.3));
+  face = hueTurn(face, uIri * (1.0 - clamp(dot(n, V), 0.0, 1.0)) * 2.2);
 
   // creases: dark hairline valleys and row folds; ridges and strip edges catch the lamp
   float dv = min(F.fc, 1.0 - F.fc) / fwc;
@@ -356,9 +398,12 @@ void main() {
   float ridge = plateau ? 0.0 : clamp(1.0 - dr / 0.9, 0.0, 1.0);
   float topLine = F.top < 0.999 ? clamp(1.0 - abs(F.ti - F.top) / (2.0 * fwc) / 0.8, 0.0, 1.0) : 0.0;
   float sparkle = step(1.0 - uGlint * 0.45, hash(vec2(F.col, floor(ry * 2.0)) + floor(uTwinkle * 9.0)));
-  face += neonC * (ridge * (uNeon * (0.25 + 0.9 * near) * (0.4 + 0.6 * sh) + sparkle * 1.6) + topLine * 0.5 * uNeon);
+  // the ridges shimmer: their hairline runs through the set's hues along its length
+  vec3 ridgeC = hueTurn(neonC, 1.2 * sin(P.y * 2.1 - uEdgeT * 1.7 + F.col * 0.9));
+  face += ridgeC * (ridge * (uNeon * (0.25 + 0.9 * near) * (0.4 + 0.6 * sh) + sparkle * 1.6) + topLine * 0.5 * uNeon);
   // a fold standing in front of another: a crisp dark contour, so the layers read
-  face *= 1.0 - 0.85 * smoothstep(5.0, 12.0, fwt / pxq);
+  // (not while wrapped: in the ball the pleats turn edge-on and this would blot them with dark patches)
+  face *= 1.0 - 0.85 * smoothstep(5.0, 12.0, fwt / pxq) * smoothstep(0.9, 1.0, uWrapOpen);
 
   // the paper's edge: its cut face where the ray came in under it, and a fine bright rim
   if (wall) face = shade * 0.7;
@@ -370,6 +415,14 @@ void main() {
   float rimC = max(clamp(1.0 - ecPx / 1.2, 0.0, 1.0), open ? clamp(1.0 - dv / 1.2, 0.0, 1.0) : 0.0);
   float rimR = clamp(1.0 - erPx / 1.2, 0.0, 1.0);
   face += wall ? vec3(0.0) : neonC * max(rimC, rimR) * 0.5;
+  // V2 edges: a second contour a few pixels inside the rim, in another ink, with light running along it
+  // in dashes on each kick, so the outline reads as a cut edge with a printed border
+  float inPx = min(ecPx, erPx);
+  float rim2 = (1.0 - smoothstep(0.0, 1.0, abs(inPx - 4.0))) * (open || ecPx < erPx ? 1.0 : 1.0);
+  float runAlong = 0.5 + 0.5 * sin((P.y + F.col * uPer.x) * 9.0 - uEdgeT * 6.0);
+  vec3 rimInk = hueTurn(mix(uInkC, uInkA, 0.4), 0.9);
+  face += wall ? vec3(0.0) : rimInk * rim2 * (0.25 + 0.75 * runAlong) * uNeon * 0.9;
+  face *= vWrapLit;
   float inside = clamp(min(ecPx, erPx) + 0.5, 0.0, 1.0);
 
   vec3 o = face * uGlow;
@@ -418,6 +471,9 @@ uniform vec2 uGrad;      // the gradients' spread: wide and soft in the calm, ti
 uniform vec4 uCol[80];   // each column, worked out once a frame: steepness, where its strip starts, its high band, the kick wave on it
 uniform vec3 uEye;   // the eye in the sheet's frame
 uniform vec3 uLampQ; // the lamp in the sheet's frame
+uniform float uIri;   // V2: how far the paper's hue turns with the angle it is seen at
+uniform float uEdgeT; // V2: light running along the outline
+varying float vWrapLit;
 varying vec3 vQ;
 const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -624,6 +680,9 @@ export function createFoldV2(app) {
     for (const [name, type, size] of SPEC) if (!size && type !== "float") U[name].value = new THREE[{ vec2: "Vector2", vec3: "Vector3", vec4: "Vector4" }[type]]();
     U.uEye = { value: new THREE.Vector3(0, 0, CAMERA) };
     U.uLampQ = { value: new THREE.Vector3(0, 0, 0.75) };
+    U.uWrapOpen = { value: 0 };
+    U.uIri = { value: 0.15 };
+    U.uEdgeT = { value: 0 };
     U.uColOff = { value: 4 };
     U.uLift = { value: 0.5 };
     U.uCurl = { value: 0.5 };
@@ -657,7 +716,9 @@ export function createFoldV2(app) {
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
     // the folds stand in front of one another: a depth pass first, then each pixel is shaded once, for
     // the fold you see (the shading is the costly part)
-    const depthMat = new THREE.ShaderMaterial({ vertexShader: VS3, fragmentShader: FS3_DEPTH, uniforms: U, side: THREE.DoubleSide, colorWrite: false });
+    // the depth pass sits a hair behind the colour pass, so the two never fight over the same pixel (they did
+    // on the wrapped lantern, where the ball's math rounds slightly differently in the two programs)
+    const depthMat = new THREE.ShaderMaterial({ vertexShader: VS3, fragmentShader: FS3_DEPTH, uniforms: U, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
     const mat = new THREE.ShaderMaterial({ vertexShader: VS3, fragmentShader: FS3, uniforms: U, side: THREE.DoubleSide, toneMapped: false, depthWrite: false, depthFunc: THREE.LessEqualDepth });
     const pre = new THREE.Mesh(geo, depthMat);
     pre.frustumCulled = false;
@@ -695,6 +756,9 @@ export function createFoldV2(app) {
     world.camera.aspect = app.view.width / Math.max(1, app.view.height);
   }
 
+  let wrapOpen = 0;
+  let camCalm = 0;
+  let edgeKick = 0;
   function render3d(lk) {
     if (!world) return;
     const { THREE, camera, mesh, tilt, geo } = world;
@@ -720,13 +784,23 @@ export function createFoldV2(app) {
     camera.fov = (2 * Math.atan(halfV / CAMERA) * 180) / Math.PI;
     camera.updateProjectionMatrix();
     const sway = 1 - rest;
-    camera.position.set(Math.sin(idleT * 0.05) * 0.16 * sway, Math.sin(idleT * 0.037) * 0.1 * sway, CAMERA);
+    // V2: calm music draws the camera back so the sheet sits at ease in the frame; it comes in as it builds
+    const calmGoal = audio.paused ? 0 : 1 - Math.min(1, sm.heat * 1.4);
+    camCalm += (calmGoal - camCalm) * Math.min(1, (app.frameDt / 60) * 0.35);
+    const camD = CAMERA * (1 + 0.55 * camCalm);
+    camera.position.set(Math.sin(idleT * 0.05) * 0.16 * sway, Math.sin(idleT * 0.037) * 0.1 * sway, camD);
     camera.lookAt(0, 0, 0);
     world.scene.updateMatrixWorld();
     U.uEye.value.copy(camera.position);
     mesh.worldToLocal(U.uEye.value);
     // V2: the paper's curl and the kick wave's lift are real height (half the curl the light shows)
     U.uCurl.value = 0.5;
+    // V2: wrapped into a lantern in the pause, unrolling as it plays
+    const wantOpen = audio.paused ? 0 : 1;
+    wrapOpen += (wantOpen - wrapOpen) * Math.min(1, (app.frameDt / 60) * (wantOpen ? 0.9 : 1.4));
+    U.uWrapOpen.value = wrapOpen;
+    U.uIri.value = 0.12 + 0.18 * (1 - rest);
+    U.uEdgeT.value = idleT + edgeKick;
     U.uLift.value = 0.55 * Math.min(1.5, lk.motion);
     st.renderer.toneMapping = THREE.NoToneMapping;
     st.renderer.shadowMap.enabled = false;
@@ -737,6 +811,7 @@ export function createFoldV2(app) {
     const dt = app.frameDt;
     const sec = dt / 60;
     idleT += sec;
+    if (L.beat && !audio.paused) edgeKick += 0.5; // V2: light runs along the outline on each kick
     const paused = audio.paused;
     const intro = paused && !!app.intro;
     const moving = !paused || intro;
@@ -833,7 +908,7 @@ export function createFoldV2(app) {
         // each bar: the lamp cuts to a new place, the sheet takes a new pose, the waves turn round
         if (kickBeats % 4 === 0) {
           sunGoal = sunA + (1.2 + hash01(kickBeats, 81) * 1.5) * (hash01(kickBeats, 82) > 0.5 ? 1 : -1) * cue;
-          const tAmt = (0.14 + heat * 0.22) * cue * 1.5; // V2: real folds hold up at steeper poses
+          const tAmt = (0.05 + heat * 0.3) * cue * 1.5; // V2: steep poses at the peaks, almost level in the calm
           tiltGoalX = (hash01(kickBeats, 83) - 0.5) * 2 * tAmt;
           tiltGoalY = (hash01(kickBeats, 84) - 0.5) * 2 * tAmt;
           waveDir = -waveDir;
@@ -896,8 +971,9 @@ export function createFoldV2(app) {
     chev += (chevGoal - chev) * Math.min(1, 0.05 * dt * look.morph);
     microN += (microGoal - microN) * Math.min(1, 0.08 * dt);
     angle += (angleGoal - angle) * Math.min(1, 0.2 * dt);
-    tiltX += (tiltGoalX - tiltX) * Math.min(1, (hold ? 0.05 : 0.16) * dt);
-    tiltY += (tiltGoalY - tiltY) * Math.min(1, (hold ? 0.05 : 0.16) * dt);
+    // V2: the new pose is glided into over a couple of seconds, never snapped
+    tiltX += (tiltGoalX - tiltX) * Math.min(1, (hold ? 0.05 : 0.025) * dt);
+    tiltY += (tiltGoalY - tiltY) * Math.min(1, (hold ? 0.05 : 0.025) * dt);
     sunA += (sunGoal - sunA) * Math.min(1, 0.22 * dt);
     // the lead bends the zigzag, its pitch most of all
     const skewGoal = (0.3 + sm.lead * 1.1 + Math.abs(lv.leadPitch - 0.5) * 0.4) * look.morph * skewSign;
@@ -982,7 +1058,8 @@ export function createFoldV2(app) {
     const perY = perX * rowRatio;
     const bandW = Math.max(perX * 2, Math.min(sheetN * perX * 0.5, halfW * 1.1));
     const depth = (intro ? 0.85 + (L.pulse || 0) * 0.3 : 0.5 + sm.sub * 1.15 + sm.pop * 0.1) * look.depth * (hold ? 1.15 : 1) * (1 + 0.25 * (1 - cover) * (1 - rest)) * HEIGHT; // a folded-up sheet stands steeper
-    const wavePos = (wv) => wv.dir * (-bandW - 2 * perX + (wv.age * (2 * bandW + 4 * perX)) / (lv.beatLen * 0.6));
+    // the kick's wave starts already on the sheet (not off its edge), so the hit lands on the kick frame
+    const wavePos = (wv) => wv.dir * (-0.7 * bandW + (wv.age * (2 * bandW + 4 * perX)) / (lv.beatLen * 0.6));
     const waveE = (wv) => wv.e * Math.exp(-wv.age * 1.8) * (1 - rest);
     // fine pleats: deeper with the intensity and the air; each column's own high band deepens it further
     const microSlope = (0.1 + 0.2 * hs + sm.air * 0.5) * Math.min(1.5, look.depth) * (1 - sceneRest * 0.3);

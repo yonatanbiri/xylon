@@ -8,6 +8,8 @@ export function driveLook(look, user, levels, { dynamic, rest, punch, variant })
     Object.assign(look, user);
     return;
   }
+  // values Dynamic doesn't move (a look's own sliders) pass straight through
+  Object.assign(look, user);
   const live = 1 - rest;
   const heat = levels.intensity * live;
   const kick = levels.kick || 0;
@@ -32,4 +34,12 @@ export function driveLook(look, user, levels, { dynamic, rest, punch, variant })
   look.morph = clamp(user.morph * (0.5 + live * (0.16 + lead * 0.55 + heat * 0.32)), 0.2, 2.2);
   look.color = clamp(user.color * (0.48 + live * (0.16 + (levels.treble || 0) * 0.6 + lead * 0.4)), 0, 2.6);
   look.depth = clamp(user.depth * (0.5 + live * (0.14 + kick * 0.5 + bass * 0.28 + heat * 0.2)), 0, 2);
+  // Relic V2's own sliders: the core burns with the bass, the warp streams with the drive, the chrome
+  // darkens and the crystals grow as the music heats up (slow movers only, so nothing flickers)
+  if (variant === "relic") {
+    look.core = clamp(user.core * (0.55 + live * (0.2 + bass * 0.45 + heat * 0.4)), 0, 2);
+    look.warp = clamp(user.warp * (0.5 + live * (0.3 + (levels.drive || 0) * 0.4 + heat * 0.45)), 0, 2);
+    look.chrome = clamp(user.chrome * (0.85 + live * (heat * 0.3 + lead * 0.15)), 0, 2);
+    look.facets = clamp(user.facets * (0.88 + live * heat * 0.3), 0.5, 1.5);
+  }
 }
