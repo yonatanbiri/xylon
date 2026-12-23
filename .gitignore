@@ -8,3 +8,7 @@ __pycache__/
 .claude/
 .wrangler/
 worker/.wrangler/
+# album covers gathered for reference only (not ours to publish)
+covers/
+# reference images (cover art, comparison sheets): local only
+analysis/refs/
