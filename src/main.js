@@ -4,7 +4,7 @@ import { watchPage, log } from "./core/log.js";
 import { createApp } from "./core/app.js";
 import { DEFAULT_LOOK, lookById } from "./looks/index.js";
 import { hydrateIcons } from "./ui/icons.js";
-import { $ } from "./ui/dom.js";
+import { $, bodyState } from "./ui/dom.js";
 import { createChrome } from "./ui/chrome.js";
 import { createTransport } from "./ui/transport.js";
 import { createTimeline } from "./ui/timeline.js";
@@ -59,6 +59,10 @@ try {
   const resume = JSON.parse(sessionStorage.getItem(RESUME_KEY) || "null");
   sessionStorage.removeItem(RESUME_KEY);
   if (resume && resume.t > 0) {
+    // already started in this tab: a reload never brings the start screen back. Paused stays paused,
+    // with its controls on hover (their play button is the click the browser needs for sound)
+    app.intro = 0;
+    bodyState("live", true);
     const apply = () => {
       audioEl.currentTime = resume.t;
       log("resume", { pos: Math.round(resume.t), playing: resume.playing });
