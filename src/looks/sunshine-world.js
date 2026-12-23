@@ -436,9 +436,9 @@ diffuseColor.rgb = fc * (1.0 - shade * 0.9);`
 }
 
 // ---------- speakers: shaped like the cover, working like an Evo 6 ----------
-// The cover's cabinet: a tall, plain black box (the scan tints its blacks green; they are black) with a fine vertical rib; two sharp square
-// horns across the top, a mid cone with a small tweeter beside it, two big woofers, a plain lower body.
-// The metal is painted like the cover's: lime-gold cones and horns with coral bands and rims, high gloss.
+// The cover's cabinet: a plain black box (the scan tints its blacks green; they are black) with a fine
+// vertical rib, two horn boxes on top, a mid cone and a tweeter ring under them, two big woofers below.
+// The metal is painted in the cover's colours (sampled, below), high gloss.
 // Each driver does the job of its part of a Funktion-One Evo 6 system: the woofers are the bass
 // enclosures (below 85 Hz: the kick's body and the sub), the mid cone the Evo 6E's 15" mid-bass
 // (85-220 Hz: the kick's punch and the rolling bass), the horns its 10" mid (220 Hz-4 kHz, with the phase
@@ -451,7 +451,7 @@ function driverGeometry(THREE, R, depth = 0.3, ridges = 7) {
   pts.push(new THREE.Vector2(0.0001, -0.16 * R));
   for (let i = 1; i <= 6; i += 1) {
     const a = (i / 6) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(Math.sin(a) * 0.24 * R, -0.16 * R - (1 - Math.cos(a)) * 0.12 * R));
+    pts.push(new THREE.Vector2(Math.sin(a) * 0.24 * R, -0.16 * R - (1 - Math.cos(a)) * 0.08 * R));
   }
   for (let i = 1; i <= 36; i += 1) {
     const t = i / 36;
@@ -464,36 +464,41 @@ function driverGeometry(THREE, R, depth = 0.3, ridges = 7) {
   return g;
 }
 
-// a square horn with sharp corners: four walls flaring from a square throat (z = -depth) to the square
-// mouth (z = 0); the flare opens late, like an exponential horn
-function squareHornGeometry(THREE, mouth, throat, depth, flare = 2.2) {
-  const steps = 18;
-  const across = 6;
+// a horn: a wide rectangular mouth (z = 0) flaring back to a round throat (z = -depth), the flare
+// opening late like an exponential horn; uv.y runs throat (0) to mouth (1). The mouth keeps sharp corners.
+function hornGeometry(THREE, mouthW, mouthH, throatR, depth, flare = 2.2) {
+  const hw = mouthW / 2;
+  const hh = mouthH / 2;
+  const corner = Math.atan2(hh, hw);
+  const angles = [];
+  const n = 96;
+  for (let i = 0; i < n; i += 1) angles.push((i / n) * Math.PI * 2);
+  for (const a of [corner, Math.PI - corner, Math.PI + corner, 2 * Math.PI - corner]) angles.push(a);
+  angles.sort((a, b) => a - b);
+  angles.push(angles[0] + Math.PI * 2);
+  const steps = 22;
   const pos = [];
   const uv = [];
   const idx = [];
-  let base = 0;
-  for (let side = 0; side < 4; side += 1) {
-    for (let k = 0; k <= steps; k += 1) {
-      const sk = k / steps;
-      const half = (throat + (mouth - throat) * Math.pow(sk, flare)) / 2;
-      const z = -depth * (1 - sk);
-      for (let j = 0; j <= across; j += 1) {
-        const t = -1 + (2 * j) / across;
-        const xy = [[t * half, half], [half, -t * half], [-t * half, -half], [-half, t * half]][side];
-        pos.push(xy[0], xy[1], z);
-        uv.push(j / across, sk);
-      }
-    }
-    for (let k = 0; k < steps; k += 1) {
-      for (let j = 0; j < across; j += 1) {
-        const a = base + k * (across + 1) + j;
-        const b = a + across + 1;
-        idx.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-    }
-    base += (steps + 1) * (across + 1);
+  const cols = angles.length;
+  for (let k = 0; k <= steps; k += 1) {
+    const sk = k / steps;
+    const f = Math.pow(sk, flare);
+    const z = -depth * (1 - sk);
+    angles.forEach((a, j) => {
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const m = 1 / Math.max(Math.abs(c) / hw, Math.abs(sn) / hh); // out to the rectangle
+      pos.push(c * (throatR + (m - throatR) * f), sn * (throatR + (m - throatR) * f), z);
+      uv.push(j / (cols - 1), sk);
+    });
   }
+  for (let k = 0; k < steps; k += 1)
+    for (let j = 0; j < cols - 1; j += 1) {
+      const a = k * cols + j;
+      const b = a + cols;
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
@@ -502,33 +507,44 @@ function squareHornGeometry(THREE, mouth, throat, depth, flare = 2.2) {
   return g;
 }
 
-// the cover's speaker metal: lime-gold, with coral where the cover shows it. A gradient along the
-// part's v: for a cone, coral in a band partway out and at the rim, the dome paler; for a horn, coral
-// toward the mouth, where the cover's horns catch the pink light
-const LIME = 0xe4f066;
-const CORAL = 0xff9a88;
+// the cover's speaker metal, sampled from the cover (both scans, the scan's black point taken out, then
+// each part's colours clustered): an olive gold on the cones (#b7ad42 lit, #918338 in shade), a lime olive
+// on the mid (#bdb53c), salmon coral rims (#cd8b5f), coral red in the horn throats (#954d31), the tweeter
+// ring a touch greener (#a5a643). The base colours below are set, by measuring renders the same way, so
+// that under the studio reflection and the scene's light they render those tones. Paint runs along the part's v (centre or throat 0, rim or mouth 1):
+// a woofer has a coral ring round its dust cap; a mid a thin coral edge; a horn goes coral red in the throat
+// and paler toward the mouth.
+const GOLD = 0xe8ee5a;
+const GOLD_PALE = 0xf4e6a6;
+const LIME = 0xb0c048;
+const CORAL = 0xffc890;
+const CORAL_DEEP = 0xc85a3a;
 function coverMetal(THREE, kind, opts) {
-  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.78, clearcoat: 1, ...opts });
-  const u = { uLime: { value: new THREE.Color(LIME) }, uCoral: { value: new THREE.Color(CORAL) } };
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.6, clearcoat: 1, ...opts });
+  const u = { uGold: { value: new THREE.Color(GOLD) }, uPale: { value: new THREE.Color(GOLD_PALE) }, uCoral: { value: new THREE.Color(CORAL) }, uDeep: { value: new THREE.Color(CORAL_DEEP) } };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vPartV;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPartV = uv.y;");
-    const paint =
-      kind === "cone"
-        ? `float t = vPartV;
-float band = smoothstep(0.5, 0.55, t) * (1.0 - smoothstep(0.64, 0.69, t));
-float rim = smoothstep(0.9, 0.95, t);
-vec3 metal = mix(uLime, uCoral, max(band * 0.9, rim * 0.75));
-metal = mix(metal, mix(uLime, vec3(1.0, 1.0, 0.82), 0.45), 1.0 - smoothstep(0.1, 0.15, t));`
-        : `float t = vPartV;
-vec3 metal = mix(uLime * 0.92, uCoral, smoothstep(0.5, 0.97, t) * 0.7);`;
+    const paint = {
+      woofer: `float t = vPartV;
+float capRing = smoothstep(0.135, 0.15, t) * (1.0 - smoothstep(0.3, 0.32, t));
+vec3 metal = mix(uGold, uCoral, capRing);
+metal = mix(metal, uPale, (1.0 - smoothstep(0.1, 0.135, t)) * 0.7);`,
+      mid: `float t = vPartV;
+vec3 metal = mix(uGold * vec3(0.86, 0.98, 0.8), uCoral, smoothstep(0.9, 0.97, t) * 0.85);
+metal = mix(metal, uPale, (1.0 - smoothstep(0.1, 0.135, t)) * 0.5);`,
+      horn: `float t = vPartV;
+vec3 metal = mix(uDeep, uGold, smoothstep(0.3, 0.56, t));
+metal = mix(metal, uPale, smoothstep(0.72, 1.0, t) * 0.45);`,
+    }[kind];
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vPartV;\nuniform vec3 uLime, uCoral;")
+      .replace("#include <common>", "#include <common>\nvarying float vPartV;\nuniform vec3 uGold, uPale, uCoral, uDeep;")
       .replace("#include <color_fragment>", `#include <color_fragment>\n${paint}\ndiffuseColor.rgb = metal;`);
   };
   mat.customProgramCacheKey = () => "xy-metal-" + kind;
+  mat.userData.u = u;
   return mat;
 }
 
@@ -544,13 +560,32 @@ function bulletGeometry(THREE, r, len) {
   return g;
 }
 
-// a square frame with bevelled edges, for a horn's mouth
-function squareFrameGeometry(THREE, inner, rim, depth) {
-  const o = inner / 2 + rim;
-  const shape = new THREE.Shape([new THREE.Vector2(-o, -o), new THREE.Vector2(o, -o), new THREE.Vector2(o, o), new THREE.Vector2(-o, o)]);
-  const i = inner / 2;
-  shape.holes.push(new THREE.Path([new THREE.Vector2(-i, -i), new THREE.Vector2(-i, i), new THREE.Vector2(i, i), new THREE.Vector2(i, -i)]));
-  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
+// a rectangular frame with bevelled edges, for a horn's mouth
+function rectFrameGeometry(THREE, innerW, innerH, rim, depth) {
+  const ox = innerW / 2 + rim;
+  const oy = innerH / 2 + rim;
+  const shape = new THREE.Shape([new THREE.Vector2(-ox, -oy), new THREE.Vector2(ox, -oy), new THREE.Vector2(ox, oy), new THREE.Vector2(-ox, oy)]);
+  const ix = innerW / 2;
+  const iy = innerH / 2;
+  shape.holes.push(new THREE.Path([new THREE.Vector2(-ix, -iy), new THREE.Vector2(-ix, iy), new THREE.Vector2(ix, iy), new THREE.Vector2(ix, -iy)]));
+  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 });
+}
+
+// a flat ring standing a little proud of the face, rounded at both edges (a tweeter's or a port's ring)
+function flatRingGeometry(THREE, r0, r1, height) {
+  const pts = [];
+  const e = Math.min(height, (r1 - r0) * 0.3);
+  for (let i = 0; i <= 6; i += 1) {
+    const a = (i / 6) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(r0 + e - Math.cos(a) * e, Math.sin(a) * height));
+  }
+  for (let i = 0; i <= 6; i += 1) {
+    const a = (i / 6) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(r1 - e + Math.sin(a) * e, Math.cos(a) * height));
+  }
+  const g = new THREE.LatheGeometry(pts, 64);
+  g.rotateX(Math.PI / 2);
+  return g;
 }
 
 // the fine vertical rib of the cabinets, as a normal map (uv in metres, 4 cm a rib)
@@ -579,18 +614,19 @@ function ribTexture(THREE) {
 }
 
 export function speakerMaterials(THREE) {
-  const metal = { metalness: 0.78, clearcoat: 1 };
+  const metal = { metalness: 0.6, clearcoat: 1 };
   return {
-    cabinet: new THREE.MeshPhysicalMaterial({ color: 0x0c0c0d, roughness: 0.4, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.24, envMapIntensity: 0.35, normalMap: ribTexture(THREE), normalScale: new THREE.Vector2(0.45, 0.45) }),
+    cabinet: new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, roughness: 0.46, metalness: 0.05, clearcoat: 0.3, clearcoatRoughness: 0.3, envMapIntensity: 0.15, normalMap: ribTexture(THREE), normalScale: new THREE.Vector2(0.24, 0.24) }),
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
-    // lime-gold frames and phase plugs, horn walls and cones painted like the cover's, coral rims
-    silver: new THREE.MeshPhysicalMaterial({ ...metal, color: LIME, roughness: 0.1, clearcoatRoughness: 0.04, envMapIntensity: 1.35, side: THREE.DoubleSide }),
-    horn: coverMetal(THREE, "horn", { roughness: 0.12, clearcoatRoughness: 0.05, envMapIntensity: 1.3, side: THREE.DoubleSide }),
-    cone: coverMetal(THREE, "cone", { roughness: 0.16, clearcoatRoughness: 0.06, envMapIntensity: 1.3, side: THREE.DoubleSide }),
-    coral: new THREE.MeshPhysicalMaterial({ ...metal, color: CORAL, roughness: 0.14, clearcoatRoughness: 0.08, envMapIntensity: 1.1 }),
-    coralDark: new THREE.MeshPhysicalMaterial({ ...metal, color: 0xc85a4c, roughness: 0.2, clearcoatRoughness: 0.1, envMapIntensity: 1.0 }),
-    rubber: new THREE.MeshPhysicalMaterial({ color: 0x0b0b0c, roughness: 0.42, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.3 }),
-    throat: new THREE.MeshStandardMaterial({ color: 0x040404, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }),
+    // gold horn frames, mid rims and phase plugs; the tweeter's greener ring; cones and horn walls painted
+    gold: new THREE.MeshPhysicalMaterial({ ...metal, color: GOLD, roughness: 0.14, clearcoatRoughness: 0.05, envMapIntensity: 1.7, side: THREE.DoubleSide }),
+    lime: new THREE.MeshPhysicalMaterial({ ...metal, color: LIME, roughness: 0.16, clearcoatRoughness: 0.05, envMapIntensity: 1.45, side: THREE.DoubleSide }),
+    horn: coverMetal(THREE, "horn", { roughness: 0.24, clearcoatRoughness: 0.05, envMapIntensity: 2.4, side: THREE.DoubleSide }),
+    woofer: coverMetal(THREE, "woofer", { roughness: 0.24, clearcoatRoughness: 0.06, envMapIntensity: 1.7, side: THREE.DoubleSide }),
+    mid: coverMetal(THREE, "mid", { roughness: 0.24, clearcoatRoughness: 0.06, envMapIntensity: 1.7, side: THREE.DoubleSide }),
+    coral: new THREE.MeshPhysicalMaterial({ ...metal, color: CORAL, roughness: 0.2, clearcoatRoughness: 0.08, envMapIntensity: 1.87, side: THREE.DoubleSide }),
+    coralDeep: new THREE.MeshPhysicalMaterial({ ...metal, color: CORAL_DEEP, roughness: 0.22, clearcoatRoughness: 0.1, envMapIntensity: 1.6 }),
+    throat: new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }),
   };
 }
 
@@ -608,82 +644,117 @@ function boxInMetres(THREE, w, h, d) {
   return g;
 }
 
-function makeSpeaker(THREE, mats, w, h, d) {
+// The cover's speakers, measured off both scans in woofer diameters (D): a cabinet 2.6 D wide and 2.9 D
+// tall; on top, two separate horn boxes, each 0.43 of the width, half a D tall, the horn mouth a wide
+// rectangle (about 2:1) round a round throat. The front is symmetrical (on the cover a dolphin hides one
+// side of each speaker, and the perspective skews the rest): two woofers side by side, their centres 1.39 D
+// under the top; above each a mid cone 0.56 D across, half a D under the top; a tweeter ring 0.26 D across
+// in each top corner, a quarter D under the top. Six circles; the two horns alike.
+export const SPEAKER = { w: 2.4, h: 2.64, d: 0.95, hornH: 0.5, hornD: 0.72 };
+const LAYOUT = {
+  left: { wooferRim: "gold" }, // its woofers' rims are gold on the cover
+  right: { wooferRim: "coral" },
+};
+
+function makeSpeaker(THREE, mats, layoutName) {
+  const { w, h, d, hornH, hornD } = SPEAKER;
+  const lay = LAYOUT[layoutName] || LAYOUT.right;
+  const D = 0.38 * w; // woofer diameter, rim included
   const group = new THREE.Group();
   const cones = [];
-  // the box without its front face; the baffle in front of it has square holes for the horns
-  const cab = new THREE.Mesh(boxInMetres(THREE, w, h, d), [mats.cabinet, mats.cabinet, mats.cabinet, mats.cabinet, mats.hidden, mats.cabinet]);
+  const cab = new THREE.Mesh(boxInMetres(THREE, w, h, d), mats.cabinet);
   cab.position.y = h / 2;
   group.add(cab);
   const front = d / 2;
-  const hs = w * 0.36; // horn mouth
-  const rim = 0.06;
-  const topY = h - 0.1 - rim - hs / 2;
-  const hornX = w * 0.23;
-  const baffle = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(w / 2, h), new THREE.Vector2(-w / 2, h)]);
-  for (const x of [-hornX, hornX]) {
-    const i = hs / 2;
-    baffle.holes.push(new THREE.Path([new THREE.Vector2(x - i, topY - i), new THREE.Vector2(x - i, topY + i), new THREE.Vector2(x + i, topY + i), new THREE.Vector2(x + i, topY - i)]));
-  }
-  const bg = new THREE.ExtrudeGeometry(baffle, { depth: 0.04, bevelEnabled: false });
-  const baffleMesh = new THREE.Mesh(bg, mats.cabinet);
-  baffleMesh.position.z = front - 0.04;
-  group.add(baffleMesh);
 
-  // a horn set into the baffle: bevelled silver frame, flare back into the box, dark throat, phase plug
-  const horn = (x, y, throat, plugR) => {
-    const depth = hs * 0.62;
-    const frame = new THREE.Mesh(squareFrameGeometry(THREE, hs, rim, 0.035), mats.silver);
+  // the horn boxes on top, flush with the front: a box without its front, a front plate with the mouth
+  // cut out, the gold frame, the flare back to a round throat with a coral red ring, a gold phase plug
+  const boxW = 0.43 * w;
+  const mouthW = boxW * 0.86;
+  const mouthH = hornH * 0.72;
+  const rim = 0.035;
+  const hornAt = (x, throatR, plugR) => {
+    const y = h + hornH / 2;
+    const boxMesh = new THREE.Mesh(boxInMetres(THREE, boxW, hornH, hornD), [mats.cabinet, mats.cabinet, mats.cabinet, mats.cabinet, mats.hidden, mats.cabinet]);
+    boxMesh.position.set(x, y, front - hornD / 2);
+    group.add(boxMesh);
+    const plate = new THREE.Shape([new THREE.Vector2(-boxW / 2, -hornH / 2), new THREE.Vector2(boxW / 2, -hornH / 2), new THREE.Vector2(boxW / 2, hornH / 2), new THREE.Vector2(-boxW / 2, hornH / 2)]);
+    plate.holes.push(new THREE.Path([new THREE.Vector2(-mouthW / 2, -mouthH / 2), new THREE.Vector2(-mouthW / 2, mouthH / 2), new THREE.Vector2(mouthW / 2, mouthH / 2), new THREE.Vector2(mouthW / 2, -mouthH / 2)]));
+    const plateMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(plate, { depth: 0.03, bevelEnabled: false }), mats.cabinet);
+    plateMesh.position.set(x, y, front - 0.03);
+    group.add(plateMesh);
+    const frame = new THREE.Mesh(rectFrameGeometry(THREE, mouthW, mouthH, rim, 0.025), mats.gold);
     frame.position.set(x, y, front);
     group.add(frame);
-    const flare = new THREE.Mesh(squareHornGeometry(THREE, hs, throat, depth, 2.1), mats.horn);
+    const depth = hornD - 0.1;
+    const flare = new THREE.Mesh(hornGeometry(THREE, mouthW, mouthH, throatR, depth, 2.0), mats.horn);
     flare.position.set(x, y, front);
     group.add(flare);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(throat, throat), mats.throat);
-    back.position.set(x, y, front - depth + 0.002);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(throatR * 1.02, throatR * 0.16, 10, 48), mats.coralDeep);
+    ring.position.set(x, y, front - depth + throatR * 0.1);
+    group.add(ring);
+    const back = new THREE.Mesh(new THREE.CircleGeometry(throatR * 1.05, 40), mats.throat);
+    back.position.set(x, y, front - depth - 0.002);
     group.add(back);
-    const plug = new THREE.Mesh(bulletGeometry(THREE, plugR, plugR * 2.2), mats.silver);
+    const plug = new THREE.Mesh(bulletGeometry(THREE, plugR, plugR * 2.6), mats.gold);
     plug.position.set(x, y, front - depth);
     group.add(plug);
   };
-  // the 10" mid horn (wider throat, a big phase plug) and the 1.4" high horn (a narrow throat)
-  horn(-hornX, topY, hs * 0.3, hs * 0.1);
-  horn(hornX, topY, hs * 0.16, hs * 0.06);
+  // the two horns alike (the Evo 6E's mid and high horns, as one pair)
+  hornAt(-0.265 * w, mouthH * 0.25, mouthH * 0.1);
+  hornAt(0.265 * w, mouthH * 0.25, mouthH * 0.1);
 
-  // a driver on the baffle: silver flange, coral rim, dark surround, the cone; it moves along z
-  const driver = (R, x, y, kind, depth = 0.3) => {
+  // a cone driver: the rim, then the cone that moves along z (its surround moves half as far)
+  const driver = (Rout, x, y, kind) => {
     const holder = new THREE.Group();
     holder.position.set(x, y, front);
-    const lift = depth * R + 0.02; // the cone's deepest point sits just in front of the baffle
-    const flange = new THREE.Mesh(new THREE.RingGeometry(R * 0.92, R * 1.1, 64), kind === "high" ? mats.silver : mats.coralDark);
-    flange.position.z = 0.004;
-    holder.add(flange);
-    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(R * 0.98, R * 0.07, 12, 72), mats.coral);
-    rimRing.position.z = 0.02 + R * 0.03;
+    const woofer = kind === "sub";
+    const R = Rout * (woofer ? 0.88 : 0.84); // the cone, inside the rim
+    const depth = woofer ? 0.34 : 0.46;
+    const lift = depth * R + 0.02;
+    // a deep dish, as the cover draws them: a short wall out from the cabinet to a rolled rim at the
+    // front, the cone recessed inside it; coral on the right speaker's woofers, gold elsewhere
+    const rimMat = woofer && lay.wooferRim === "coral" ? mats.coral : mats.gold;
+    const tube = (Rout - R) * 0.55;
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(Rout - tube * 0.6, Rout - tube * 0.3, lift, 72, 1, true), rimMat);
+    wall.rotation.x = Math.PI / 2;
+    wall.position.z = lift / 2;
+    holder.add(wall);
+    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(Rout - tube, tube, 14, 80), rimMat);
+    rimRing.position.z = lift;
     holder.add(rimRing);
-    const surround = new THREE.Mesh(new THREE.TorusGeometry(R * 0.885, R * 0.04, 10, 72), mats.rubber);
+    const surround = new THREE.Mesh(new THREE.TorusGeometry(R * 0.96, R * 0.045, 10, 72), mats.gold);
     surround.position.z = lift - 0.005;
     holder.add(surround);
-    const cone = new THREE.Mesh(driverGeometry(THREE, R, depth, kind === "high" ? 0 : 7), mats.cone);
+    const cone = new THREE.Mesh(driverGeometry(THREE, R, depth, woofer ? 9 : 5), woofer ? mats.woofer : mats.mid);
     cone.position.z = lift;
     holder.add(cone);
-    if (kind === "high") {
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(R * 0.2, 20, 12), mats.rubber);
-      dot.position.z = lift - 0.1 * R;
-      holder.add(dot);
-    }
     group.add(holder);
     cones.push({ cone, surround, R, lift, kind, x: 0, v: 0 });
   };
-  // the cover's layout under the horns: the mid cone with the small tweeter beside it, a little higher,
-  // then the two woofers side by side; below them the plain box
-  const midY = topY - hs / 2 - rim - 0.45;
-  driver(0.27, -w * 0.08, midY, "midbass", 0.32);
-  driver(0.12, w * 0.27, midY + 0.18, "high", 0.18);
-  const Rw = w * 0.205;
-  const wooferY = midY - 0.27 - 0.12 - Rw;
-  driver(Rw, -w * 0.245, wooferY, "sub", 0.34);
-  driver(Rw, w * 0.245, wooferY, "sub", 0.34);
+  // a flat ring with a dark middle and a small dome: the tweeter (gold-lime) and the small coral ring
+  const ringDriver = (Rout, x, y, mat, dome) => {
+    const holder = new THREE.Group();
+    holder.position.set(x, y, front);
+    const ring = new THREE.Mesh(flatRingGeometry(THREE, Rout * 0.46, Rout, Rout * 0.16), mat);
+    holder.add(ring);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(Rout * 0.47, 40), mats.throat);
+    hole.position.z = 0.003;
+    holder.add(hole);
+    if (dome) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(Rout * 0.17, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+      cap.rotation.x = Math.PI / 2;
+      cap.position.z = 0.004;
+      holder.add(cap);
+    }
+    group.add(holder);
+  };
+  const top = h;
+  for (const side of [-1, 1]) {
+    ringDriver((0.26 * D) / 2, side * 0.41 * w, top - 0.25 * D, mats.lime, true);
+    driver((0.56 * D) / 2, side * 0.25 * w, top - 0.48 * D, "midbass");
+    driver(D / 2, side * 0.25 * w, top - 1.39 * D, "sub");
+  }
   return { group, cones };
 }
 
@@ -808,8 +879,8 @@ export const STAGE = {
     { x: 2.25, z: -1.6 }, // magenta, in front of the right speaker
   ],
   speakers: [
-    { x: -3.7, z: -5.8, yaw: 0.32, scale: 0.88 },
-    { x: 3.5, z: -3.9, yaw: -0.36, scale: 1.0 },
+    { x: -3.7, z: -5.8, yaw: 0.32, scale: 1.0, layout: "left" },
+    { x: 3.5, z: -3.9, yaw: -0.36, scale: 1.1, layout: "right" },
   ],
 };
 
@@ -843,7 +914,8 @@ export function buildWorld(THREE, meta, bin, canvas) {
   // a studio for the speaker metal: dark grey room, white softboxes above and to the sides, a little of
   // the stage's pink low down, so silver reads as silver
   const studio = new THREE.Scene();
-  studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({ color: 0x46464e, side: THREE.BackSide })));
+  const studioRoom = new THREE.MeshBasicMaterial({ color: 0x74747a, side: THREE.BackSide });
+  studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), studioRoom));
   const box = (w, h, x, y, z, c) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
     m.position.set(x, y, z);
@@ -891,9 +963,11 @@ export function buildWorld(THREE, meta, bin, canvas) {
 
   // speakers: the cover's two cabinets
   const speakerMats = speakerMaterials(THREE);
-  for (const k of ["silver", "horn", "cone", "coral", "coralDark"]) speakerMats[k].envMap = studioRT.texture;
+  // all of the speaker reflects the neutral studio, the black cabinets too (the pink sky in their gloss
+  // turned them plum)
+  for (const k of ["cabinet", "gold", "lime", "horn", "woofer", "mid", "coral", "coralDeep"]) speakerMats[k].envMap = studioRT.texture;
   const speakers = STAGE.speakers.map((at) => {
-    const sp = makeSpeaker(THREE, speakerMats, 2.2, 4.4, 1.3);
+    const sp = makeSpeaker(THREE, speakerMats, at.layout);
     sp.group.position.set(at.x, 0, at.z);
     sp.group.rotation.y = at.yaw;
     sp.group.scale.setScalar(at.scale);

@@ -43,6 +43,23 @@ const BOUNCE = [
   [19, 2],
   [20, -1],
 ];
+// with no beat they float: the dance slows to half speed and each moves on long waves of eight beats in
+// its own way, so a breakdown never stands still. arms: how the arms move (wave: rise and fall together;
+// reach: one arm up to the sky, then the other; robot: held poses that change in quick eased steps; wide:
+// low and open); lift: arm height from low to high (radians from the T-pose); swing: forward; bend: the
+// elbows; side, twist: the torso's wave; look: up to the sky; spin: a slow turn (rad/s); rate: the wave's
+// speed; knees: how low it stands; hips: the hips' circle (cm)
+const FLOAT = [
+  { arms: "wave", lift: [-0.95, 1.2], swing: 0.55, bend: 0.55, side: 1.0, twist: 0.8, look: 0.45, spin: 0.22, rate: 1.0, knees: 0.12, hips: 4 }, // ice: tai chi
+  { arms: "reach", lift: [-1.05, 1.45], swing: 0.25, bend: 0.3, side: 0.65, twist: 0.5, look: 0.85, spin: -0.08, rate: 1.25, knees: 0.1, hips: 3 }, // yellow: reaches up
+  { arms: "robot", lift: [-0.75, 0.55], swing: 0.95, bend: 1.45, side: 0.35, twist: 1.1, look: 0.25, spin: 0, rate: 1.0, knees: 0.22, hips: 0 }, // mosaic: isolations
+  { arms: "wide", lift: [-0.55, 0.3], swing: 0.3, bend: 0.7, side: 0.8, twist: 0.6, look: 0.1, spin: 0.12, rate: 0.7, knees: 0.6, hips: 9 }, // camo: low and wide
+];
+const hash1 = (n) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
 // formations (metres). The circle: its centre, radius and each dancer's place around it, in the order
 // they already stand in, so nobody crosses on the way in. The couples: ice with yellow on the left, the
 // mosaic with magenta on the right, side by side and facing each other.
@@ -201,9 +218,9 @@ function load(app) {
     fetchData(`data/sunshine/sunshine.json?v=${V}`),
     fetchData(`data/sunshine/sunshine.bin?v=${V}`, "arrayBuffer"),
   ])
-    .then(([THREE, { buildWorld, STAGE }, meta, bin]) => {
+    .then(([THREE, { buildWorld, STAGE, SPEAKER }, meta, bin]) => {
       const world = buildWorld(THREE, meta, bin, canvas);
-      shared = { THREE, world, STAGE, canvas, meta, clips: rateClips(decodeClips(meta, bin), meta.anim.length) };
+      shared = { THREE, world, STAGE, SPEAKER, canvas, meta, clips: rateClips(decodeClips(meta, bin), meta.anim.length) };
       if (window.xylon) window.xylon.sunshine = shared; // debug handle
       log("sunshine-ready", { ms: Math.round(performance.now() - started), clips: meta.clips.length });
       return shared;
@@ -268,7 +285,8 @@ export function createSunshine(app) {
   let lastFrac = 0;
   let kickAmp = 1; // how hard the last kick hit, for the speakers
   let tod = DUSK;
-  let calm = 0; // 1 in a calm passage: dancers stay where they are and dance slowly
+  let calm = 0; // 1 in a calm passage: dancers dance slowly
+  let flow = 0; // 1 with no beat: they float (FLOAT), the formation drifts
   const cam = { pos: null, look: null };
 
   // walk mode (P): you stand on the dance floor and steer yourself, W A S D or the arrows to walk, the
@@ -321,6 +339,9 @@ export function createSunshine(app) {
       nod: new THREE.Quaternion(),
       axisX: new THREE.Vector3(1, 0, 0),
       axisY: new THREE.Vector3(0, 1, 0),
+      axisZ: new THREE.Vector3(0, 0, 1),
+      qa: new THREE.Quaternion(),
+      qb: new THREE.Quaternion(),
       idle: mk(),
       dance: mk(),
       old: mk(),
@@ -373,7 +394,93 @@ export function createSunshine(app) {
       out.z = at.z;
       out.yaw = Math.atan2(-at.x, 8 - at.z) * 0.55; // roughly toward the viewer, like the cover
     }
+    if (!paused && flow > 0.001) {
+      // floating: each drifts round its place on slow loops of its own, and turns slowly
+      const d = dancers[i];
+      out.x += flow * 0.5 * Math.sin(clock * 0.13 + i * 1.7);
+      out.z += flow * 0.4 * Math.sin(clock * 0.1 + i * 2.3 + 1);
+      out.yaw += d.spinYaw || 0;
+    }
     return out;
+  }
+
+  // no beat: the float layer on top of the slowed dance. The arms ease toward a pose of their own (slerped,
+  // so the dance still shows through), the torso waves, the head looks up, the knees settle low, the hips
+  // circle; all on long waves, each dancer its own way and speed
+  function floatLayer(d, i, body, w, beatLen, sec) {
+    const f = FLOAT[i % FLOAT.length];
+    const A = body.animated;
+    d.flowT = (d.flowT || i * 1.9) + ((sec * Math.PI * 2) / (beatLen * 8)) * f.rate * (0.92 + 0.05 * i);
+    d.spinYaw = (d.spinYaw || 0) + sec * f.spin * w;
+    const ph = d.flowT;
+    const s1 = Math.sin(ph);
+    const c1 = Math.cos(ph);
+    let liftL;
+    let liftR;
+    let swingL = f.swing * (0.5 + 0.5 * Math.sin(ph * 0.5 + 1));
+    let swingR = f.swing * (0.5 + 0.5 * Math.sin(ph * 0.5 + 2.2));
+    let bendL = f.bend * (0.6 + 0.4 * Math.sin(ph + 2));
+    let bendR = f.bend * (0.6 + 0.4 * Math.sin(ph + 0.6));
+    let side = s1;
+    let twist = Math.sin(ph * 0.7 + 0.5);
+    let look = 0.5 + 0.5 * Math.sin(ph * 0.5 - 1);
+    const mix = (a, b, t) => a + (b - a) * t;
+    if (f.arms === "wave") {
+      const t = 0.5 + 0.5 * Math.sin(ph - Math.PI / 2);
+      liftL = mix(f.lift[0], f.lift[1], t);
+      liftR = mix(f.lift[0], f.lift[1], 0.5 + 0.5 * Math.sin(ph - Math.PI / 2 - 0.5));
+    } else if (f.arms === "reach") {
+      liftL = mix(f.lift[0], f.lift[1], Math.pow(Math.max(0, s1), 1.4));
+      liftR = mix(f.lift[0], f.lift[1], Math.pow(Math.max(0, -s1), 1.4));
+      look = Math.max(0, Math.abs(s1)) * 0.9;
+    } else if (f.arms === "robot") {
+      // a new held pose every quarter wave, eased in over a third of it
+      const q = ph / (Math.PI / 2);
+      const k = Math.floor(q);
+      const e = Math.min(1, (q - k) / 0.33);
+      const t = e * e * (3 - 2 * e);
+      const pose = (n, j) => hash1(n * 7.31 + j * 1.93 + i * 17.7);
+      const at = (j) => mix(pose(k, j), pose(k + 1, j), t);
+      liftL = mix(f.lift[0], f.lift[1], at(1));
+      liftR = mix(f.lift[0], f.lift[1], at(2));
+      swingL = f.swing * at(3);
+      swingR = f.swing * at(4);
+      bendL = f.bend * at(5);
+      bendR = f.bend * at(6);
+      side = (at(7) - 0.5) * 1.6;
+      twist = (at(8) - 0.5) * 2;
+      look = at(9);
+    } else {
+      liftL = mix(f.lift[0], f.lift[1], 0.5 + 0.5 * s1);
+      liftR = mix(f.lift[0], f.lift[1], 0.5 - 0.5 * s1);
+    }
+    // the arms (the rig's rest is the T-pose: the left arm along +x, the right along -x, facing +z): up is a
+    // turn about z, forward about y; the elbow bends forward about y
+    const k = w * 0.7;
+    const arm = (bi, lift, swing, sign) => {
+      tmp.qa.setFromAxisAngle(tmp.axisZ, sign * lift);
+      tmp.qb.setFromAxisAngle(tmp.axisY, -sign * swing);
+      tmp.qa.multiply(tmp.qb);
+      A[bi].quaternion.slerp(tmp.qa, k);
+    };
+    arm(7, liftL, swingL, 1);
+    arm(11, liftR, swingR, -1);
+    tmp.qa.setFromAxisAngle(tmp.axisY, -bendL);
+    A[8].quaternion.slerp(tmp.qa, k);
+    tmp.qa.setFromAxisAngle(tmp.axisY, bendR);
+    A[12].quaternion.slerp(tmp.qa, k);
+    // the torso's wave over three spine bones, the head against it and up to the sky
+    for (const b of [1, 2, 3]) {
+      A[b].quaternion.multiply(tmp.qa.setFromAxisAngle(tmp.axisZ, side * f.side * 0.075 * w));
+      A[b].quaternion.multiply(tmp.qa.setFromAxisAngle(tmp.axisY, twist * f.twist * 0.08 * w));
+    }
+    A[5].quaternion.multiply(tmp.qa.setFromAxisAngle(tmp.axisZ, -side * f.side * 0.1 * w));
+    A[5].quaternion.multiply(tmp.qa.setFromAxisAngle(tmp.axisX, -look * f.look * 0.35 * w));
+    // low: the knees settle (a slow breath in it); the grounding keeps the feet down
+    const phi = (f.knees * 0.42 + 0.05 * (0.5 + 0.5 * c1)) * w;
+    for (const [b, kk] of BOUNCE) A[b].quaternion.multiply(tmp.qa.setFromAxisAngle(tmp.axisX, phi * kk));
+    body.hips.position.x += f.hips * s1 * w;
+    body.hips.position.z += f.hips * 0.6 * c1 * w;
   }
 
   function setForm(next) {
@@ -544,14 +651,17 @@ export function createSunshine(app) {
       // new places only while the music drives; in a calm passage everyone stays put
       if (calm < 0.2 && sm.energy > 0.45 && kicks - formKicks >= 32 && kicks % 16 === 0) setForm(SEQUENCE[formStep++ % SEQUENCE.length]);
     }
-    orbit += sec * (0.08 + 0.14 * sm.energy) * live * (1 - calm);
+    orbit += sec * ((0.08 + 0.14 * sm.energy) * (1 - calm) + 0.07 * flow) * live;
 
     // ---- dancers ----
     const hopGoal = !paused && (L.section === SECTION.full || L.section === SECTION.groove) ? Math.max(0, Math.min(1, (sm.energy - 0.5) * 3)) : 0;
     hopAmt += (hopGoal - hopAmt) * Math.min(1, sec * 0.8);
-    const amp = Math.min(1, live * (0.28 + 0.85 * sm.energy) * (1 - 0.35 * calm) * motionUser);
     // the bob fades in and out with the kicks (no jump when they stop or return)
     kickOn += ((beatFrac >= 0 && !hold ? 1 : 0) - kickOn) * Math.min(1, sec * 1.5);
+    // no beat: they float (a calm passage with a beat floats a little)
+    const flowGoal = hold ? 0 : beatFrac < 0 ? 1 : calm * 0.35;
+    flow += (flowGoal - flow) * Math.min(1, sec * (flowGoal > flow ? 0.7 : 1.2));
+    const amp = Math.min(1, Math.max(live * (0.28 + 0.85 * sm.energy) * (1 - 0.35 * calm), live * 0.85 * flow) * motionUser);
     if (beatFrac >= 0) lastFrac = beatFrac;
     const hit = bobShape(lastFrac) * kickOn * (0.35 + 0.65 * amp) * (1 - 0.5 * calm) * live;
     const groove = kickOn * (0.35 + 0.65 * amp) * (1 - 0.5 * calm) * live;
@@ -563,7 +673,7 @@ export function createSunshine(app) {
       const clip = S.clips[d.clip];
       const kpb = d.kpb;
       // a calm passage plays the dance at half speed; the beat lock lets go meanwhile
-      const pace = (hold ? 0.25 : intro ? 0.5 : 1) * (1 - 0.5 * calm);
+      const pace = (hold ? 0.25 : intro ? 0.5 : 1) * (1 - 0.5 * Math.max(calm, flow));
       d.u += (sec / (beatLen * kpb)) * pace;
       if (beatFrac >= 0 && !hold && calm < 0.99) {
         // lock: on a kick the dance should sit on a mark (or half a mark, two kicks to a mark); a steady
@@ -617,6 +727,7 @@ export function createSunshine(app) {
       for (const [b, k] of BOUNCE) body.animated[b].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, phi * k));
       body.animated[2].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, myHit * 0.05 * style.nod));
       body.animated[4].quaternion.multiply(tmp.nod.setFromAxisAngle(tmp.axisX, myHit * 0.1 * style.nod));
+      if (flow > 0.002) floatLayer(d, i, body, flow * live, beatLen, sec);
       // no joint turns faster than a quick real move (900 degrees a second): the odd capture flip (a foot
       // spinning round, a hip jolt) is carried through smoothly instead of in a frame or two
       if (!d.lastQ) d.lastQ = body.animated.map((b) => b.quaternion.clone());
@@ -941,8 +1052,8 @@ export function createSunshine(app) {
     S.world.speakers.forEach((sp) => {
       const g = sp.group;
       const sc = g.scale.x;
-      const hx = 1.1 * sc + R;
-      const hz = 0.65 * sc + 0.25 * sc + R; // the cones stand proud of the front
+      const hx = (S.SPEAKER.w / 2) * sc + R;
+      const hz = (S.SPEAKER.d / 2) * sc + 0.25 * sc + R; // the cones stand proud of the front
       const c = Math.cos(g.rotation.y);
       const sn = Math.sin(g.rotation.y);
       const dx = pov.x - g.position.x;
