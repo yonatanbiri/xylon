@@ -7,7 +7,7 @@ export function createTracks() {
   const state = {
     list: [],
     current: -1,
-    loaded: fetchData("data/tracks.json")
+    loaded: fetchData("data/tracks.json?v=13")
       .then((data) => {
         state.list = data.tracks || [];
       })

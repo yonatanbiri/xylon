@@ -107,7 +107,7 @@ cleanRuns(kickOn, 4);
 // ---- sections per track ----
 const report = [];
 for (const tr of tracks) {
-  const a = Math.floor(tr.start), b = Math.floor(tr.start + tr.duration);
+  const a = Math.floor(tr.start), b = Math.min(nSec, Math.floor(tr.start + tr.duration));
   let kickSecs = 0, rollSecs = 0; const lv = [], hv = [];
   for (let s = a; s < b; s++) { kickSecs += kickOn[s]; if (bassRoll[s] > 1.6 && bassLvl[s] > -36) rollSecs++; lv.push(fullLvl[s]); hv.push(highLvl[s] - fullLvl[s]); }
   const breaks = [];

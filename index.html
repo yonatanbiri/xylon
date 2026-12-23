@@ -6,10 +6,10 @@
     <title>XYLON</title>
     <!-- ?v= is the release: raise it with every release, so a browser that kept the last release's page
          (GitHub Pages lets it keep files for 10 minutes) never pairs a new page with old styles or app -->
-    <link rel="stylesheet" href="styles/tokens.css?v=12" />
-    <link rel="stylesheet" href="styles/base.css?v=12" />
-    <link rel="stylesheet" href="styles/components.css?v=12" />
-    <link rel="stylesheet" href="styles/layout.css?v=12" />
+    <link rel="stylesheet" href="styles/tokens.css?v=13" />
+    <link rel="stylesheet" href="styles/base.css?v=13" />
+    <link rel="stylesheet" href="styles/components.css?v=13" />
+    <link rel="stylesheet" href="styles/layout.css?v=13" />
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
     <script>
       // errors before the app starts (a script that fails to load) are kept for the event log (log.js)
@@ -21,7 +21,7 @@
         __xylonEarly.push({ at: new Date().toISOString(), type: "early-error", message: e.message || (t && (t.src || t.href)) || "error", source: e.filename });
       }, true);
     </script>
-    <script type="module" src="src/main.js?v=12"></script>
+    <script type="module" src="src/main.js?v=13"></script>
     <!-- fetch everything the first frame needs at once, instead of module by module: the scripts, the
          sigil the point looks are made of and the small data files (the big music map follows on its own,
          so it doesn't hold up the first frame on a slow connection) -->
@@ -61,9 +61,9 @@
     <link rel="modulepreload" href="src/ui/logview.js" />
     <link rel="modulepreload" href="src/ui/loading.js" />
     <link rel="preload" href="assets/sigil.jpg" as="image" fetchpriority="high" />
-    <link rel="preload" href="data/tracks.json" as="fetch" crossorigin />
-    <link rel="preload" href="data/music.json?v=12" as="fetch" crossorigin />
-    <link rel="preload" href="data/envelope.json" as="fetch" crossorigin />
+    <link rel="preload" href="data/tracks.json?v=13" as="fetch" crossorigin />
+    <link rel="preload" href="data/music.json?v=13" as="fetch" crossorigin />
+    <link rel="preload" href="data/envelope.json?v=13" as="fetch" crossorigin />
   </head>
   <body class="loading">
     <main class="scene">
@@ -147,7 +147,7 @@
         var host = location.hostname;
         var local = host === "127.0.0.1" || host === "localhost" || host === "[::1]";
         if (!local) audio.crossOrigin = "anonymous";
-        audio.dataset.src = local ? "mixV1.wav" : "https://xylon-mix.savory-channel.workers.dev/mixV1.wav";
+        audio.dataset.src = local ? "mixV3.wav" : "https://xylon-mix.savory-channel.workers.dev/mixV3.wav";
         function open() {
           if (!audio.getAttribute("src")) audio.src = audio.dataset.src;
         }

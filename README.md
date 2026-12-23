@@ -2,7 +2,7 @@
 
 An audio-reactive visualizer for the XYLON mix (90s goa / psytrance, 29 tracks, 1:52:50), built for a ceiling projection.
 
-**Run:** double-click `start.command`, or run `python3 server.py` and open http://127.0.0.1:8765. The server serves this folder, plus `../mixV1.wav` at `/mixV1.wav` with byte ranges so seeking works. `PORT=8766 python3 server.py` runs a second copy.
+**Run:** double-click `start.command`, or run `python3 server.py` and open http://127.0.0.1:8765. The server serves this folder, plus the mix at `/mixV3.wav` with byte ranges so seeking works: the site's master `../mixtape V3 - xylon.wav`, or the plain render `../mixtape V3.wav` if the master is missing. `PORT=8766 python3 server.py` runs a second copy.
 
 ## Layout
 
@@ -85,10 +85,24 @@ Space play/pause · F fullscreen · V visuals · L tracks · M mute · Esc close
 ## Rebuilding the music map
 
 ```
-node analysis/bands.mjs ../mixV1.wav <workdir>
+node analysis/bands.mjs "../mixtape V3.wav" <workdir>
+# raise the band envelopes by 6.09 dB (x2.0158) in <workdir>/bands.bin, see below
 node analysis/structure.mjs <workdir> data/tracks.json
 node analysis/export-music.mjs <workdir> data/tracks.json data
+node analysis/kicks.mjs "../mixtape V3.wav" data/music.json --write
 ```
+
+The map is built from the plain render `mixtape V3.wav`. V3 is V1's mix rendered 6.09 dB lower (V1 clipped; V3
+peaks at 0 dBFS cleanly), up to 1:45:21; there about 113 s of Vertigo's tail were cut, and Seratonin Sunrise
+and Specimen carry audio fixes. The analysis gates kicks at an absolute level (−36 dB), so the band envelopes
+are raised by 6.09 dB first: the first 1:22:40 then give the same kicks (within 1 ms), drops and sections as
+the V1 map did. `data/envelope.bin` (40 Hz loudness, the scale the per-track `rms*` values use) is measured
+on the plain V3 render too. Track starts 22–29 are the cue times the user gave.
+
+**The hosted master.** `mixtape V3 - xylon.wav` is the plain render raised 7.5 dB into a lookahead limiter
+that works on true peaks (4× oversampled): −10 LUFS integrated, −1 dBTP, about as loud as V1 was but without
+its clipping, so the mix is full on headphones with the player at its default full volume. Same length and
+sample positions as the plain render, so the map fits both.
 
 ## Hosting (xylon.live)
 
@@ -98,8 +112,9 @@ your GitHub account (custom domain in `CNAME`). DNS at GoDaddy: four A records f
 Pages lets browsers keep each file for 10 minutes, so every release raises `?v=` on the styles and
 `src/main.js` in `index.html`: a phone that kept the old page never pairs it with new files, or the reverse.
 
-The mix is not in the repo (1.2 GB). It is published as the GitHub release asset
-`mixV1.wav` and streamed to the hosted player through `https://xylon-mix.savory-channel.workers.dev/mixV1.wav`,
-which adds CORS and byte ranges so seeking and the visuals work. Locally, `server.py` still
-serves `../mixV1.wav`. If the hosted mix cannot be loaded, the start screen offers
+The mix is not in the repo (1.23 GB). It is published as the asset `mixV1.wav` of the GitHub release
+`mix` (the name the worker asks for; since 2026-12-23 the asset holds `mixtape V3 - xylon.wav`) and streamed
+to the hosted player through `https://xylon-mix.savory-channel.workers.dev/mixV3.wav`, which adds CORS and
+byte ranges so seeking and the visuals work. The worker ignores the path, so the page's path only names the
+version and keeps browser caches of different versions apart. Locally, `server.py` serves the same master. If the hosted mix cannot be loaded, the start screen offers
 "Choose the mix file". Push to `main` to update the site.

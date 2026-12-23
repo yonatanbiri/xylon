@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""XYLON local server: serves this folder, plus the mix (../mixV1.wav) at /mixV1.wav with byte ranges
-so the audio can seek. Local only (127.0.0.1). Port: PORT env var, default 8765."""
+"""XYLON local server: serves this folder, plus the mix at /mixV3.wav with byte ranges so the audio can seek:
+the site's master (../mixtape V3 - xylon.wav: V3 raised to headphone loudness under a true-peak limiter),
+or the plain render (../mixtape V3.wav) if the master is not there. Local only (127.0.0.1).
+Port: PORT env var, default 8765."""
 
 import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-AUDIO = os.path.abspath(os.path.join(ROOT, "..", "mixV1.wav"))
+MASTER = os.path.abspath(os.path.join(ROOT, "..", "mixtape V3 - xylon.wav"))
+AUDIO = {"/mixV3.wav": MASTER if os.path.isfile(MASTER) else os.path.abspath(os.path.join(ROOT, "..", "mixtape V3.wav"))}
 PORT = int(os.environ.get("PORT", "8765"))
 
 
@@ -28,8 +31,9 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def translate_path(self, path):
-        if path.split("?", 1)[0] == "/mixV1.wav":
-            return AUDIO
+        audio = AUDIO.get(path.split("?", 1)[0])
+        if audio:
+            return audio
         return super().translate_path(path)
 
     def send_head(self):

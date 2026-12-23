@@ -19,7 +19,7 @@ export function createMusic() {
   let energyNow = 0.1;
   let dropFlash = 0;
 
-  const loaded = Promise.all([fetchData("data/music.json?v=12"), fetchData("data/music.bin?v=12", "arrayBuffer")])
+  const loaded = Promise.all([fetchData("data/music.json?v=13"), fetchData("data/music.bin?v=13", "arrayBuffer")])
     .then(([meta, buffer]) => {
       const view = new DataView(buffer);
       if (String.fromCharCode(...new Uint8Array(buffer, 0, 4)) !== "ZMU1") return;
@@ -57,7 +57,7 @@ export function createMusic() {
       log("music-map-failed", describeError(error));
     });
 
-  Promise.all([fetchData("data/envelope.json"), fetchData("data/envelope.bin", "arrayBuffer")])
+  Promise.all([fetchData("data/envelope.json?v=13"), fetchData("data/envelope.bin?v=13", "arrayBuffer")])
     .then(([meta, buffer]) => {
       const view = new DataView(buffer);
       if (String.fromCharCode(...new Uint8Array(buffer, 0, 4)) !== "GVZ1") return;

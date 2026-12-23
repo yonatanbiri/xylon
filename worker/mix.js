@@ -1,5 +1,7 @@
 // Stream the XYLON mix from the GitHub release, with CORS and byte ranges so
 // xylon.live can play it through Web Audio the same way the local server does.
+// Any path gets the same file: the page asks for /mixV3.wav, and the release asset named
+// mixV1.wav holds the current version (V3 since 2026-12-23).
 
 const UPSTREAM = "https://github.com/yonatanbiri/xylon/releases/download/mix/mixV1.wav";
 const ALLOW_HEADERS = "Range, Content-Type";
