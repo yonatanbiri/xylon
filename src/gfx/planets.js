@@ -40,6 +40,153 @@ varying vec3 vP;
 varying vec3 vN;
 varying vec3 vW;
 ${NOISE}
+// ---- the solar system's own planets, in their true colours (display values, measured from spacecraft
+// images), each with its real features. No atan anywhere: every streak and spot is placed with 3D noise
+// and tangent frames, so there is no seam.
+vec3 gGlow; // light of its own (Earth's cities on the night side)
+float gSea; // where the sun can glint (Earth's oceans)
+// a spot's own frame on the sphere: east and north at the point (latitude as sin, longitude in radians)
+vec3 spotQ(vec3 p, float sl, float lon, vec2 rad) {
+  float cl = sqrt(1.0 - sl * sl);
+  vec3 d = vec3(cl * cos(lon), sl, cl * sin(lon));
+  vec3 e = normalize(vec3(d.z, 0.0, -d.x));
+  vec3 n = cross(d, e);
+  return vec3(dot(p, e) / rad.x, dot(p, n) / rad.y, dot(p, d));
+}
+float crater(vec3 c, float sd) {
+  vec3 ci = floor(c);
+  vec3 o = 0.3 + 0.4 * vec3(h3(ci + sd), h3(ci + sd + 3.1), h3(ci + sd + 7.7));
+  float R = 0.1 + 0.15 * h3(ci + sd + 11.3);
+  float d = length(fract(c) - o) / R;
+  float sh = -0.2 * smoothstep(1.0, 0.7, d) + 0.22 * smoothstep(0.75, 1.0, d) * smoothstep(1.35, 1.0, d);
+  return sh * (0.25 + 0.75 * h3(ci + sd + 23.0)) * step(0.25, h3(ci + sd + 17.0)); // old craters worn soft
+}
+float belt(float y, float c, float w) { return smoothstep(w, w * 0.35, abs(y - c)); }
+vec3 solar(vec3 p) {
+  float k = uKind;
+  float sd = uSeed;
+  gGlow = vec3(0.0);
+  gSea = 0.0;
+  if (k < 11.5) {
+    // Mercury: grey-brown rock, cratered on every scale, one young crater bright with rays
+    vec3 c = mix(vec3(0.36, 0.34, 0.32), vec3(0.58, 0.55, 0.51), fbm(p * 3.0 + sd));
+    c = mix(c, vec3(0.5, 0.48, 0.45), smoothstep(0.55, 0.62, fbm(p * 1.6 + sd + 5.0)) * 0.6); // smooth plains
+    float cr = crater(p * 3.0 + sd, 1.0) + crater(p * 6.5 + sd, 2.0) + crater(p * 6.5 + sd + 0.5, 4.0) * 0.8 + crater(p * 14.0 + sd, 3.0) * 0.7 + crater(p * 28.0 + sd, 5.0) * 0.5;
+    vec3 q = spotQ(p, 0.3, sd + 2.0, vec2(1.0));
+    float rq = length(q.xy);
+    float ray = q.z > 0.0 ? smoothstep(0.42, 0.03, rq) * smoothstep(0.58, 0.72, fbm(vec3(q.xy / max(0.02, rq) * 4.0, sd))) + smoothstep(0.08, 0.02, rq) : 0.0;
+    return c * (1.0 + cr) + vec3(0.3) * ray * 0.45;
+  }
+  if (k < 12.5) {
+    // Venus: one thick pale veil, the faintest chevrons in it
+    float sw = fbm(vec3(p.x * 1.3 + p.y * 2.5, p.y * 6.0, p.z * 1.3) + sd);
+    return mix(vec3(0.93, 0.86, 0.68), vec3(0.82, 0.72, 0.52), smoothstep(0.35, 0.75, sw) * 0.55) * (0.96 + 0.06 * fbm(p * 9.0 + sd));
+  }
+  if (k < 13.5) {
+    // Earth: deep oceans, continents (forest, grassland, desert, mountains), ice at the poles, swirling
+    // weather, and its cities lit on the night side
+    vec3 q = p * 2.0 + sd;
+    q += (vec3(n3(q * 1.3), n3(q * 1.3 + 5.2), n3(q * 1.3 + 9.1)) - 0.5) * 0.9;
+    float e = fbm(q);
+    float land = smoothstep(0.515, 0.53, e);
+    float lat = abs(p.y);
+    vec3 ocean = mix(vec3(0.015, 0.05, 0.16), vec3(0.03, 0.14, 0.3), smoothstep(0.4, 0.515, e));
+    float dry = clamp(smoothstep(0.12, 0.28, lat) * smoothstep(0.58, 0.4, lat) * 1.3 + (fbm(q * 2.5 + 3.0) - 0.5) * 1.2, 0.0, 1.0);
+    vec3 lc = mix(mix(vec3(0.1, 0.19, 0.07), vec3(0.28, 0.31, 0.15), fbm(q * 4.0)), vec3(0.67, 0.55, 0.37), dry);
+    lc = mix(lc, vec3(0.36, 0.31, 0.27), smoothstep(0.62, 0.7, e));
+    lc = mix(lc, vec3(0.42, 0.45, 0.38), smoothstep(0.62, 0.8, lat)); // tundra
+    vec3 col = mix(ocean, lc * (0.85 + 0.3 * fbm(q * 9.0)), land);
+    float ice = smoothstep(0.84, 0.9, lat + 0.06 * (fbm(q * 3.0) - 0.5));
+    col = mix(col, vec3(0.9, 0.93, 0.96), ice);
+    vec3 cq = p * 2.6 + sd * 1.7 + vec3(uSpin * 0.25, 0.0, 0.0);
+    cq += (vec3(fbm(cq + 1.0), fbm(cq + 4.0), fbm(cq + 7.0)) - 0.5) * 1.8;
+    float cl = smoothstep(0.52, 0.76, fbm(cq * 1.7)) * (0.55 + 0.45 * smoothstep(0.05, 0.3, abs(lat - 0.45) + 0.1));
+    col = mix(col, vec3(0.95, 0.96, 0.97), cl * 0.92);
+    gSea = (1.0 - land) * (1.0 - cl) * (1.0 - ice);
+    float city = land * (1.0 - ice) * (1.0 - dry * 0.7) * smoothstep(0.62, 0.8, n3(p * 70.0 + sd)) * smoothstep(0.45, 0.7, fbm(q * 3.0 + 9.0));
+    gGlow = vec3(1.0, 0.62, 0.28) * city * (1.0 - cl) * 0.9;
+    return col;
+  }
+  if (k < 14.5) {
+    // Mars: butterscotch dust, dark basaltic plains, the long canyon, white caps
+    float n = fbm(p * 2.6 + sd);
+    vec3 c = mix(vec3(0.74, 0.44, 0.25), vec3(0.42, 0.25, 0.16), smoothstep(0.47, 0.62, n));
+    c *= 0.82 + 0.32 * fbm(p * 11.0 + sd);
+    vec3 v = spotQ(p, -0.15, sd + 1.0, vec2(0.55, 0.035));
+    float can = v.z > 0.0 ? smoothstep(1.0, 0.3, abs(v.y + 0.25 * sin(v.x * 2.5)) ) * smoothstep(1.0, 0.7, abs(v.x)) : 0.0;
+    c *= 1.0 - 0.45 * can;
+    c = mix(c, vec3(0.95, 0.94, 0.92), smoothstep(0.88, 0.94, abs(p.y) + 0.05 * n));
+    return c;
+  }
+  if (k < 15.5) {
+    // Jupiter: cream zones and rust-brown belts, torn at their edges, fine streaks, the Great Red Spot in
+    // its pale hollow, white ovals to the south, grey poles
+    float t = fbm(vec3(p.x * 3.0, p.y * 10.0, p.z * 3.0) + sd) - 0.5;
+    float w = fbm(vec3(p.x * 10.0, p.y * 42.0, p.z * 10.0) + sd * 1.3) - 0.5;
+    float y = p.y + t * 0.05 + w * 0.028;
+    float lon = fbm(vec3(p.x * 5.0, p.y * 16.0, p.z * 5.0) + sd + 9.0); // each band changes along its length
+    vec3 c = mix(vec3(0.88, 0.84, 0.75), vec3(0.93, 0.87, 0.71), lon);
+    c = mix(c, vec3(0.91, 0.79, 0.6), exp(-pow(y / 0.11, 2.0)) * 0.7); // the equatorial zone, ochre-cream
+    vec3 bD = mix(vec3(0.48, 0.3, 0.2), vec3(0.62, 0.41, 0.27), lon);
+    vec3 bL = mix(vec3(0.64, 0.48, 0.35), vec3(0.74, 0.6, 0.45), lon);
+    c = mix(c, bD, belt(y, 0.21, 0.1)); // the broad north equatorial belt
+    c = mix(c, bD, belt(y, -0.17, 0.06)); // the south equatorial belt, two lanes
+    c = mix(c, bD * 1.08, belt(y, -0.3, 0.05));
+    c = mix(c, bL, belt(y, 0.42, 0.045) * 0.9);
+    c = mix(c, bL, belt(y, -0.46, 0.045) * 0.85);
+    c = mix(c, bL, belt(y, 0.56, 0.03) * 0.7);
+    c = mix(c, bL, belt(y, -0.6, 0.03) * 0.7);
+    c = mix(c, mix(vec3(0.5, 0.48, 0.45), vec3(0.6, 0.56, 0.5), 0.5 + 0.5 * sin(y * 60.0)), smoothstep(0.62, 0.86, abs(y))); // grey banded poles
+    // festoons: dark blue-grey plumes off the north belt's southern edge
+    float fe = smoothstep(0.6, 0.75, fbm(vec3(p.x * 7.0, p.y * 18.0, p.z * 7.0) + sd + 4.0)) * belt(y, 0.12, 0.04);
+    c = mix(c, vec3(0.38, 0.4, 0.45), fe * 0.6);
+    c *= 0.86 + 0.28 * fbm(vec3(p.x * 18.0, p.y * 110.0, p.z * 18.0) + sd);
+    vec3 g = spotQ(p, -0.38, sd, vec2(0.21, 0.12));
+    if (g.z > 0.0) {
+      float r = length(g.xy);
+      float a = 2.2 * (1.0 - min(r, 1.0));
+      vec2 qs = mat2(cos(a), sin(a), -sin(a), cos(a)) * g.xy;
+      float sw = fbm(vec3(qs * 2.2, sd));
+      vec3 red = mix(vec3(0.72, 0.36, 0.24), vec3(0.82, 0.52, 0.36), sw * 0.9 + 0.3 * smoothstep(0.5, 0.0, r));
+      c = mix(c, vec3(0.92, 0.88, 0.8), smoothstep(1.55, 1.15, r) * 0.85); // the pale hollow
+      c = mix(c, red, smoothstep(1.0, 0.82, r));
+    }
+    for (int i = 0; i < 3; i++) {
+      vec3 o = spotQ(p, -0.53, sd + 1.6 + float(i) * 0.75, vec2(0.05, 0.033));
+      if (o.z > 0.0) c = mix(c, vec3(0.96, 0.94, 0.9), smoothstep(1.0, 0.6, length(o.xy)) * 0.9);
+    }
+    return c;
+  }
+  if (k < 16.5) {
+    // Saturn: soft butterscotch bands under a haze, a bright equator, a blue-grey north pole
+    float t = fbm(vec3(p.x * 2.0, p.y * 14.0, p.z * 2.0) + sd) - 0.5;
+    float y = p.y + t * 0.025;
+    vec3 c = vec3(0.88, 0.78, 0.58);
+    c = mix(c, vec3(0.76, 0.62, 0.42), (0.5 + 0.5 * sin(y * 26.0 + 0.6)) * 0.4 * smoothstep(0.08, 0.3, abs(y)));
+    c = mix(c, vec3(0.95, 0.88, 0.7), exp(-pow(y / 0.13, 2.0)) * 0.6);
+    c = mix(c, vec3(0.52, 0.58, 0.64), smoothstep(0.68, 0.93, y));
+    c = mix(c, vec3(0.68, 0.6, 0.48), smoothstep(0.7, 0.95, -y));
+    return c * (0.94 + 0.1 * fbm(vec3(p.x * 16.0, p.y * 90.0, p.z * 16.0) + sd));
+  }
+  if (k < 17.5) {
+    // Uranus: pale cyan, almost without a feature, its sunlit pole a little brighter
+    vec3 c = mix(vec3(0.6, 0.84, 0.87), vec3(0.67, 0.88, 0.9), 0.5 + 0.5 * sin(p.y * 9.0 + (fbm(p * 2.0 + sd) - 0.5) * 0.6));
+    return mix(c, vec3(0.76, 0.92, 0.93), smoothstep(0.45, 0.95, p.y));
+  }
+  // Neptune: deep azure with darker bands, the dark spot and its white companions, high white streaks
+  float t = fbm(vec3(p.x * 2.0, p.y * 8.0, p.z * 2.0) + sd) - 0.5;
+  vec3 c = mix(vec3(0.24, 0.42, 0.86), vec3(0.17, 0.31, 0.72), (0.5 + 0.5 * sin((p.y + t * 0.1) * 11.0)) * 0.55);
+  vec3 g = spotQ(p, -0.35, sd, vec2(0.17, 0.09));
+  if (g.z > 0.0) {
+    float r = length(g.xy);
+    c = mix(c, vec3(0.08, 0.15, 0.42), smoothstep(1.0, 0.7, r));
+    vec3 w = spotQ(p, -0.45, sd + 0.1, vec2(0.12, 0.025));
+    c = mix(c, vec3(0.9, 0.93, 0.98), smoothstep(1.0, 0.4, length(w.xy)) * smoothstep(0.5, 0.65, fbm(vec3(w.xy * 3.0, sd))) * 0.9);
+  }
+  float st = smoothstep(0.62, 0.8, fbm(vec3(p.x * 2.5, p.y * 30.0, p.z * 2.5) + sd + 2.0));
+  return mix(c, vec3(0.92, 0.95, 1.0), st * 0.65);
+}
+
 void main() {
   vec3 p = normalize(vP);
   float cs = cos(uSpin), sn = sin(uSpin);
@@ -47,7 +194,11 @@ void main() {
   vec3 s = p * uVar.x + uSeed;
   s += (vec3(n3(s * 1.7), n3(s * 1.7 + 5.2), n3(s * 1.7 + 9.4)) - 0.5) * uVar.y;
   vec3 col;
-  if (uKind < 0.5) {
+  gGlow = vec3(0.0);
+  gSea = 0.0;
+  if (uKind > 10.5) {
+    col = solar(p);
+  } else if (uKind < 0.5) {
     // gas giant: bands bent by storms
     float t = fbm(s * 3.0);
     float b = 0.5 + 0.5 * sin((p.y + (t - 0.5) * 0.25 * (1.0 + uVar.y)) * 20.0 * uVar.z + uSeed * 3.0);
@@ -133,6 +284,9 @@ void main() {
   float day = smoothstep(-0.08, 0.35, ndl);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
   vec3 c = col * (0.025 + 1.15 * day * max(ndl, 0.0) + 0.25 * day) + uAtmo * rim * (0.15 + 0.85 * smoothstep(-0.35, 0.5, ndl));
+  // Earth: the sun glints off the open sea, the cities shine where it is night
+  c += vec3(1.0, 0.95, 0.85) * pow(max(dot(reflect(-uSun, N), V), 0.0), 40.0) * gSea * 0.6 * day;
+  c += gGlow * (1.0 - smoothstep(-0.25, 0.1, ndl));
   gl_FragColor = vec4(c * uFade, 1.0);
 }`;
 
@@ -141,7 +295,7 @@ void main() {
 // rim, pale ice-and-dust colours only lightly tinted by the planet, see-through, and the planet's shadow
 // falling across them
 const RING_FS = /* glsl */ `
-uniform float uSeed, uFade, uRad;
+uniform float uSeed, uFade, uRad, uOpaque;
 uniform vec3 uA, uCenter, uSunW;
 varying vec3 vP;
 varying vec3 vN;
@@ -170,7 +324,7 @@ void main() {
   float c = dot(o, o) - uRad * uRad;
   float lit = (b < 0.0 && b * b - c > 0.0) ? 0.12 : 1.0;
   vec3 col = mix(vec3(0.86, 0.8, 0.68), uA, 0.22) * (0.55 + 0.45 * d) * lit;
-  float a = clamp(d * 0.8, 0.0, 0.85) * uFade;
+  float a = clamp(d * 0.8 * uOpaque, 0.0, 0.92) * uFade;
   gl_FragColor = vec4(col * a, a);
 }`;
 
@@ -180,6 +334,19 @@ function hsl(THREE, c, h, sat, l) {
 }
 
 const SLOTS = 6;
+
+// the real planets (kinds 11-18): sizes in their true order (not to scale, or Jupiter would fill the
+// sky), flattening, the colour of the air at the limb, rings, the chance of a moon alongside, axial tilt
+const SOLAR = {
+  11: { name: "Mercury", size: [0.35, 0.5], squash: 1, atmo: [0, 0, 0], moon: 0 },
+  12: { name: "Venus", size: [0.75, 0.95], squash: 1, atmo: [0.5, 0.45, 0.3], moon: 0 },
+  13: { name: "Earth", size: [0.8, 1.0], squash: 1, atmo: [0.3, 0.5, 0.95], moon: 0.6 },
+  14: { name: "Mars", size: [0.45, 0.62], squash: 1, atmo: [0.35, 0.2, 0.14], moon: 0 },
+  15: { name: "Jupiter", size: [1.8, 2.2], squash: 0.935, atmo: [0.4, 0.37, 0.32], moon: 0.4 },
+  16: { name: "Saturn", size: [1.3, 1.6], squash: 0.9, atmo: [0.4, 0.36, 0.26], moon: 0.3, ring: true },
+  17: { name: "Uranus", size: [1.0, 1.2], squash: 0.98, atmo: [0.35, 0.6, 0.62], moon: 0, tilt: 1.7 },
+  18: { name: "Neptune", size: [1.0, 1.2], squash: 0.98, atmo: [0.25, 0.4, 0.9], moon: 0 },
+};
 
 export function createPlanets(THREE) {
   const group = new THREE.Group();
@@ -199,7 +366,7 @@ export function createPlanets(THREE) {
     };
     const planet = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: PLANET_VS, fragmentShader: PLANET_FS, uniforms: U, toneMapped: false }));
     planet.frustumCulled = false;
-    const RU = { uSeed: U.uSeed, uFade: U.uFade, uA: { value: new THREE.Color() }, uCenter: { value: new THREE.Vector3() }, uRad: { value: 1 }, uSunW: { value: sun } };
+    const RU = { uSeed: U.uSeed, uFade: U.uFade, uA: { value: new THREE.Color() }, uCenter: { value: new THREE.Vector3() }, uRad: { value: 1 }, uSunW: { value: sun }, uOpaque: { value: 1 } };
     const ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({ vertexShader: PLANET_VS, fragmentShader: RING_FS, uniforms: RU, side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthWrite: false, toneMapped: false }));
     ring.frustumCulled = false;
     planet.add(ring);
@@ -228,12 +395,13 @@ export function createPlanets(THREE) {
       // cloud world, rust world), none again until five others have passed
       let K = kind;
       if (K == null) {
-        const pool = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((k) => !recent.includes(k));
+        const pool = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].filter((k) => !recent.includes(k));
         K = pool[Math.floor(Math.random() * pool.length)];
       }
       recent.push(K);
       if (recent.length > 5) recent.shift();
       U.uKind.value = K;
+      RU.uOpaque.value = 1;
       U.uSeed.value = Math.random() * 50;
       // and each its own grain: features fine or broad, calm or swirled, few bands or many, vivid or muted
       U.uVar.value.set(0.6 + Math.random() * 1.3, Math.random() < 0.4 ? 0.6 + Math.random() * 1.2 : Math.random() * 0.3, 0.55 + Math.random() * 1.2, 0.55 + Math.random() * 0.45);
@@ -273,9 +441,30 @@ export function createPlanets(THREE) {
       sl.orbitV = (0.25 + Math.random() * 0.35) * (Math.random() < 0.5 ? -1 : 1);
       // small to middling, round or a little squashed, at its own speed
       sl.size = 0.35 + Math.pow(Math.random(), 1.6) * 1.9;
-      const squash = Math.random() < 0.3 ? 0.78 + Math.random() * 0.12 : 1;
-      sl.planet.scale.set(sl.size, sl.size * squash, sl.size);
+      let squash = Math.random() < 0.3 ? 0.78 + Math.random() * 0.12 : 1;
       sl.planet.rotation.set(0.4 * (Math.random() - 0.5), 0, 0.5 * (Math.random() - 0.5));
+      const real = SOLAR[K];
+      if (real) {
+        // the solar system's own: true colours in the shader, their sizes in order, their real shapes
+        const r = Math.random();
+        sl.size = real.size[0] + (real.size[1] - real.size[0]) * r;
+        squash = real.squash;
+        U.uVar.value.set(1, 0, 1, 1);
+        U.uAtmo.value.setRGB(...real.atmo);
+        sl.ring.visible = !!real.ring;
+        RU.uOpaque.value = real.ring ? 2.6 : 1;
+        if (real.ring) {
+          sl.ring.rotation.set(Math.PI / 2, 0, 0); // in the equator's plane
+          sl.planet.rotation.set((0.34 + Math.random() * 0.14) * (Math.random() < 0.5 ? 1 : -1), 0, 0.2 * (Math.random() - 0.5));
+          RU.uA.value.setRGB(0.86, 0.76, 0.58);
+        }
+        if (real.tilt) sl.planet.rotation.set(0.2 * (Math.random() - 0.5), 0, real.tilt);
+        sl.moon.visible = Math.random() < real.moon;
+        MU.uA.value.setRGB(0.3, 0.29, 0.28);
+        MU.uB.value.setRGB(0.62, 0.6, 0.57);
+        MU.uVar.value.w = 0;
+      }
+      sl.planet.scale.set(sl.size, sl.size * squash, sl.size);
       sl.speed = 0.55 + Math.random() * 1.1;
       const a = Math.random() * Math.PI * 2;
       const r = sl.size * 1.3 + 2.6 + Math.random() * 4;

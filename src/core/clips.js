@@ -4,14 +4,49 @@
 // uses a sleeve picture: each scene is drawn from scratch by its look.
 //   Electric Universe, One Love: the sleeve's world (a red glowing disc with a dark swirling X on a mottled
 //   violet field) melting over about twenty seconds into Ember.
+//   Infinite Zen, Goa Generator: the whole track. A thin crescent high overhead fills over half a minute,
+//   then sets slowly into Zen's night sea, the view following it down.
+//   Holymen, Desert Storm: the whole track in Holy Men, the look made after their sleeve.
+//   Every other track with a sleeve: the whole track in Sleeves, which draws that track's own scene (see
+//   SLEEVES in looks/sleeves.js; the scene's name is given here for reference).
+
+import { LOOKS } from "../looks/index.js";
 
 const CLIPS = [
+  { artist: "Paradise Connection", title: "Longbaceglider On Solstice", look: "sleeves", name: "liquid", length: 354 },
+  { artist: "Kundalini", title: "Cow Den", look: "sleeves", name: "spores", length: 402 },
+  { artist: "Mystica", title: "Ever Rest (Mystica Mix)", look: "sleeves", name: "filigree", length: 288 },
+  { artist: "Mystica", title: "Age of Innocence (Part 1)", look: "sleeves", name: "smoke", length: 222 },
+  { artist: "Mini Spacer", title: "Breathe", look: "sleeves", name: "temple", length: 295 },
+  { artist: "Martin Cooper", title: "Polivoks", look: "sleeves", name: "chakra", length: 239 },
+  { artist: "Virtuart", title: "Tetragrammaton", look: "sleeves", name: "helix", length: 232 },
+  { artist: "Zig Zag", title: "Juno Transportation", look: "sleeves", name: "gilded", length: 241 },
+  { artist: "Underhead", title: "Whirlrain of Fire", look: "sleeves", name: "firewhirl", length: 245 },
+  { artist: "X-Cabs", title: "Infectious (Remix)", look: "sleeves", name: "bubbles", length: 112 },
+  { artist: "Ohm Mind", title: "Ultimate State Of Consciousness", look: "sleeves", name: "fronds", length: 296 },
+  { artist: "Phushmataha", title: "Diu", look: "sleeves", name: "blossom", length: 213 },
+  { artist: "Space Tribe", title: "Tantra Mantra", look: "sleeves", name: "totem", length: 208 },
+  { artist: "Holymen", title: "Desert Storm", look: "holy-men", name: "storm", length: 266 },
+  { artist: "Ohm Mind", title: "Doors of Imagination", look: "sleeves", name: "fronds", length: 157 },
+  { artist: "Bamboo Forest", title: "Sadhu", look: "sleeves", name: "bamboo", length: 241 },
+  { artist: "Infinite Zen", title: "Goa Generator (Live Mix)", look: "zen", name: "moonset", length: 163 },
   { artist: "Electric Universe", title: "One Love", look: "ember-v2", name: "sleeve", length: 22 },
+  { artist: "Mindsphere", title: "Painful Stories", look: "sleeves", name: "cyclone", length: 293 },
+  { artist: "Earthbound", title: "The Secret", look: "sleeves", name: "shaft", length: 241 },
+  { artist: "Elixir", title: "Four Dimensional", look: "sleeves", name: "playa", length: 251 },
+  { artist: "Amanite FX", title: "Alfalfa", look: "sleeves", name: "cabinet", length: 206 },
+  { artist: "Beyond Third Spring", title: "No Escape", look: "sleeves", name: "chrome", length: 184 },
+  { artist: "Charm", title: "Spiritual Chaos", look: "sleeves", name: "torii", length: 269 },
+  { artist: "Slinky Wizard", title: "Wizard", look: "sleeves", name: "membrane", length: 187 },
+  { artist: "Future Prophecy", title: "Vertigo", look: "sleeves", name: "vertigo", length: 295 },
+  { artist: "Man With No Name", title: "Seratonin Sunrise (MVO Mix)", look: "sleeves", name: "paper", length: 278 },
+  { artist: "Xervana", title: "Specimen", look: "sleeves", name: "specimen", length: 316 },
 ];
 
 export function clipFor(track) {
   if (!track) return null;
-  return CLIPS.find((c) => c.artist === track.artist && (!c.title || c.title === track.title)) || null;
+  // a clip whose look is not listed here (a preview on the public site) does not play
+  return CLIPS.find((c) => c.artist === track.artist && (!c.title || c.title === track.title) && LOOKS.some((l) => l.id === c.look)) || null;
 }
 
 // app.clip: the clip of the track playing (or null). progress() is 0 at the track's start and 1 when the

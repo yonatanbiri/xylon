@@ -669,10 +669,18 @@ export function createRelicV2(app) {
     // a planet comes up out of the distance on the kick that starts a phrase (or after a long breakdown),
     // one at a time, and passes by at the speed of the flight
     world.sincePlanet += sec * live;
-    // a planet now and then: one at a time, on a phrase kick at least 40 s after the last, and never more
-    // than 90 s apart
-    if (live > 0.5 && world.planets.active === 0 && ((L.beat && beat.kicks % 64 === 0 && world.sincePlanet > 40) || world.sincePlanet > 90)) {
-      if (world.planets.launch()) world.sincePlanet = 0;
+    // a planet now and then, always on a phrase kick: at the Planets slider's middle one at a time, at
+    // least 40 s after the last and never more than 90 s apart; lower, rarer (none at 0); higher, more
+    // often (every few phrases at the top) and up to three in the sky at once
+    const pk = Math.max(0, Math.min(2, user.planets ?? 1));
+    if (pk > 0.02) {
+      const gapMin = 40 / (pk * pk);
+      const gapMax = 90 / (pk * pk);
+      const phrase = pk > 1.3 ? 16 : pk > 0.9 ? 64 : 64;
+      const room = pk > 1.6 ? 3 : pk > 1.2 ? 2 : 1;
+      if (live > 0.5 && world.planets.active < room && ((L.beat && beat.kicks % phrase === 0 && world.sincePlanet > gapMin) || (L.beat && world.sincePlanet > gapMax))) {
+        if (world.planets.launch()) world.sincePlanet = 0;
+      }
     }
     world.planets.update(sec * flight * 2.2, sec);
     if (!world.sky.started) {

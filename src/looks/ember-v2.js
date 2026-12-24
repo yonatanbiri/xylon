@@ -83,21 +83,19 @@ const SEQ = (() => {
 // milliseconds) instead of all at once, so opening it never stalls the picture
 let ATLAS = null;
 
-const FIELD = 330; // columns a side
+const FIELD = 450; // pins a side (V2: finer than before, each ending in a point)
+const GRID = 0.015; // the pin pitch: the field still reaches ~3.4 each way
 const RIPS = 6;
 
-const VS = /* glsl */ `
-attribute vec2 aCell; // the column's cell, centred
+// the field's height is worked out once per pin per frame into a texture (one texel a pin), so each
+// pin's eight faces only read it: that is what lets the field be this fine
+const HEIGHT_FS = /* glsl */ `
 uniform sampler2D uAtlas;
 uniform float uCols, uObjA, uObjB, uObjMix, uObjOn, uObjSize, uObjH, uObjTurn;
 uniform vec4 uW;
 uniform float uT, uScale, uGrid, uBass, uPop, uHats, uFormH, uSpin, uFar;
 uniform vec4 uRip[${RIPS}];
 uniform float uBands[24];
-varying vec3 vN;
-varying float vHeat;
-varying vec3 vLocal;
-varying float vFade;
 const float TAU = 6.2831853;
 float bandAt(float t) {
   float x = clamp(t, 0.0, 1.0) * 23.0;
@@ -114,6 +112,7 @@ vec2 relief(float idx, vec2 lc) {
 float sq(float x) { return x * x; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
+  vec2 aCell = gl_FragCoord.xy - 0.5 - ${((FIELD - 1) / 2).toFixed(1)};
   vec2 q = aCell * uGrid;
   float R = length(q);
   // Ember's forms as relief, in the field's own polar frame (turning slowly)
@@ -155,15 +154,45 @@ void main() {
   vib += bandAt(R / 3.4) * 0.08;
   // the focus stays at the centre: the field's own motion calms toward the edges
   vib *= 1.0 - 0.65 * smoothstep(0.9, 2.8, R);
-  float glint = 0.0;
   h += vib;
-  h = max(0.0, floor(h / uGrid + 0.5) * uGrid) + uGrid;
+  // V2: the pins stand at any height, as on a real pin screen (no steps)
+  gl_FragColor = vec4(max(0.0, h), vib, 0.0, 1.0);
+}`;
+
+// each pin: four sides and a four-faceted point (normal.z = 1 marks a facet of the point, xy its heading)
+const VS = /* glsl */ `
+attribute vec2 aCell;
+uniform sampler2D uH;
+uniform float uGrid, uFar, uTip, uPxScale;
+uniform vec3 uLight;
+varying vec3 vN;
+varying float vHeat;
+varying vec3 vLocal;
+varying float vFade;
+varying float vCap;
+varying float vDetail;
+varying float vLitUp;
+void main() {
+  vec2 hv = texture2D(uH, (aCell + ${((FIELD - 1) / 2).toFixed(1)} + 0.5) / ${FIELD.toFixed(1)}).xy;
+  float h = hv.x + uGrid;
+  vec2 q = aCell * uGrid;
+  float R = length(q);
   vFade = 1.0 - smoothstep(uFar * 0.55, uFar, R);
-  vHeat = clamp(h * 1.15 + vib * 1.5 + glint * 0.6, 0.0, 1.0);
-  vN = normalize(normalMatrix * normal);
+  vHeat = clamp(h * 1.15 + hv.y * 1.5, 0.0, 1.0);
+  float a = 0.43 * uGrid;
+  vec3 n = normal.z > 0.5 ? normalize(vec3(normal.xy * uTip, a)) : normal;
+  vN = normalize(normalMatrix * n);
+  vCap = step(0.5, normal.z);
   vLocal = position;
-  vec3 world = vec3(q + position.xy * uGrid * 0.86, (position.z + 0.5) * h);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+  float z = position.z < 0.51 ? (position.z + 0.5) * h : h + (position.z - 0.5) * uTip;
+  // a pin too small to draw cleanly closes the gap to its neighbours and blends its faces into one
+  // tone (no moire in the far field)
+  vec4 mv0 = modelViewMatrix * vec4(q, h, 1.0);
+  vDetail = smoothstep(4.0, 9.0, uGrid * uPxScale / max(0.05, -mv0.z));
+  vec3 world = vec3(q + position.xy * uGrid * mix(1.0, 0.86, vDetail), z);
+  vec4 mv = modelViewMatrix * vec4(world, 1.0);
+  vLitUp = max(0.0, dot(normalize(normalMatrix * vec3(0.0, 0.0, 1.0)), normalize(uLight)));
+  gl_Position = projectionMatrix * mv;
 }`;
 
 const FS = /* glsl */ `
@@ -173,6 +202,9 @@ varying vec3 vN;
 varying float vHeat;
 varying vec3 vLocal;
 varying float vFade;
+varying float vCap;
+varying float vDetail;
+varying float vLitUp;
 vec3 ember(float h) {
   // the Electric Universe cover: deep ultramarine and violet, heating to its scarlet disc, hot pink-white
   vec3 c = mix(vec3(0.03, 0.01, 0.16), vec3(0.2, 0.1, 0.85), smoothstep(0.0, 0.3, h));
@@ -183,12 +215,22 @@ vec3 ember(float h) {
 void main() {
   vec3 n = normalize(vN);
   float lit = max(0.0, dot(n, normalize(uLight)));
-  float h = clamp(vHeat + uHot, 0.0, 1.0);
+  lit = mix(vLitUp * 0.85, lit, vDetail);
+  float tipK = vCap * smoothstep(0.9, 1.5, vLocal.z); // toward the point
+  float h = clamp(vHeat + uHot + 0.07 * tipK * vHeat, 0.0, 1.0);
   vec3 c = ember(h);
-  vec3 e = abs(vLocal) * 2.0;
-  float edge = max(max(min(e.x, e.y), min(e.y, e.z)), min(e.x, e.z));
-  float rim = 1.0 - smoothstep(0.86, 0.95, edge);
-  vec3 col = c * (0.25 + 0.9 * lit) * (0.55 + 0.7 * h) * uGlow;
+  float rim;
+  if (vCap < 0.5) {
+    vec3 e = abs(vLocal) * 2.0;
+    float edge = max(max(min(e.x, e.y), min(e.y, e.z)), min(e.x, e.z));
+    rim = 1.0 - smoothstep(0.86, 0.95, edge);
+  } else {
+    // the point's four ridges (where |x| = |y|) catch the light: the pins read as sharp
+    float rd = abs(abs(vLocal.x) - abs(vLocal.y)) / max(0.05, 1.5 - vLocal.z);
+    rim = 1.0 + 0.45 * (1.0 - smoothstep(0.0, 0.18, rd)) * vDetail;
+  }
+  rim = mix(0.85, rim, vDetail);
+  vec3 col = c * (0.18 + 1.05 * lit * lit) * (0.55 + 0.7 * h) * uGlow;
   col *= (0.4 + 0.6 * rim) * vFade;
   col = max(mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, uColor), 0.0);
   gl_FragColor = vec4(col, 1.0);
@@ -227,11 +269,37 @@ export function createEmberV2(app) {
     if (!alive || !stage) return;
     st = stage;
     const { THREE } = stage;
-    const box = new THREE.BoxGeometry(1, 1, 1);
+    // one pin: four sides (z -0.5..0.5, stretched to its height) and a point (tip at z 1.5, raised by uTip)
+    const pos = [];
+    const nor = [];
+    const ids = [];
+    const tri = (a, b, c, n) => {
+      // wind each face outward
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const cx = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const out = cx[0] * n[0] + cx[1] * n[1] + cx[2] * (n[2] > 0.5 ? 0.5 : 0) >= 0;
+      const k = pos.length / 3;
+      for (const p of out ? [a, b, c] : [a, c, b]) pos.push(...p), nor.push(...n);
+      ids.push(k, k + 1, k + 2);
+    };
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ox = dx ? dx * 0.5 : 0;
+      const oy = dy ? dy * 0.5 : 0;
+      const sx = dy ? 0.5 : 0;
+      const sy = dx ? 0.5 : 0;
+      const p0 = [ox - sx, oy - sy, -0.5];
+      const p1 = [ox + sx, oy + sy, -0.5];
+      const p2 = [ox + sx, oy + sy, 0.5];
+      const p3 = [ox - sx, oy - sy, 0.5];
+      tri(p0, p1, p2, [dx, dy, 0]);
+      tri(p0, p2, p3, [dx, dy, 0]);
+      tri(p3, p2, [0, 0, 1.5], [dx, dy, 1]);
+    }
     const geo = new THREE.InstancedBufferGeometry();
-    geo.index = box.index;
-    geo.setAttribute("position", box.getAttribute("position"));
-    geo.setAttribute("normal", box.getAttribute("normal"));
+    geo.setIndex(ids);
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     const cells = new Float32Array(FIELD * FIELD * 2);
     for (let i = 0; i < FIELD; i += 1) for (let j = 0; j < FIELD; j += 1) cells.set([i - (FIELD - 1) / 2, j - (FIELD - 1) / 2], (i * FIELD + j) * 2);
     geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(cells, 2));
@@ -244,13 +312,19 @@ export function createEmberV2(app) {
     const U = {
       uAtlas: { value: tex }, uCols: { value: atlas.cols },
       uObjA: { value: 0 }, uObjB: { value: 0 }, uObjMix: { value: 1 }, uObjOn: { value: 0 }, uObjSize: { value: 2.75 }, uObjH: { value: 0.75 }, uObjTurn: { value: 0 },
-      uW: { value: new THREE.Vector4(1, 0.3, 0.3, 0.1) }, uT: { value: 0 }, uScale: { value: 1 }, uGrid: { value: 0.0204 }, uBass: { value: 0 }, uPop: { value: 0.1 }, uHats: { value: 0 },
-      uFormH: { value: 0.45 }, uSpin: { value: 0 }, uFar: { value: 3.3 },
+      uW: { value: new THREE.Vector4(1, 0.3, 0.3, 0.1) }, uT: { value: 0 }, uScale: { value: 1 }, uGrid: { value: GRID }, uBass: { value: 0 }, uPop: { value: 0.1 }, uHats: { value: 0 },
+      uFormH: { value: 0.45 }, uSpin: { value: 0 }, uFar: { value: 3.3 }, uTip: { value: GRID * 1.3 }, uH: { value: null }, uPxScale: { value: 1000 },
       uRip: { value: Array.from({ length: RIPS }, () => new THREE.Vector4(99, 0, 0, 0)) },
       uBands: { value: new Float32Array(24) },
       uGlow: { value: 1 }, uHot: { value: 0 }, uColor: { value: 1 }, uLight: { value: new THREE.Vector3(0.4, 0.5, 0.8) },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, toneMapped: false });
+    const heightRT = new THREE.WebGLRenderTarget(FIELD, FIELD, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+    U.uH.value = heightRT.texture;
+    const heightScene = new THREE.Scene();
+    const heightQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: HEIGHT_FS, uniforms: U, depthTest: false, depthWrite: false, toneMapped: false }));
+    heightQuad.frustumCulled = false;
+    heightScene.add(heightQuad);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     const scene = new THREE.Scene();
@@ -277,7 +351,7 @@ export function createEmberV2(app) {
     sleeve.renderOrder = 100;
     sleeve.visible = false;
     scene.add(sleeve);
-    world = { THREE, scene, camera, mesh, U, tex, sleeve, sleeveU };
+    world = { THREE, scene, camera, mesh, U, tex, sleeve, sleeveU, heightRT, heightScene };
     if (window.xylon) window.xylon.emberV2 = Object.assign(world, { names: NAMES });
     resize();
     st.show(true);
@@ -386,7 +460,10 @@ export function createEmberV2(app) {
     for (let b = 0; b < 24; b += 1) U.uBands.value[b] = accents.values[b] * (0.2 + 0.8 * live);
     U.uPop.value = (0.1 + 0.14 * beat.energy) * motion;
     U.uScale.value = sm.scale.x * 1.35;
-    U.uGrid.value = 0.0204 * Math.max(1, Math.min(4, look.pixel || 1));
+    U.uGrid.value = GRID * Math.max(1, Math.min(4, look.pixel || 1));
+    // the points sharpen and lengthen with the hats
+    U.uTip.value = U.uGrid.value * (1.6 + 1.2 * Math.max(0, (L.hats || 0) - 0.2) * live);
+    U.uPxScale.value = (app.view.height * app.view.dpr) / (2 * Math.tan((camera.fov * Math.PI) / 360));
     U.uFormH.value = (0.22 + 0.4 * live * (0.5 + beat.energy)) * (1 + 0.25 * beat.thump);
     U.uSpin.value = sm.spin;
     U.uBass.value = (0.02 + 0.12 * (L.bass || 0) * live) * motion;
@@ -430,6 +507,9 @@ export function createEmberV2(app) {
     r.toneMapping = world.THREE.NoToneMapping;
     r.shadowMap.enabled = false;
     r.setClearColor(0x000000, 1);
+    r.setRenderTarget(world.heightRT);
+    r.render(world.heightScene, camera);
+    r.setRenderTarget(null);
     r.render(world.scene, camera);
   }
 
@@ -449,6 +529,8 @@ export function createEmberV2(app) {
       if (st) st.show(false);
       if (world) {
         freeScene(world.scene);
+        freeScene(world.heightScene);
+        world.heightRT.dispose();
         world.tex.dispose();
       }
       world = null;

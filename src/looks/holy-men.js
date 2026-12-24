@@ -13,7 +13,7 @@ import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js
 import { SECTION } from "../core/util.js";
 import { loadXBot, xbotGeometries, xbotFigure } from "../gfx/xbot.js";
 import { driveLook } from "../core/drive.js";
-import { createFaces, FACE_GLSL } from "./holy/faces.js";
+import { createHead } from "./holy/head.js";
 
 const STRANDS = 34;
 
@@ -271,39 +271,16 @@ export function createHolyMen(app) {
       const m = /^(Left|Right)Hand(Index|Middle|Ring|Pinky)(\d)$/.exec(b.name);
       if (m) b.rotation.z = (m[1] === "Left" ? 1 : -1) * 1.1; // fists round the cords
     }
-    // the head: a second figure, only its head drawn, huge, in thermal colours. It wears two hundred holy
-    // faces (holy/faces.js) one after another: their relief bends its normals and their heat shifts its
-    // colours; a new face rises through the old on the bar.
-    const faces = createFaces(THREE, st.renderer);
-    const thermal = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6, metalness: 0 });
-    const headU = { uHeat: { value: 0.5 }, uHeadGlow: { value: 1 }, ...faces.uniforms };
-    thermal.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, headU);
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBind;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = position;");
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vBind;\nuniform float uHeat, uHeadGlow;\n" + FACE_GLSL)
-        .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nvec2 fUv = faceUv(vBind);\nvec4 F = faceAt(fUv);\nfloat fFront = smoothstep(-0.04, 0.03, vBind.z);")
-        .replace(
-          "#include <normal_fragment_maps>",
-          `#include <normal_fragment_maps>
-          normal = faceNormal(normal, fUv, F.r, -vViewPosition, fFront);
-          if (vBind.y < 1.53) discard; // only the head`
-        )
-        .replace(
-          "#include <emissivemap_fragment>",
-          `#include <emissivemap_fragment>
-          // a thermal image: the face hot, orange and red; its edges and the skull cool, blue and violet
-          float facing = clamp(dot(normal, vec3(0.0, 0.0, 1.0)), 0.0, 1.0);
-          float t = clamp(pow(facing, 1.6) * 0.85 + uHeat * 0.3 - (vBind.y - 1.64) * 1.6 + F.g * fFront + 0.3 * faceSeam(fUv), 0.0, 1.0);
-          vec3 cold = vec3(0.05, 0.08, 0.45), mid = vec3(0.45, 0.25, 0.85), warm = vec3(0.95, 0.22, 0.06), hot = vec3(1.0, 0.55, 0.2);
-          vec3 th = t < 0.4 ? mix(cold, mid, t / 0.4) : t < 0.75 ? mix(mid, warm, (t - 0.4) / 0.35) : mix(warm, hot, (t - 0.75) / 0.25);
-          totalEmissiveRadiance += th * 0.9 * uHeadGlow;`
-        );
-    };
-    const head = figure(thermal);
-    head.root.scale.setScalar(5.4);
-    head.root.position.set(0, 1.25 - 1.665 * 5.4, -1.6);
-    scene.add(head.root);
+    // the head: sculpted and ray-marched (holy/head.js), huge, seen as a thermal camera sees it. It wears
+    // two hundred holy faces one after another, each rising through the last from the chin on the bar.
+    const faces = createHead(THREE);
+    const headU = faces.uniforms;
+    const head = { root: new THREE.Group() };
+    head.root.position.set(0, 1.1, -1.6);
+    head.root.scale.setScalar(1.62);
+    head.root.add(faces.mesh);
+    faces.scene.add(head.root); // drawn into its own layer, laid in behind everything (faces.quad)
+    scene.add(faces.quad);
 
     // the discs: at each side a stack of pink glass discs, fanning outward like coins on edge
     const discGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.09, 72, 1, false);
@@ -388,12 +365,12 @@ export function createHolyMen(app) {
 
   // a new strike: fresh main channels from the head's jaw to his fists and from his forearms to the discs
   function restrike() {
-    const { THREE, man, head } = world;
+    const { THREE, man, faces } = world;
     const v = new THREE.Vector3();
     const handL = man.bone("LeftHand").getWorldPosition(new THREE.Vector3());
     const handR = man.bone("RightHand").getWorldPosition(new THREE.Vector3());
-    const jawL = head.root.localToWorld(v.set(0.088, 1.64, -0.01)).clone();
-    const jawR = head.root.localToWorld(v.set(-0.088, 1.64, -0.01)).clone();
+    const jawL = faces.mesh.localToWorld(faces.jaw(1)).clone();
+    const jawR = faces.mesh.localToWorld(faces.jaw(-1)).clone();
     const mains = [];
     // from each side of the head: out sideways, then down to the fist, angular like the cover's
     for (const [jaw, hand] of [[jawL, handL], [jawR, handR]]) {
@@ -463,12 +440,12 @@ export function createHolyMen(app) {
     const every = section === SECTION.break ? 16 : section === SECTION.build ? 4 : 8;
     const beatLen = Math.max(0.25, Math.min(1, L.beatLen || 0.43));
     if (L.beat && live > 0.5 && beat.kicks % every === 0) faces.start(beatLen * (section === SECTION.break ? 4 : 2));
-    faces.update(sec * (0.15 + 0.85 * live), clock);
+    faces.update(sec * (0.15 + 0.85 * live));
     // it looks down on him, turning slightly with the lead
-    head.bone("Head").rotation.x = 0.18;
-    head.bone("Head").rotation.y = Math.sin(clock * 0.3) * 0.12 * (0.3 + live);
+    faces.mesh.rotation.x = 0.18;
+    faces.mesh.rotation.y = Math.sin(clock * 0.3) * 0.12 * (0.3 + live);
     headU.uHeat.value = 0.35 + 0.5 * (L.lead || 0) * live + 0.3 * th;
-    headU.uHeadGlow.value = (0.75 + 0.35 * live) * glow;
+    headU.uGlow.value = (0.75 + 0.35 * live) * glow;
 
     // the arch: light runs up it from the feet on every kick
     if (L.beat && live > 0.5) pulseAge = 0;
@@ -551,6 +528,7 @@ export function createHolyMen(app) {
     r.toneMapping = world.THREE.NeutralToneMapping;
     r.toneMappingExposure = 1;
     r.shadowMap.enabled = false;
+    world.faces.renderLayer(r, camera);
     r.render(world.scene, camera);
   }
 

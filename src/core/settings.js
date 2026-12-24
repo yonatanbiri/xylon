@@ -28,9 +28,11 @@ export const CONTROLS = {
   chrome: { label: "Chrome", to: (v) => v / 50, from: (x) => x * 50 },
   warp: { label: "Warp", to: (v) => v / 50, from: (x) => x * 50 },
   facets: { label: "Facets", to: (v) => 0.5 + v / 100, from: (x) => (x - 0.5) * 100 },
+  // how often planets pass: 0 none, the middle about one a minute, the top one every few phrases
+  planets: { label: "Planets", to: (v) => v / 50, from: (x) => x * 50 },
 };
 
-const BASE = { dynamic: true, glow: 50, pixel: 4, zoom: 50, spin: 50, folds: 0, trail: 50, motion: 50, morph: 50, color: 50, depth: 50, core: 50, chrome: 50, warp: 50, facets: 50 };
+const BASE = { dynamic: true, glow: 50, pixel: 4, zoom: 50, spin: 50, folds: 0, trail: 50, motion: 50, morph: 50, color: 50, depth: 50, core: 50, chrome: 50, warp: 50, facets: 50, planets: 50 };
 
 export function createSettings() {
   const all = visit.get(KEY, {}) || {};

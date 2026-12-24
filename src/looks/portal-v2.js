@@ -157,7 +157,7 @@ const int VF[60] = int[60](${vf.flat().join(", ")});`;
 
 import { threeStage, freeScene } from "../gfx/three-stage.js";
 
-const SPEC = [["uEye", "vec3", 0], ["uCenter", "vec2", 0], ["uUnit", "float", 0], ["uDome", "float", 0], ["uMode", "float", 0], ["uFront", "float", 0], ["uSeqA", "vec4", 0], ["uSeqB", "vec4", 0], ["uTilePulse", "float", 0], ["uOutline", "float", 0], ["uBackR", "float", 0], ["uBackTurn", "float", 0], ["uBackGlow", "float", 0], ["uBackFill", "float", 0], ["uBack2R", "float", 0], ["uBack2Turn", "float", 0], ["uBack2Glow", "float", 0], ["uSplit", "float", 0], ["uSpec", "float", 24], ["uRelief", "float", 0], ["uApex", "vec2", 0], ["uForm", "vec3", 0], ["uShape", "vec3", 0], ["uGlint", "float", 0], ["uFluid", "vec2", 0], ["uHueMix", "float", 0], ["uShadowOff", "float", 0], ["uSun", "vec3", 0], ["uBevel", "float", 0], ["uShadow", "float", 0], ["uGlass", "float", 0], ["uTrunc", "float", 0], ["uGlassDim", "float", 0], ["uOpen", "float", 0], ["uRay", "vec3", 0], ["uFocal", "float", 0], ["uCam", "float", 0], ["uK", "float", 0], ["uSeam", "float", 0], ["uShade", "float", 0], ["uKey", "vec3", 0], ["uSheen", "float", 0], ["uLat", "vec4", 0], ["uLat2", "vec4", 0], ["uGrid", "float", 0], ["uGridT", "float", 0], ["uInkNow", "float", 0], ["uArms", "float", 0], ["uSwirlDir", "float", 0], ["uWind", "float", 0], ["uCross", "float", 0], ["uPhi", "float", 0], ["uH", "float", 0], ["uRim", "float", 0], ["uRimW", "float", 0], ["uPupil", "float", 0], ["uSpin", "float", 0], ["uWarp", "vec2", 0], ["uSwell", "float", 0], ["uGlow", "float", 0], ["uDetail", "float", 0], ["uLightPos", "float", 0], ["uLight", "float", 0], ["uHot", "float", 0], ["uSat", "float", 0], ["uRich", "float", 0], ["uLitGlass", "float", 0], ["uGrad", "vec2", 0], ["uNeon", "float", 0], ["uChev", "float", 0], ["uFlow", "float", 0], ["uRing", "vec4", 64], ["uInk", "vec3", 36]];
+const SPEC = [["uEye", "vec3", 0], ["uCenter", "vec2", 0], ["uUnit", "float", 0], ["uDome", "float", 0], ["uMode", "float", 0], ["uFront", "float", 0], ["uSeqA", "vec4", 0], ["uSeqB", "vec4", 0], ["uTilePulse", "float", 0], ["uOutline", "float", 0], ["uBackR", "float", 0], ["uBackTurn", "float", 0], ["uBackGlow", "float", 0], ["uBackFill", "float", 0], ["uBack2R", "float", 0], ["uBack2Turn", "float", 0], ["uBack2Glow", "float", 0], ["uSplit", "float", 0], ["uSpec", "float", 24], ["uRelief", "float", 0], ["uApex", "vec2", 0], ["uForm", "vec3", 0], ["uShape", "vec3", 0], ["uGlint", "float", 0], ["uFluid", "vec2", 0], ["uHueMix", "float", 0], ["uShadowOff", "float", 0], ["uSun", "vec3", 0], ["uBevel", "float", 0], ["uShadow", "float", 0], ["uGlass", "float", 0], ["uTrunc", "float", 0], ["uGlassDim", "float", 0], ["uOpen", "float", 0], ["uRay", "vec3", 0], ["uFocal", "float", 0], ["uCam", "float", 0], ["uK", "float", 0], ["uSeam", "float", 0], ["uShade", "float", 0], ["uKey", "vec3", 0], ["uSheen", "float", 0], ["uLat", "vec4", 0], ["uLat2", "vec4", 0], ["uGrid", "float", 0], ["uGridT", "float", 0], ["uInkNow", "float", 0], ["uArms", "float", 0], ["uSwirlDir", "float", 0], ["uWind", "float", 0], ["uCross", "float", 0], ["uPhi", "float", 0], ["uH", "float", 0], ["uRim", "float", 0], ["uRimW", "float", 0], ["uPupil", "float", 0], ["uSpin", "float", 0], ["uWarp", "vec2", 0], ["uSwell", "float", 0], ["uGlow", "float", 0], ["uDetail", "float", 0], ["uLightPos", "float", 0], ["uLight", "float", 0], ["uLamp", "float", 0], ["uHot", "float", 0], ["uSat", "float", 0], ["uRich", "float", 0], ["uLitGlass", "float", 0], ["uGrad", "vec2", 0], ["uNeon", "float", 0], ["uChev", "float", 0], ["uFlow", "float", 0], ["uRing", "vec4", 64], ["uInk", "vec3", 36]];
 
 const VS3 = /* glsl */ `in vec3 position;
 uniform mat4 modelViewMatrix;
@@ -236,6 +236,7 @@ uniform float uGlow;
 uniform float uDetail;   // hats: finer bands
 uniform float uLightPos; // flashes, one per beat
 uniform float uLight;
+uniform float uLamp;      // the lamp inside: 1 playing, 0 paused (no face lit, no edge glowing)
 uniform float uHot;      // hot core
 uniform float uSat;
 uniform float uRich;     // richer colours: 0 the original inks, 1 the dichroic print voicing
@@ -829,6 +830,7 @@ void main() {
       // three readable planes: shade, body, lit. The dark face stays a face, never a hole
       float plane = clamp((raw - 0.32) / 0.9, 0.0, 1.0);
       plane = plane * plane * (3.0 - 2.0 * plane);
+      plane *= mix(0.1, 1.0, uLamp); // lamp out: every face falls to its shade ink
       if (uGrad.x > 0.0) {
         // and inside each cell the ink runs into the next one along the cell's own angle: some cells
         // blend softly, some split almost crisp, and a loud band tightens its own
@@ -859,11 +861,12 @@ void main() {
       // in a big cell only the upper part of a lit face, toward the ridge, takes the bright ink
       float litMask = smoothstep(0.5 * bigC, 0.5 * bigC + 0.12, f.y);
       if (plane > 0.5) face = mix(midCol, face, litMask);
-      if (f.y > top) face = mix(A, C, 0.3);
+      if (f.y > top) face = mix(A, C, 0.3) * mix(0.3, 1.0, uLamp);
+      face *= mix(0.6, 1.0, uLamp);
       // where this point lies across the cell toward the lamp (-1 the far side, 1 the near side)
       float gR = dot(lc.x * Q0 + lc.y * Q1 + lc.z * Q2 - cT, Lt) / max(length(Q0 - cT), 1e-4);
       if (uRich > 0.0) {
-        if (f.y > top) face = mix(face, hueTurn(A, 0.16) * 0.98, uRich);   // the plateau: full ink, not pale
+        if (f.y > top) face = mix(face, hueTurn(A, 0.16) * 0.98 * mix(0.3, 1.0, uLamp), uRich);   // the plateau: full ink, not pale
         // and the hue slides across each cell with the lamp, so the colour travels as the light orbits
         face = mix(face, hueTurn(face, 0.3 * clamp(gR, -1.0, 1.0)), uRich);
       }
@@ -914,7 +917,7 @@ void main() {
       float lit = max(0.3, 1.0 + uBevel * (bev * 1.4 + grad * 0.35));
       // only the edges facing the lamp glow; the rest of the contour stays black leading
       vec3 edgeInk = mix(C, mix(drift < tB ? ink2 : ink0, vec3(1.0), 0.3), uRich);   // richer: the hairline in another ink of the set
-      neon = mix(edgeInk, vec3(1.0), 0.2) * uNeon * 1.3 * (0.06 + 1.3 * smoothstep(0.0, 0.8, litE[ie]) + 0.5 * light) * (0.8 + 0.5 * bandV);
+      neon = mix(edgeInk, vec3(1.0), 0.2) * uNeon * uLamp * 1.3 * (0.06 + 1.3 * smoothstep(0.0, 0.8, litE[ie]) + 0.5 * light) * (0.8 + 0.5 * bandV);
       body *= (0.9 + 0.28 * lampNear) * (1.0 + lightC * 0.16) * max(0.66, 1.0 + uBevel * bev * 0.7) * (0.94 + 0.24 * bandV) * largeLit * (0.78 + 0.46 * H);
       // the design grows from the centre, keylined at its edge; outside it the tile is tinted glass.
       // The design is glassy in breakdowns and solid on the kick; the glass shows the deeper webs
@@ -979,6 +982,8 @@ void main() {
   float peak = max(col.r, max(col.g, col.b));
   // keep the ink; only the hottest highlights burn toward white, so the shiny parts shine
   if (peak > 1.0) col = mix(col / peak, vec3(1.0), clamp((peak - 1.25) * 0.55, 0.0, 0.8));
+  // the lamp out (a pause): nothing glows; every highlight folds down so the dome is a dark sculpture
+  col *= mix(0.85 / (1.0 + 3.0 * max(col.r, max(col.g, col.b))), 1.0, uLamp);
   // V2 overhead: no border. The dome's own edge, the cut of the shell, is a fine clean line: the last
   // pixel or two fade out so it never steps or rings
   {
@@ -1103,6 +1108,7 @@ export function createPortalV2(app) {
 
   let rest = app.rest;
   let wake = 0; // 0 in the pause cluster, 1 once play has opened the field again
+  let lightsOut = 0; // the pause: every light in the dome goes out over a second, back on play
   let idleT = 0;
   let phi = 0; // rings advanced since the start (only ever grows)
   let phiTarget = 0;
@@ -1215,6 +1221,8 @@ export function createPortalV2(app) {
     driveLook(look, app.lookUser, L, { dynamic: app.lookDynamic, rest, punch, variant: "swarm" });
     if (!gfx) return;
     const sceneRest = intro ? rest * 0.3 : rest * 0.18;
+    lightsOut += ((hold ? 1 : 0) - lightsOut) * Math.min(1, sec * (hold ? 1.1 : 1.6));
+    const lit = 1 - lightsOut * lightsOut * (3 - 2 * lightsOut); // 1 playing, 0 paused: a dark sculpture
     const pace = intro ? 1 : 0.18 + 0.82 * (1 - rest); // slow motion on pause, never frozen
 
     const rate = hold ? 0 : Math.min(1, 0.1 + 0.9 * wake);
@@ -1549,11 +1557,11 @@ export function createPortalV2(app) {
       gl.uniform1f(u.uOutline, (0.32 + heat * 0.25) * (1 - rest * 0.6));
       gl.uniform1f(u.uBackR, 1.75);
       gl.uniform1f(u.uBackTurn, backTurn % TAU);
-      gl.uniform1f(u.uBackGlow, grid * 1.05 * (1 + sm.bass * 0.3));
+      gl.uniform1f(u.uBackGlow, grid * 1.05 * (1 + sm.bass * 0.3) * lit);
       gl.uniform1f(u.uBackFill, (0.05 + heat * 0.04 + sm.pop * 0.04 + sm.pad * 0.03) * (1 - rest * 0.5));
       gl.uniform1f(u.uBack2R, 3.2);
       gl.uniform1f(u.uBack2Turn, back2Turn % TAU);
-      gl.uniform1f(u.uBack2Glow, grid * 0.75);
+      gl.uniform1f(u.uBack2Glow, grid * 0.75 * lit);
       gl.uniform1f(u.uSplit, split);
       gl.uniform1f(u.uTrunc, Math.max(0, trunc - sm.pop * 0.1 * (1 - sceneRest)));
       gl.uniform1f(u.uGlassDim, 1 - rest * 0.55);
@@ -1568,7 +1576,7 @@ export function createPortalV2(app) {
       gl.uniform3fv(u.uInk, inks);
       gl.uniform1f(u.uRich, rich);
       gl.uniform2f(u.uGrad, grad, gradSpread);
-      gl.uniform1f(u.uLitGlass, litGlass);
+      gl.uniform1f(u.uLitGlass, litGlass * lit);
       gl.uniform1f(u.uRelief, relief);
       gl.uniform2f(u.uApex, apexAmp, apexA % TAU);
       // bass: how deeply the dome is sculpted. A breakdown without bass flattens it, the bass coming
@@ -1578,7 +1586,7 @@ export function createPortalV2(app) {
       const lm = lobeMix * lobeMix * (3 - 2 * lobeMix);
       gl.uniform3f(u.uForm, sway, ringT % (TAU * 64), Math.min(1.15, 0.4 + sm.bass * 1.1 + sm.pop * 0.15) * (1 - sceneRest * 0.35));
       gl.uniform3f(u.uShape, lobeA, lobeB, lm);
-      gl.uniform1f(u.uGlint, hold ? 0.25 + 0.15 * Math.sin(idleT * 2.1) : Math.max(sm.air * 1.05, sm.hats * 1.3) * (1 - sceneRest));
+      gl.uniform1f(u.uGlint, Math.max(sm.air * 1.05, sm.hats * 1.3) * (1 - sceneRest) * lit);
       gl.uniform2f(u.uFluid, fluidAmp, fluidT % (TAU * 20));
       gl.uniform1f(u.uHueMix, hueMixT % (TAU * 20));
       gl.uniform1f(u.uShadowOff, 0.11 * sunR);
@@ -1586,7 +1594,7 @@ export function createPortalV2(app) {
       gl.uniform3f(u.uSun, sunR * Math.cos(sunW), sunR * Math.sin(sunW), -0.18);
       gl.uniform1f(u.uBevel, 0.55 * (1 - sceneRest * 0.5));
       gl.uniform1f(u.uShadow, (0.6 + heat * 0.25) * (1 - rest * 0.4));
-      gl.uniform1f(u.uGlass, Math.min(1, glass + sm.pop * 0.28) * (1 - rest * 0.2));
+      gl.uniform1f(u.uGlass, Math.min(1, glass + sm.pop * 0.28) * (1 - rest * 0.2) * lit);
       // flash rays: soft and wide in calm and with the pads, thin and sharp with the hats and peaks
       const sharp = Math.min(1, heat * 0.6 + sm.hats * 0.5 + tension * 0.3);
       gl.uniform3f(u.uRay, 5 + sharp * 9, 3.5 + sharp * 10, ((swirlRot % 64) * TAU) / 5);
@@ -1596,12 +1604,12 @@ export function createPortalV2(app) {
       gl.uniform1f(u.uSeam, 0.0017 * (1 + opened * 0.5));
       gl.uniform1f(u.uShade, Math.min(1.3, depthUser));
       gl.uniform3f(u.uKey, 0.62 * Math.cos(keyA), 0.62 * Math.sin(keyA), -0.78);
-      gl.uniform1f(u.uSheen, sheen);
+      gl.uniform1f(u.uSheen, sheen * lit);
       const p0 = pulse(pulses[0]);
       const p1 = pulse(pulses[1]);
       gl.uniform4f(u.uLat, webAmp, webT % (TAU * 40), p0[0], p0[1]);
       gl.uniform4f(u.uLat2, p1[0], p1[1], 0, 0);
-      gl.uniform1f(u.uGrid, grid * 0.7);
+      gl.uniform1f(u.uGrid, grid * 0.7 * lit);
       gl.uniform1f(u.uGridT, webInkT % (TAU * 40));
       gl.uniform1f(u.uInkNow, inkPos);
       gl.uniform1f(u.uArms, 5);
@@ -1614,8 +1622,9 @@ export function createPortalV2(app) {
       gl.uniform1f(u.uGlow, glow);
       gl.uniform1f(u.uDetail, sm.hats);
       gl.uniform1f(u.uLightPos, beatPos - Math.floor(beatPos));
-      gl.uniform1f(u.uLight, light);
-      gl.uniform1f(u.uHot, hot);
+      gl.uniform1f(u.uLight, light * lit);
+      gl.uniform1f(u.uLamp, lit);
+      gl.uniform1f(u.uHot, hot * lit);
       gl.uniform1f(u.uSat, sat);
       gl.uniform1f(u.uChev, (beatPos * 0.5) % 2);
       gl.uniform1f(u.uFlow, (beatPos * 0.5) % 3);

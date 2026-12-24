@@ -44,9 +44,14 @@ uniform float uCurl;
 uniform float uWrapOpen; // V2: 0 wrapped into a closed lantern ball (the pause), 1 the open sheet
 uniform vec2 uBound;
 uniform vec3 uLampQ;
+uniform vec3 uSaddle; // V2 shape: the sheet bends into a saddle, as a Miura fold really does (amount, axis cos, sin)
 varying vec3 vQ;
 varying float vWrapLit;
 const float PI = 3.14159265;
+float saddle(vec2 q) {
+  vec2 r = vec2(uSaddle.y * q.x + uSaddle.z * q.y, -uSaddle.z * q.x + uSaddle.y * q.y);
+  return uSaddle.x * (r.x * r.x - r.y * r.y);
+}
 // the rows shift the columns sideways (the zigzag); returns the shift and its slope along y
 float rowShift(float y, out float dS) {
   float ry = y / uPer.y;
@@ -86,7 +91,8 @@ void main() {
   float pres = clamp(uSheet.x * 0.5 - floor(abs(c)), 0.0, 1.0) * clamp(R - floor(min(ay, R - 1e-3)), 0.0, 1.0);
   float tp = smoothstep(0.0, uSheet.z, yEnd - ay);
   float h = cd.x * uPer.x * 0.5 * min(ti, top) * pres * tp;
-  vQ = vec3(x, y, h);
+  float sad = saddle(vec2(x, y));
+  vQ = vec3(x, y, h + sad);
   // in 3D the paper really curls, and each kick wave lifts it as it runs across
   float bArg = y * uBend.y + uBend.z;
   float curl = uBend.x * uCurl * sin(bArg) * (0.6 + 0.4 * cos(x * 0.8));
@@ -94,7 +100,7 @@ void main() {
   float r0 = (cx - uWave.x) / (1.7 * uPer.x);
   float r1 = (cx - uWave.z) / (1.7 * uPer.x);
   float lift = (uWave.y * exp(-r0 * r0) + uWave.w * exp(-r1 * r1)) * uPer.x * uLift;
-  vec3 flatP = vec3(x, y, h + curl + lift);
+  vec3 flatP = vec3(x, y, h + sad + curl + lift);
   vWrapLit = 1.0;
   if (uWrapOpen < 0.999) {
     // closed: the pleated sheet wraps round into a lantern, its columns round the axis, its rows closing
@@ -159,10 +165,20 @@ uniform vec3 uEye;   // the eye in the sheet's frame
 uniform vec3 uLampQ; // the lamp in the sheet's frame
 uniform float uIri;   // V2: how far the paper's hue turns with the angle it is seen at
 uniform float uEdgeT; // V2: light running along the outline
+uniform vec3 uSaddle;
+uniform vec4 uSkin;   // V2 snake skin: scales across a column, their relief, the markings' size, how far the scales stand
 varying float vWrapLit;
 varying vec3 vQ;
 const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float saddle(vec2 q) {
+  vec2 r = vec2(uSaddle.y * q.x + uSaddle.z * q.y, -uSaddle.z * q.x + uSaddle.y * q.y);
+  return uSaddle.x * (r.x * r.x - r.y * r.y);
+}
+vec2 saddleG(vec2 q) {
+  vec2 r = vec2(uSaddle.y * q.x + uSaddle.z * q.y, -uSaddle.z * q.x + uSaddle.y * q.y);
+  return 2.0 * uSaddle.x * vec2(r.x * uSaddle.y + r.y * uSaddle.z, r.x * uSaddle.z - r.y * uSaddle.y);
+}
 
 // turn a colour's hue round the grey axis, keeping its brightness (YIQ)
 vec3 hueTurn(vec3 c, float a) {
@@ -242,7 +258,65 @@ Fold fold(vec2 q, float micro) {
 float sheetH(vec2 q, float micro) {
   if (abs(q.x) > uBound.x || abs(q.y) > uBound.y) return -1.0; // far off the sheet: nothing to work out
   Fold F = fold(q, micro);
-  return min(F.ec, F.er) <= 0.0 ? -1.0 : F.h; // no paper here
+  return min(F.ec, F.er) <= 0.0 ? -1e3 : F.h + saddle(q); // no paper here
+}
+
+// ---- snake skin. Overlapping scales in the leather's own coordinates, so they fold with it: staggered rows
+// along the column, each scale a rounded diamond whose free tip lies over the bases of the row behind
+// (smaller rows lie on top, like tiles on a roof). The markings are worked out once per scale, so the
+// pattern is built from whole scales, as on a real snake.
+float scaleF(vec2 l) {
+  vec2 a = abs(vec2(l.x / 0.64, l.y / (l.y > 0.0 ? 0.8 : 0.52)));
+  return pow(pow(a.x, 1.6) + pow(a.y, 1.6), 0.625);
+}
+float scaleH(vec2 l) {
+  float f = scaleF(l);
+  return 0.6 * (1.0 - f * f) + 0.32 * (l.y + 0.52) / 1.32; // a low dome, rising toward the free tip
+}
+struct Skin { vec2 c; vec2 l; float f; float occ; float rnd; };
+Skin skinAt(vec2 m) {
+  Skin S;
+  S.c = vec2(0.0);
+  S.l = vec2(0.0);
+  S.f = 1.0;
+  S.occ = 9.0;
+  float j0 = floor(m.y / 0.5);
+  bool found = false;
+  for (int k = -1; k <= 1; k++) {
+    float j = j0 + float(k);
+    float off = 0.5 * mod(j, 2.0);
+    float i0 = floor(m.x - off + 0.5);
+    float iN = m.x - off - i0 > 0.0 ? i0 + 1.0 : i0 - 1.0;
+    vec2 cA = vec2(i0 + off, j * 0.5);
+    vec2 cB = vec2(iN + off, j * 0.5);
+    float fA = scaleF(m - cA);
+    float fB = scaleF(m - cB);
+    if (fB < fA) { float t = fA; fA = fB; fB = t; vec2 tc = cA; cA = cB; cB = tc; }
+    if (fA < 1.0) { S.c = cA; S.l = m - cA; S.f = fA; found = true; break; }
+    S.occ = min(S.occ, fA - 1.0); // a row on top that just misses: its tip's shadow falls here
+  }
+  if (!found) { S.c = vec2(floor(m.x + 0.5), floor(m.y / 0.5 + 0.5) * 0.5); S.l = m - S.c; S.f = 1.0; }
+  S.rnd = hash(S.c * 1.7 + 3.1);
+  return S;
+}
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+// cellular markings: x the distance to the nearest blotch edge (cell units), y the blotch's own hash
+vec2 marks(vec2 x) {
+  vec2 n = floor(x);
+  vec2 f = fract(x);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  float id = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 r = g + 0.15 + 0.7 * hash2(n + g) - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; id = hash(n + g + 7.7); }
+      else if (d < d2) d2 = d;
+    }
+  }
+  return vec2(sqrt(d2) - sqrt(d1), id);
 }
 
 void main() {
@@ -268,7 +342,7 @@ void main() {
   // land on the wrong pleats and blot dark patches over the lantern)
   if (mhMax > 0.004 * uPer.x && uWrapOpen > 0.97) { // pleats too shallow to hide anything need no march
     vec3 Ve = normalize(ro - P);
-    vec3 M = vec3(P.xy, max(sheetH(P.xy, 0.0), 0.0));
+    vec3 M = vec3(P.xy, max(sheetH(P.xy, 0.0), saddle(P.xy)));
     float tTop = mhMax * 1.05 / max(Ve.z, 0.12);
     float ta = tTop;
     float tb = 0.0;
@@ -298,8 +372,25 @@ void main() {
   float bArg = P.y * uBend.y + uBend.z;
   gx -= uBend.x * sin(bArg) * 0.32 * sin(P.x * 0.8);
   gy += uBend.x * uBend.y * cos(bArg) * (0.6 + 0.4 * cos(P.x * 0.8));
+  vec2 sg = saddleG(P.xy);
+  gx += sg.x;
+  gy += sg.y;
+  // snake skin: the scale here, its relief on the fold's face, the shadow of the tip above it
+  vec2 mS = vec2((F.col + F.fc) * uSkin.x, P.y / uPer.x * uSkin.x);
+  vec2 fwS = fwidth(mS);
+  float skinAA = smoothstep(4.0, 7.0, 1.0 / max(max(fwS.x, fwS.y), 1e-4)); // scales only where they stay crisp (px per scale)
+  Skin S = skinAt(mS);
+  float eS = 0.02;
+  float h0S = scaleH(S.l);
+  float gxS = (scaleH(S.l + vec2(eS, 0.0)) - h0S) / eS;
+  float gyS = (scaleH(S.l + vec2(0.0, eS)) - h0S) / eS;
+  float relief = uSkin.y * (1.0 + 0.8 * F.wv) * skinAA;
+  gx += relief * gxS;
+  gy += relief * (gxS * F.dS + gyS);
+  float lip = mix(1.0, mix(0.22, 1.0, smoothstep(0.0, 0.16, S.occ)), skinAA); // the overlapping tip's shadow
+  float edgeS = mix(0.0, smoothstep(0.82, 1.0, S.f), skinAA); // the scale's own rim
   vec3 n = normalize(vec3(-gx, -gy, 1.0));
-  bool wall = uWrapOpen > 0.97 && P.z < F.h - 0.02 * uPer.x; // the ray came in under the paper's cut edge
+  bool wall = uWrapOpen > 0.97 && P.z < F.h + saddle(P.xy) - 0.02 * uPer.x; // the ray came in under the paper's cut edge
 
   // one lamp hanging over the sheet; the folds cast shadows across each other
   vec3 Ls = lampQ - P;
@@ -310,7 +401,7 @@ void main() {
   float sh = 1.0;
   if (diff > 0.0 && uShadow > 0.0 && min(F.ec, F.er) > 0.0) { // no shadow to trace where there is no paper
     vec3 P0 = P + n * (0.01 * uPer.x);
-    float tEnd = min(Ldist, max(0.0, uHMax - P0.z) / max(Ld.z, 0.08));
+    float tEnd = min(Ldist, max(0.0, uHMax + saddle(P0.xy) + 0.02 - P0.z) / max(Ld.z, 0.08));
     int ns = int(clamp(ceil(tEnd * length(Ld.xy) / (0.15 * uPer.x)), 2.0, 14.0));
     for (int i = 1; i <= 14; i++) {
       if (i > ns) break;
@@ -322,7 +413,8 @@ void main() {
     // shadows in the wrong places: no traced shadows until the sheet has opened out
     sh = mix(1.0, sh, uShadow * smoothstep(0.85, 1.0, uWrapOpen));
   }
-  float spec = pow(max(dot(n, normalize(Ld + V)), 0.0), 60.0) * sh;
+  float spec = pow(max(dot(n, normalize(Ld + V)), 0.0), 60.0) * sh * lip;
+  sh *= lip;
   vec2 toSun = P.xy - lampQ.xy;
   float near = exp(-dot(toSun, toSun) * uPool);
   // deep in a crease less light gets in
@@ -372,6 +464,25 @@ void main() {
     // the ridge hairline in another ink of the set: pale and pearly
     neonC = mix(neonC, mix(mix(acc, A, 0.3), vec3(1.0), 0.3), uRich);
   }
+  // the markings, one tone per scale: blotches in the body ink, a dark band round each, pale flecks along it
+  // (every tone is the lit face's own colour, darker or paler, so the markings keep the light and shade)
+  vec2 mk = marks(S.c / uSkin.z + vec2(0.0, uSkin.w));
+  float border = step(mk.x, 0.12);
+  float rim = step(mk.x, 0.21) * (1.0 - border);
+  float fleck = (1.0 - border) * (1.0 - rim) * step(0.94, S.rnd);
+  float core = step(0.5, mk.y) * step(0.32, mk.x);
+  vec3 scaleC = face * (0.86 + 0.24 * S.rnd);
+  float lumC = dot(scaleC, vec3(0.299, 0.587, 0.114));
+  vec3 pale = mix(scaleC, vec3(lumC), 0.4) * 1.75;
+  scaleC = mix(scaleC, hueTurn(scaleC, 0.35) * 0.5, core * 0.75); // alternate blotches in a deeper ink
+  scaleC = mix(scaleC, pale, max(rim * 0.85, fleck * 0.6)); // a pale edge inside each dark band, a few pale flecks
+  scaleC *= mix(1.0, 0.2, border);
+  scaleC *= 1.0 - 0.4 * edgeS;
+  face = mix(face, scaleC, skinAA);
+  // the scales are iridescent: each one's gloss turns through the hues with the angle it meets the eye
+  float ndv = clamp(dot(n, V), 0.0, 1.0);
+  vec3 film = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + 1.6 * (1.0 - ndv) + 0.35 * S.rnd + uHueT * 0.05));
+  face += film * spec * (0.9 + 0.8 * F.band) * (0.4 + 0.9 * near) * skinAA * (1.0 - 0.8 * border);
   face *= 1.0 + F.wv * 0.9 * k; // the kick wave lights the faces it passes
   // V2 colour: the kick wave turns the hue of the faces it passes, the fine pleats alternate their inks,
   // a loud column turns its own way, and the paper is iridescent, its hue turning with the angle it is seen at
@@ -473,10 +584,20 @@ uniform vec3 uEye;   // the eye in the sheet's frame
 uniform vec3 uLampQ; // the lamp in the sheet's frame
 uniform float uIri;   // V2: how far the paper's hue turns with the angle it is seen at
 uniform float uEdgeT; // V2: light running along the outline
+uniform vec3 uSaddle;
+uniform vec4 uSkin;   // V2 snake skin: scales across a column, their relief, the markings' size, how far the scales stand
 varying float vWrapLit;
 varying vec3 vQ;
 const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float saddle(vec2 q) {
+  vec2 r = vec2(uSaddle.y * q.x + uSaddle.z * q.y, -uSaddle.z * q.x + uSaddle.y * q.y);
+  return uSaddle.x * (r.x * r.x - r.y * r.y);
+}
+vec2 saddleG(vec2 q) {
+  vec2 r = vec2(uSaddle.y * q.x + uSaddle.z * q.y, -uSaddle.z * q.x + uSaddle.y * q.y);
+  return 2.0 * uSaddle.x * vec2(r.x * uSaddle.y + r.y * uSaddle.z, r.x * uSaddle.z - r.y * uSaddle.y);
+}
 
 // turn a colour's hue round the grey axis, keeping its brightness (YIQ)
 vec3 hueTurn(vec3 c, float a) {
@@ -556,7 +677,7 @@ Fold fold(vec2 q, float micro) {
 float sheetH(vec2 q, float micro) {
   if (abs(q.x) > uBound.x || abs(q.y) > uBound.y) return -1.0; // far off the sheet: nothing to work out
   Fold F = fold(q, micro);
-  return min(F.ec, F.er) <= 0.0 ? -1.0 : F.h; // no paper here
+  return min(F.ec, F.er) <= 0.0 ? -1e3 : F.h + saddle(q); // no paper here
 }
 
 void main() {
@@ -631,6 +752,13 @@ export function createFoldV2(app) {
   let chevGoal = 0;
   let microN = 2;
   let microGoal = 2;
+  // V2 shape: the sheet bends into a saddle (the way a Miura fold bends), deeper with the bass; its axes
+  // glide a quarter turn each phrase. V2 surface: snake skin, a new pattern per track
+  let saddleA = 0;
+  let saddleAx = 0.6;
+  let saddleAxGoal = 0.6;
+  let skinSeed = 0;
+  let skinN = 5; // scales across a column, chosen each refold so a scale stays about 15 px on screen
   const waves = [
     { age: 9, e: 0, dir: 1 },
     { age: 9, e: 0, dir: 1 },
@@ -659,6 +787,7 @@ export function createFoldV2(app) {
       inkTarget = base;
     }
     skewSign = hash01(n, 42) > 0.5 ? 1 : -1;
+    skinSeed = Math.floor(hash01(n, 44) * 40) * 3.7;
     angleGoal = Math.round(angleGoal / TAU) * TAU + (hash01(n, 43) - 0.5) * 1.2;
     if (instant) angle = angleGoal;
     inkTrack = index;
@@ -686,6 +815,8 @@ export function createFoldV2(app) {
     U.uColOff = { value: 4 };
     U.uLift = { value: 0.5 };
     U.uCurl = { value: 0.5 };
+    U.uSaddle = { value: new THREE.Vector3(0, 1, 0) };
+    U.uSkin = { value: new THREE.Vector4(6, 0.2, 4.5, 0) };
     const KS = 5;
     const rows = 2 * JM + 1;
     const aK = new Float32Array(rows * KS);
@@ -926,6 +1057,7 @@ export function createFoldV2(app) {
           curveGoal = fam[0];
           chevGoal = fam[1];
           microGoal = heat > 0.6 ? (hash01(kickBeats, 91) > 0.5 ? 5 : 4) : heat > 0.35 ? 3 : 2;
+          saddleAxGoal += (Math.PI / 2) * (hash01(kickBeats, 92) > 0.5 ? 1 : -1);
           if (heat > 0.35) inkTarget += 1;
         }
       }
@@ -1030,6 +1162,8 @@ export function createFoldV2(app) {
     const nWant = Math.max(fixed ? 6 : phraseMin, ((fixed ? fixed * 1.5 : phraseD) * playX) / (halfW * Math.max(0.3, look.zoom)));
     if (refold || Math.abs(nWant / phraseN - 1) > 0.35) {
       phraseN = Math.min(72, 2 * Math.round(nWant / 2)); // even, so both sides end on a crease
+      const colPx = ((2 * playX) / phraseN) * (Math.min(view.width, view.height) / 2);
+      skinN = Math.max(3, Math.min(7, Math.round(colPx / 15)));
       refold = false;
     }
     // the counts: the sheet's columns (a small packet when paused), and rows to give the sheet the shape
@@ -1062,7 +1196,7 @@ export function createFoldV2(app) {
     const wavePos = (wv) => wv.dir * (-0.7 * bandW + (wv.age * (2 * bandW + 4 * perX)) / (lv.beatLen * 0.6));
     const waveE = (wv) => wv.e * Math.exp(-wv.age * 1.8) * (1 - rest);
     // fine pleats: deeper with the intensity and the air; each column's own high band deepens it further
-    const microSlope = (0.1 + 0.2 * hs + sm.air * 0.5) * Math.min(1.5, look.depth) * (1 - sceneRest * 0.3);
+    const microSlope = 0; // V2: the fine pleats gave way to the snake skin's scales
     const wMax = waveE(waves[0]) + waveE(waves[1]);
     const hMax = (depth * (1.45 + 0.9 * wMax) * perX * 0.5 + (microSlope * 1.75 * perX) / (4 * microN)) * 1.04 + 0.002;
     const sunR = (0.45 + sm.mid * 0.5) * (1 - sceneRest * 0.4) * (hold ? 0.8 : 1);
@@ -1090,6 +1224,15 @@ export function createFoldV2(app) {
       colTab[i * 4 + 3] = wv;
     }
 
+    // the saddle: deeper with the bass and the kick, flat when folded up; strongest on a small sheet
+    const sadGoal = (0.13 + 0.18 * sm.bass + 0.1 * heat + 0.06 * sm.pop) * (1 - rest) * look.morph / Math.max(0.8, Math.min(1.8, Math.max(extX, extY)));
+    saddleA += (sadGoal - saddleA) * Math.min(1, 0.06 * dt);
+    saddleAx += (saddleAxGoal - saddleAx) * Math.min(1, 0.012 * dt);
+    if (U.uSaddle) {
+      U.uSaddle.value.set(saddleA, Math.cos(saddleAx), Math.sin(saddleAx));
+      // the scales stand up with the hats and the drive (and the kick wave lifts them as it passes)
+      U.uSkin.value.set(skinN, (0.16 + 0.14 * sm.hats + 0.1 * heat) * (1 - sceneRest * 0.5), 4.2, skinSeed);
+    }
     const pw = Math.max(1, Math.floor(view.pxW * RENDER));
     const ph = Math.max(1, Math.floor(view.pxH * RENDER));
     gfx.resize(pw, ph);
