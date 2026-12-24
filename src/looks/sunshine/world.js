@@ -613,19 +613,67 @@ function ribTexture(THREE) {
   return tex;
 }
 
+// ancient gold: a full metal in gold's own colour, burnished rather than polished, worn and a little
+// darkened with age. One small texture of soft mottling (made once) dulls it here and there and roughens
+// it unevenly, like old temple gold
+const OLD_GOLD = 0xf6d692; // gold's own reflectance (linear 1.0, 0.71, 0.29 is #ffdb94), a shade duller
+let goldWear = null;
+function wearTexture(THREE) {
+  if (goldWear) return goldWear;
+  const n = 128;
+  const data = new Uint8Array(n * n * 4); // colour: grey, darker in the worn hollows
+  const rough = new Uint8Array(n * n * 4); // roughness in green (three reads it there): 0.35-0.75
+  // value noise in three octaves, tiling
+  const lat = (f, x, y) => {
+    const h = (i, j) => {
+      const k = Math.sin(((i % f) + f) % f * 127.1 + (((j % f) + f) % f) * 311.7 + f * 13.3) * 43758.5453;
+      return k - Math.floor(k);
+    };
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    return (h(xi, yi) * (1 - u) + h(xi + 1, yi) * u) * (1 - v) + (h(xi, yi + 1) * (1 - u) + h(xi + 1, yi + 1) * u) * v;
+  };
+  for (let y = 0; y < n; y += 1)
+    for (let x = 0; x < n; x += 1) {
+      let w = 0;
+      for (const [f, a] of [[4, 0.55], [12, 0.3], [32, 0.15]]) w += a * lat(f, (x / n) * f, (y / n) * f);
+      const c = Math.round(255 * (0.8 + 0.2 * w));
+      const r = Math.round(255 * (0.35 + 0.4 * (1 - w)));
+      data.set([c, c, c, 255], (y * n + x) * 4);
+      rough.set([r, r, r, 255], (y * n + x) * 4);
+    }
+  const tex = (d, srgb) => {
+    const t = new THREE.DataTexture(d, n, n);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  goldWear = { color: tex(data, true), rough: tex(rough, false) };
+  return goldWear;
+}
+function pureGold(THREE, roughness, envMapIntensity, opts = {}) {
+  const wear = wearTexture(THREE);
+  return new THREE.MeshPhysicalMaterial({ color: OLD_GOLD, metalness: 1, roughness: 0.36 + roughness, roughnessMap: wear.rough, map: wear.color, clearcoat: 0, envMapIntensity: envMapIntensity * 0.7, side: THREE.DoubleSide, ...opts });
+}
+
 export function speakerMaterials(THREE) {
   const metal = { metalness: 0.6, clearcoat: 1 };
   return {
     cabinet: new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, roughness: 0.46, metalness: 0.05, clearcoat: 0.3, clearcoatRoughness: 0.3, envMapIntensity: 0.15, normalMap: ribTexture(THREE), normalScale: new THREE.Vector2(0.24, 0.24) }),
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
-    // gold horn frames, mid rims and phase plugs; the tweeter's greener ring; cones and horn walls painted
-    gold: new THREE.MeshPhysicalMaterial({ ...metal, color: GOLD, roughness: 0.14, clearcoatRoughness: 0.05, envMapIntensity: 1.7, side: THREE.DoubleSide }),
-    lime: new THREE.MeshPhysicalMaterial({ ...metal, color: LIME, roughness: 0.16, clearcoatRoughness: 0.05, envMapIntensity: 1.45, side: THREE.DoubleSide }),
-    horn: coverMetal(THREE, "horn", { roughness: 0.24, clearcoatRoughness: 0.05, envMapIntensity: 2.4, side: THREE.DoubleSide }),
-    woofer: coverMetal(THREE, "woofer", { roughness: 0.24, clearcoatRoughness: 0.06, envMapIntensity: 1.7, side: THREE.DoubleSide }),
-    mid: coverMetal(THREE, "mid", { roughness: 0.24, clearcoatRoughness: 0.06, envMapIntensity: 1.7, side: THREE.DoubleSide }),
-    coral: new THREE.MeshPhysicalMaterial({ ...metal, color: CORAL, roughness: 0.2, clearcoatRoughness: 0.08, envMapIntensity: 1.87, side: THREE.DoubleSide }),
-    coralDeep: new THREE.MeshPhysicalMaterial({ ...metal, color: CORAL_DEEP, roughness: 0.22, clearcoatRoughness: 0.1, envMapIntensity: 1.6 }),
+    // every driver in ancient gold (the cabinet stays black): horn frames, horn walls, phase plugs, the
+    // tweeter ring, rims and surrounds burnished; the cones a touch softer, so their ridges read
+    gold: pureGold(THREE, 0.1, 1.7),
+    lime: pureGold(THREE, 0.12, 1.6),
+    horn: pureGold(THREE, 0.16, 1.9),
+    woofer: pureGold(THREE, 0.26, 1.5),
+    mid: pureGold(THREE, 0.22, 1.5),
+    coral: pureGold(THREE, 0.1, 1.7),
+    coralDeep: pureGold(THREE, 0.18, 1.4, { side: THREE.FrontSide }),
     throat: new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }),
   };
 }
@@ -930,6 +978,11 @@ export function buildWorld(THREE, meta, bin, canvas) {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(45, 45, 10, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0x5a1638, side: THREE.BackSide }));
   band.position.y = -8;
   studio.add(band);
+  // the gold drivers reflect the same studio with a warm umber floor band instead of the magenta one, so
+  // the gold reads as gold, not copper
+  band.material.color.setHex(0x3c2a16);
+  const goldRT = pmrem.fromScene(studio, 0, 0.1, 200);
+  band.material.color.setHex(0x5a1638);
   const studioRT = pmrem.fromScene(studio, 0, 0.1, 200);
   pmrem.dispose();
 
@@ -965,7 +1018,8 @@ export function buildWorld(THREE, meta, bin, canvas) {
   const speakerMats = speakerMaterials(THREE);
   // all of the speaker reflects the neutral studio, the black cabinets too (the pink sky in their gloss
   // turned them plum)
-  for (const k of ["cabinet", "gold", "lime", "horn", "woofer", "mid", "coral", "coralDeep"]) speakerMats[k].envMap = studioRT.texture;
+  speakerMats.cabinet.envMap = studioRT.texture;
+  for (const k of ["gold", "lime", "horn", "woofer", "mid", "coral", "coralDeep"]) speakerMats[k].envMap = goldRT.texture;
   const speakers = STAGE.speakers.map((at) => {
     const sp = makeSpeaker(THREE, speakerMats, at.layout);
     sp.group.position.set(at.x, 0, at.z);

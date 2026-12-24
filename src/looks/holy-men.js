@@ -1,7 +1,8 @@
-// Holy Men (sketch 2, closer to the cover): a broad fibrous gothic arch (blue as on the CD, turning red as
-// on the sleeve, phrase by phrase); the man in chrome with red veins and muscle lines, arms out, fists
-// holding orbs of light; glowing cords of lightning from the great head's ears out and down to his
-// fists; stacks of pink glass discs at his sides, struck from his arms.
+// Holy Men (sketch 3): a broad fibrous gothic arch (blue as on the CD, turning red as on the sleeve, phrase
+// by phrase); the man in chrome with red veins and muscle lines, arms out, fists holding orbs of light;
+// above him a great head in thermal colours that is two hundred holy faces, one rising through the next on
+// the bar (holy/faces.js); branching lightning from the head's jaw down to his fists, striking on every
+// kick with quick return strokes; stacks of pink glass discs at his sides, struck from his arms.
 // Holy Men (sketch): the cover of Holymen's "C4" in 3D. Under a blue arch of twisted plasma strands, a
 // chrome man stands with his arms raised, head thrown back, gripping two cords of lightning that run up to
 // a great floating head in thermal colours; ribbed pink spheres hang at his sides. The music: light runs
@@ -9,10 +10,11 @@
 // the man's chest heaves with the kick and his arms pull with the bass, the head glows with the lead,
 // the spheres turn and swell. Pause: everything held, the arch breathing slowly.
 import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js";
-import { fetchData } from "../core/util.js";
+import { SECTION } from "../core/util.js";
+import { loadXBot, xbotGeometries, xbotFigure } from "../gfx/xbot.js";
 import { driveLook } from "../core/drive.js";
+import { createFaces, FACE_GLSL } from "./holy/faces.js";
 
-const V = 2; // data/sunshine version (the figure is Sunshine's)
 const STRANDS = 34;
 
 const ARCH_VS = /* glsl */ `
@@ -48,32 +50,49 @@ void main() {
   gl_FragColor = vec4(c * uGlow, edge);
 }`;
 
-// the lightning: each piece a ribbon on screen, a white-hot core inside a violet glow
+// the lightning: each segment a capsule on screen, a white-hot core in a violet glow, drawn with MAX so
+// joints and crossings never double up into beads
 const BOLT_VS = /* glsl */ `
 attribute vec3 aA;
 attribute vec3 aB;
+attribute vec3 aC; // width, brightness, main channel (1) or branch (0)
 uniform vec2 uRes;
-uniform float uW;
-varying float vSide;
+uniform float uHalf;
+varying vec2 vP;
+varying float vL;
+varying vec3 vC;
 void main() {
   vec4 ca = projectionMatrix * modelViewMatrix * vec4(aA, 1.0);
   vec4 cb = projectionMatrix * modelViewMatrix * vec4(aB, 1.0);
-  vec2 sd = cb.xy / cb.w * uRes - ca.xy / ca.w * uRes;
-  vec2 dir = normalize(sd + 1e-6);
-  vec2 n2 = vec2(-dir.y, dir.x);
-  // a little past each end, so the joints close
+  vec2 sa = ca.xy / ca.w * 0.5 * uRes;
+  vec2 sb = cb.xy / cb.w * 0.5 * uRes;
+  vec2 d = sb - sa;
+  float L = length(d);
+  vec2 dir = L > 1e-4 ? d / L : vec2(1.0, 0.0);
+  vec2 nrm = vec2(-dir.y, dir.x);
+  float hw = uHalf * (0.55 + 0.45 * aC.x);
+  float along = mix(-hw, L + hw, position.x);
+  float across = position.y * hw;
   vec4 c = mix(ca, cb, position.x);
-  c.xy += (n2 * position.y + dir * (position.x * 2.0 - 1.0) * 0.5) * uW / (uRes * 0.5) * c.w;
-  gl_Position = c;
-  vSide = position.y;
+  gl_Position = vec4((sa + dir * along + nrm * across) / (0.5 * uRes) * c.w, c.z, c.w);
+  vP = vec2(along, across);
+  vL = L;
+  vC = aC;
 }`;
 const BOLT_FS = /* glsl */ `
-uniform float uCore, uHalo;
-varying float vSide;
+uniform float uMain, uBranch, uCoreW, uGlowR;
+varying vec2 vP;
+varying float vL;
+varying vec3 vC;
 void main() {
-  float d = abs(vSide);
-  vec3 col = vec3(1.0) * smoothstep(0.24, 0.08, d) * uCore + vec3(0.62, 0.58, 1.0) * exp(-d * d * 6.0) * uHalo;
-  gl_FragColor = vec4(col, 1.0);
+  float d = length(vec2(vP.x - clamp(vP.x, 0.0, vL), vP.y));
+  float lit = mix(uBranch, uMain, vC.z) * vC.y;
+  float cw = uCoreW * (0.35 + 0.65 * vC.x);
+  float core = smoothstep(cw + 0.9, cw - 0.3, d);
+  float inner = exp(-d / (cw * 2.2 + 0.8));
+  float glow = exp(-d / (uGlowR * (0.5 + 0.5 * vC.x)));
+  vec3 col = vec3(1.0, 0.98, 1.0) * core + vec3(0.78, 0.72, 1.0) * inner * 0.55 + vec3(0.42, 0.34, 1.0) * glow * 0.4;
+  gl_FragColor = vec4(col * lit, 1.0);
 }`;
 
 function archPath(THREE, s) {
@@ -86,25 +105,57 @@ function archPath(THREE, s) {
   return new THREE.Vector3(x * (1 - u * 0.02), y, -1.8 - 0.6 * Math.sin(u * Math.PI));
 }
 
-function bolt(a, b, depth, rough, out) {
-  // midpoint displacement: a jagged zigzag from a to b
-  const pts = [a, b];
+// a lightning channel from a to b: midpoint displacement with uneven splits, finer kinks at each level
+function channel(a, b, depth, rough) {
+  let pts = [a, b];
   for (let d = 0; d < depth; d += 1) {
     const next = [pts[0]];
     for (let i = 0; i < pts.length - 1; i += 1) {
       const p = pts[i];
       const q = pts[i + 1];
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const nx = -(q[1] - p[1]) / (len || 1);
-      const ny = (q[0] - p[0]) / (len || 1);
-      const k = (Math.random() - 0.5) * len * rough;
-      next.push([(p[0] + q[0]) / 2 + nx * k, (p[1] + q[1]) / 2 + ny * k, (p[2] + q[2]) / 2], q);
+      const dx = q[0] - p[0];
+      const dy = q[1] - p[1];
+      const len = Math.hypot(dx, dy) || 1e-6;
+      const t = 0.35 + 0.3 * Math.random();
+      const off = (Math.random() - 0.5) * len * rough;
+      next.push([p[0] + dx * t - (dy / len) * off, p[1] + dy * t + (dx / len) * off, p[2] + (q[2] - p[2]) * t], q);
     }
-    pts.length = 0;
-    pts.push(...next);
-    rough *= 0.62;
+    pts = next;
+    rough *= 0.58;
   }
-  for (let i = 0; i < pts.length - 1; i += 1) out.push(...pts[i], ...pts[i + 1]);
+  return pts;
+}
+
+// segments of a channel; a branch fades and thins toward its tip
+function emit(pts, w, lit, main, out) {
+  const n = pts.length - 1;
+  for (let k = 0; k < n; k += 1) {
+    const f = main ? 1 : Math.pow(1 - k / n, 0.8);
+    out.push(pts[k], pts[k + 1], [w * (main ? 1 : 0.4 + 0.6 * f), lit * f, main]);
+  }
+}
+
+// branches leave a channel at an angle, more of them near where it starts, and fork again now and then
+function forks(pts, count, w, lit, depth, out) {
+  let total = 0;
+  for (let k = 0; k < pts.length - 1; k += 1) total += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+  for (let f = 0; f < count; f += 1) {
+    const k = 1 + Math.floor(Math.pow(Math.random(), 1.3) * (pts.length - 3));
+    const p = pts[k];
+    const q = pts[Math.min(pts.length - 1, k + 3)];
+    let dx = q[0] - p[0];
+    let dy = q[1] - p[1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    const ang = (Math.random() < 0.5 ? -1 : 1) * (0.35 + 0.55 * Math.random());
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    const L = total * (0.07 + 0.2 * Math.random());
+    const br = channel(p, [p[0] + (dx * c - dy * s) * L, p[1] + (dx * s + dy * c) * L, p[2]], depth, 0.6);
+    emit(br, w * 0.55, lit * (0.6 + 0.3 * Math.random()), 0, out);
+    if (depth > 3 && Math.random() < 0.45) forks(br, 1, w * 0.55, lit * 0.7, depth - 1, out);
+  }
 }
 
 export function createHolyMen(app) {
@@ -117,12 +168,11 @@ export function createHolyMen(app) {
   let wake = 0;
   let pulseAge = 9;
   let strike = 0;
-  let crackle = 0;
   let lastFrac = 0;
   const cam = { push: { x: 0, v: 0 } };
 
-  Promise.all([threeStage(app), fetchData(`data/sunshine/sunshine.json?v=${V}`), fetchData(`data/sunshine/sunshine.bin?v=${V}`, "arrayBuffer")]).then(([stage, meta, bin]) => {
-    if (!alive || !stage || !meta || !bin) return;
+  Promise.all([threeStage(app), loadXBot()]).then(([stage, xbot]) => {
+    if (!alive || !stage || !xbot) return;
     st = stage;
     const { THREE } = stage;
     const scene = new THREE.Scene();
@@ -176,38 +226,8 @@ export function createHolyMen(app) {
     scene.environment = envRT.texture;
 
     // the figure: Sunshine's X Bot, posed as the cover's man
-    const geos = meta.parts.map((p) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, p.position, p.vertices * 3), 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(new Int16Array(bin, p.normal, p.vertices * 3), 3, true));
-      g.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint8Array(bin, p.joints, p.vertices * 4), 4));
-      g.setAttribute("skinWeight", new THREE.BufferAttribute(new Uint8Array(bin, p.weights, p.vertices * 4), 4, true));
-      g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, p.index, p.triangles * 3), 1));
-      return g;
-    });
-    const figure = (material) => {
-      const root = new THREE.Group();
-      const armature = new THREE.Group();
-      armature.scale.setScalar(meta.armatureScale);
-      root.add(armature);
-      const bones = meta.bones.map((name) => Object.assign(new THREE.Bone(), { name }));
-      bones.forEach((b, k) => {
-        b.position.fromArray(meta.rest[k]);
-        const p = meta.parents[k];
-        (p >= 0 ? bones[p] : armature).add(b);
-      });
-      const skeleton = new THREE.Skeleton(bones, bones.map((_, k) => new THREE.Matrix4().fromArray(meta.inverseBind, k * 16)));
-      const meshes = geos.map((g) => {
-        const m = new THREE.SkinnedMesh(g, material);
-        m.frustumCulled = false;
-        armature.add(m);
-        return m;
-      });
-      root.updateMatrixWorld(true);
-      meshes.forEach((m) => m.bind(skeleton, new THREE.Matrix4()));
-      const bone = (name) => bones[meta.bones.indexOf(name)];
-      return { root, bone, bones };
-    };
+    const geos = xbotGeometries(THREE, xbot);
+    const figure = (material) => xbotFigure(THREE, xbot, geos, material);
     // the man: chrome, warm where the light of the head falls, blue in the shadows
     const chrome = new THREE.MeshStandardMaterial({ color: 0xf4f2f0, metalness: 0.92, roughness: 0.26, envMapIntensity: 1.25 });
     const veinU = { uVein: { value: 1 }, uVeinT: { value: 0 } };
@@ -251,27 +271,30 @@ export function createHolyMen(app) {
       const m = /^(Left|Right)Hand(Index|Middle|Ring|Pinky)(\d)$/.exec(b.name);
       if (m) b.rotation.z = (m[1] === "Left" ? 1 : -1) * 1.1; // fists round the cords
     }
-    // the head: a second figure, only its head drawn, huge, in thermal colours
+    // the head: a second figure, only its head drawn, huge, in thermal colours. It wears two hundred holy
+    // faces (holy/faces.js) one after another: their relief bends its normals and their heat shifts its
+    // colours; a new face rises through the old on the bar.
+    const faces = createFaces(THREE, st.renderer);
     const thermal = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6, metalness: 0 });
-    const headU = { uHeat: { value: 0.5 }, uHeadGlow: { value: 1 } };
+    const headU = { uHeat: { value: 0.5 }, uHeadGlow: { value: 1 }, ...faces.uniforms };
     thermal.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, headU);
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBind;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = position;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vBind;\nuniform float uHeat, uHeadGlow;")
-        .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vBind.y < 1.53) discard;")
+        .replace("#include <common>", "#include <common>\nvarying vec3 vBind;\nuniform float uHeat, uHeadGlow;\n" + FACE_GLSL)
+        .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nvec2 fUv = faceUv(vBind);\nvec4 F = faceAt(fUv);\nfloat fFront = smoothstep(-0.04, 0.03, vBind.z);")
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+          normal = faceNormal(normal, fUv, F.r, -vViewPosition, fFront);
+          if (vBind.y < 1.53) discard; // only the head`
+        )
         .replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
           // a thermal image: the face hot, orange and red; its edges and the skull cool, blue and violet
           float facing = clamp(dot(normal, vec3(0.0, 0.0, 1.0)), 0.0, 1.0);
-          vec2 f = vec2(abs(vBind.x), vBind.y);
-          float eyes = exp(-pow((f.x - 0.034) / 0.016, 2.0) - pow((f.y - 1.668) / 0.011, 2.0));
-          float brow = exp(-pow((f.y - 1.69) / 0.008, 2.0)) * smoothstep(0.07, 0.02, f.x);
-          float nose = exp(-pow(f.x / 0.012, 2.0) - pow((f.y - 1.632) / 0.025, 2.0));
-          float mouth = exp(-pow(f.x / 0.03, 2.0) - pow((f.y - 1.6) / 0.006, 2.0));
-          float cheek = exp(-pow((f.x - 0.045) / 0.02, 2.0) - pow((f.y - 1.635) / 0.02, 2.0));
-          float t = clamp(pow(facing, 1.6) * 0.85 + uHeat * 0.3 - (vBind.y - 1.64) * 1.6 + nose * 0.5 + cheek * 0.35 - eyes * 0.7 - mouth * 0.6 + brow * 0.25, 0.0, 1.0);
+          float t = clamp(pow(facing, 1.6) * 0.85 + uHeat * 0.3 - (vBind.y - 1.64) * 1.6 + F.g * fFront + 0.3 * faceSeam(fUv), 0.0, 1.0);
           vec3 cold = vec3(0.05, 0.08, 0.45), mid = vec3(0.45, 0.25, 0.85), warm = vec3(0.95, 0.22, 0.06), hot = vec3(1.0, 0.55, 0.2);
           vec3 th = t < 0.4 ? mix(cold, mid, t / 0.4) : t < 0.75 ? mix(mid, warm, (t - 0.4) / 0.35) : mix(warm, hot, (t - 0.75) / 0.25);
           totalEmissiveRadiance += th * 0.9 * uHeadGlow;`
@@ -309,21 +332,21 @@ export function createHolyMen(app) {
     });
 
     // the lightning: ribbons on screen, a white core in a violet glow; orbs of light in his fists
-    const MAXSEG = 640;
+    const MAXSEG = 1400;
     const quad = new Float32Array([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0]);
     const boltGeo = new THREE.InstancedBufferGeometry();
     boltGeo.setAttribute("position", new THREE.BufferAttribute(quad, 3));
     boltGeo.setIndex([0, 1, 2, 1, 3, 2]);
     boltGeo.setAttribute("aA", new THREE.InstancedBufferAttribute(new Float32Array(MAXSEG * 3), 3).setUsage(THREE.DynamicDrawUsage));
     boltGeo.setAttribute("aB", new THREE.InstancedBufferAttribute(new Float32Array(MAXSEG * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    boltGeo.setAttribute("aC", new THREE.InstancedBufferAttribute(new Float32Array(MAXSEG * 3), 3).setUsage(THREE.DynamicDrawUsage));
     boltGeo.instanceCount = 0;
-    const boltU = { uRes: { value: new THREE.Vector2(1, 1) }, uW: { value: 8 }, uCore: { value: 1 }, uHalo: { value: 0.6 } };
-    const boltMat = new THREE.ShaderMaterial({ vertexShader: BOLT_VS, fragmentShader: BOLT_FS, uniforms: boltU, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+    const boltU = { uRes: { value: new THREE.Vector2(1, 1) }, uHalf: { value: 22 }, uMain: { value: 1 }, uBranch: { value: 0 }, uCoreW: { value: 1.6 }, uGlowR: { value: 7 } };
+    const boltMat = new THREE.ShaderMaterial({ vertexShader: BOLT_VS, fragmentShader: BOLT_FS, uniforms: boltU, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, side: THREE.DoubleSide, transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
     const bolts = new THREE.Mesh(boltGeo, boltMat);
     bolts.frustumCulled = false;
     bolts.renderOrder = 5;
     scene.add(bolts);
-    const glowMat = boltMat;
     const oc = document.createElement("canvas");
     oc.width = oc.height = 128;
     const o2 = oc.getContext("2d");
@@ -350,7 +373,7 @@ export function createHolyMen(app) {
     scene.add(blue);
 
     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
-    world = { THREE, scene, camera, arch, archU, man, head, headU, balls, bolts, boltGeo, boltMat, boltU, glowMat, orbs, veinU, envRT, blue };
+    world = { THREE, scene, camera, arch, archU, man, head, headU, faces, balls, bolts, boltGeo, boltMat, boltU, orbs, veinU, envRT, blue, mains: [] };
     if (window.xylon) window.xylon.holyMen = world;
     resize();
     st.show(true);
@@ -363,41 +386,50 @@ export function createHolyMen(app) {
     world.camera.updateProjectionMatrix();
   }
 
+  // a new strike: fresh main channels from the head's jaw to his fists and from his forearms to the discs
   function restrike() {
-    const { THREE, man, head, boltGeo } = world;
+    const { THREE, man, head } = world;
     const v = new THREE.Vector3();
     const handL = man.bone("LeftHand").getWorldPosition(new THREE.Vector3());
     const handR = man.bone("RightHand").getWorldPosition(new THREE.Vector3());
     const jawL = head.root.localToWorld(v.set(0.088, 1.64, -0.01)).clone();
     const jawR = head.root.localToWorld(v.set(-0.088, 1.64, -0.01)).clone();
-    const out = [];
+    const mains = [];
     // from each side of the head: out sideways, then down to the fist, angular like the cover's
     for (const [jaw, hand] of [[jawL, handL], [jawR, handR]]) {
       const knee = [jaw.x + (hand.x - jaw.x) * 0.75, jaw.y - 0.05, 0];
-      bolt([jaw.x, jaw.y, jaw.z], knee, 4, 0.35, out);
-      bolt(knee, [hand.x, hand.y, hand.z], 4, 0.45, out);
+      mains.push({ pts: channel([jaw.x, jaw.y, jaw.z], knee, 5, 0.42), w: 1 });
+      mains.push({ pts: channel(knee, [hand.x, hand.y, hand.z], 5, 0.5), w: 1 });
     }
     // and from his forearms down to the discs
     const elL = man.bone("LeftForeArm").getWorldPosition(new THREE.Vector3());
     const elR = man.bone("RightForeArm").getWorldPosition(new THREE.Vector3());
     for (const [el, ball] of [[elL, world.balls[1]], [elR, world.balls[0]]]) {
-      bolt([el.x, el.y - 0.15, el.z], [ball.position.x, ball.position.y + 0.1, ball.position.z], 4, 0.6, out);
+      mains.push({ pts: channel([el.x, el.y - 0.15, el.z], [ball.position.x, ball.position.y + 0.1, ball.position.z], 5, 0.6), w: 0.8 });
     }
-    const A = boltGeo.attributes.aA;
-    const B = boltGeo.attributes.aB;
-    const n = Math.min(A.count, out.length / 6);
+    world.mains = mains;
+    flicker();
+  }
+
+  // a return stroke down the same channels: new branches each time
+  function flicker() {
+    const out = [];
+    for (const m of world.mains) emit(m.pts, m.w, 1, 1, out);
+    for (const m of world.mains) forks(m.pts, 3 + Math.floor(Math.random() * 3), m.w, 1, 4, out);
+    const { aA, aB, aC } = world.boltGeo.attributes;
+    const n = Math.min(aA.count, out.length / 3);
     for (let i = 0; i < n; i += 1) {
-      A.array.set(out.slice(i * 6, i * 6 + 3), i * 3);
-      B.array.set(out.slice(i * 6 + 3, i * 6 + 6), i * 3);
+      aA.array.set(out[i * 3], i * 3);
+      aB.array.set(out[i * 3 + 1], i * 3);
+      aC.array.set(out[i * 3 + 2], i * 3);
     }
-    boltGeo.instanceCount = n;
-    A.needsUpdate = true;
-    B.needsUpdate = true;
+    world.boltGeo.instanceCount = n;
+    aA.needsUpdate = aB.needsUpdate = aC.needsUpdate = true;
   }
 
   function frame(L) {
     if (!world || !alive) return;
-    const { camera, archU, man, head, headU, balls, boltMat, glowMat, blue } = world;
+    const { camera, archU, man, head, headU, faces, balls, blue } = world;
     const dt = app.frameDt;
     const sec = Math.min(0.1, dt / 60);
     const paused = app.audio.el.paused;
@@ -425,7 +457,14 @@ export function createHolyMen(app) {
     man.bone("Spine2").rotation.x = -0.1 - 0.05 * th;
     man.bone("Neck").rotation.x = -0.25;
     man.bone("Head").rotation.x = -0.55 - 0.08 * (L.lead || 0) * live;
-    // the great head looks down on him, turning slightly with the lead
+    // the great head: a new holy face rises through the old on the bar, every two bars (every four in a
+    // break, every bar in a build); it warms with the lead and the kick, drifts a little
+    const section = L.section || 0;
+    const every = section === SECTION.break ? 16 : section === SECTION.build ? 4 : 8;
+    const beatLen = Math.max(0.25, Math.min(1, L.beatLen || 0.43));
+    if (L.beat && live > 0.5 && beat.kicks % every === 0) faces.start(beatLen * (section === SECTION.break ? 4 : 2));
+    faces.update(sec * (0.15 + 0.85 * live), clock);
+    // it looks down on him, turning slightly with the lead
     head.bone("Head").rotation.x = 0.18;
     head.bone("Head").rotation.y = Math.sin(clock * 0.3) * 0.12 * (0.3 + live);
     headU.uHeat.value = 0.35 + 0.5 * (L.lead || 0) * live + 0.3 * th;
@@ -441,26 +480,39 @@ export function createHolyMen(app) {
     archU.uGlow.value = glow * (0.8 + 0.3 * beat.energy * live);
     blue.intensity = (4 + 6 * Math.exp(-pulseAge * 4) * live) * glow;
 
-    // the lightning: a new strike on every kick, crackles on the off-beat hats, a glow between
+    // the lightning: a strike on every kick with two quick return strokes down the same channel (new
+    // branches each time), a smaller one on the off-beat hats; between them the cords glow, as on the cover
     man.root.updateMatrixWorld(true);
     head.root.updateMatrixWorld(true);
     if ((L.beat && live > 0.5) || !world.struck) {
       restrike();
       world.struck = true;
-      strike = 1;
+      world.strokeT = 0;
+      world.strokes = [[0, 1], [0.075, 0.6], [0.18, 0.38]];
+      world.nextStroke = 1;
     }
     if (lastFrac < 0.5 && beat.frac >= 0.5 && live > 0.5 && (L.hats || 0) > 0.4) {
-      restrike();
-      crackle = 0.6;
+      world.strokeT = 0;
+      world.strokes = [[0, 0.4], [0.06, 0.25]];
+      world.nextStroke = 0;
     }
     lastFrac = beat.frac;
-    strike *= Math.exp(-sec * 9);
-    crackle *= Math.exp(-sec * 12);
-    const lit = Math.min(1.2, 0.35 + 0.2 * beat.energy * live + strike + crackle) * glow;
+    world.strokeT = (world.strokeT ?? 9) + sec;
+    const strokes = world.strokes || [];
+    while (world.nextStroke < strokes.length && world.strokeT >= strokes[world.nextStroke][0]) {
+      flicker();
+      world.nextStroke += 1;
+    }
+    let env = 0;
+    for (const [t0, a] of strokes) if (world.strokeT >= t0) env += a * Math.exp(-(world.strokeT - t0) * 22);
+    strike = Math.min(1, env);
+    const dpr = app.view.dpr || 1;
     const bu = world.boltU;
-    bu.uCore.value = lit;
-    bu.uHalo.value = lit * 0.55;
-    bu.uW.value = (9 + 5 * strike) * (app.view.dpr || 1);
+    bu.uMain.value = Math.min(1.3, (0.42 + 0.15 * beat.energy * live) * (0.4 + 0.6 * live) + env * live) * glow;
+    bu.uBranch.value = Math.min(1.2, env * live * 1.1) * glow;
+    bu.uHalf.value = 22 * dpr;
+    bu.uCoreW.value = (1.3 + 0.9 * strike) * dpr;
+    bu.uGlowR.value = (6 + 4 * strike) * dpr;
     bu.uRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
     const hL = man.bone("LeftHand").getWorldPosition(new world.THREE.Vector3());
     const hR = man.bone("RightHand").getWorldPosition(new world.THREE.Vector3());
@@ -516,6 +568,7 @@ export function createHolyMen(app) {
       if (st) st.show(false);
       if (world) {
         world.scene.environment = null;
+        world.faces.dispose();
         freeScene(world.scene);
         world.envRT.dispose();
       }

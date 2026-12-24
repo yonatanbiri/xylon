@@ -1,5 +1,5 @@
 # local only: old Grok-era versions and the mix itself (1.2 GB, not ours to publish)
-archive/
+/archive/
 *.wav
 *.mp3
 *.m4a

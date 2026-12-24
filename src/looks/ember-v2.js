@@ -8,9 +8,82 @@ import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js
 import { createAccents } from "../core/accents.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
-import { buildAtlas, COUNT, NAMES } from "./pagan/reliefs.js";
+import { createAtlas, COUNT, NAMES } from "./pagan/reliefs.js";
+import { ORDER } from "./pagan/order.js";
+import { clipProgress } from "../core/clips.js";
 
-const FIELD = 240; // columns a side
+// the Electric Universe clip: One Love opens on its sleeve's world, drawn here from scratch (no picture):
+// a red glowing disc with a dark swirling X in it, rippled as if seen through moving glass, on a mottled
+// violet-blue field with black splotches. It breathes with the kick, its X turning on the beat; from about
+// four seconds in it melts away from the edges inward, a burning edge running ahead of the melt, and the
+// disc goes last, into Ember's own red figure on its blue field
+const SLEEVE_FS = /* glsl */ `
+varying vec2 vUv;
+uniform vec2 uAspect;
+uniform float uP, uT, uKick, uTurn;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.02 + 7.1; a *= 0.5; } return s; }
+void main() {
+  vec2 q = (vUv - 0.5) * uAspect * 2.0; // units of half the shorter side
+  float r = length(q);
+  // the field: violet-blue, mottled lighter, black splotches drifting slowly
+  vec2 fq = q * 1.6 + vec2(uT * 0.03, -uT * 0.02);
+  float m = fbm(fq);
+  vec3 col = mix(vec3(0.16, 0.12, 0.55), vec3(0.42, 0.36, 0.95), smoothstep(0.35, 0.75, m));
+  float spl = smoothstep(0.6, 0.66, fbm(q * 3.2 + 11.0 + vec2(0.0, uT * 0.015))) + smoothstep(0.72, 0.76, fbm(q * 9.0 + 3.0)) * 0.8;
+  col *= 1.0 - clamp(spl, 0.0, 1.0) * 0.92;
+  // the black band across the bottom with its jagged edge, and a darker top
+  float jag = (fbm(vec2(q.x * 6.0, 1.0)) - 0.5) * 0.18;
+  col *= smoothstep(-0.86 + jag, -0.8 + jag, q.y) * 0.85 + 0.15;
+  col *= 0.75 + 0.25 * smoothstep(1.0, 0.6, q.y);
+  // the disc: glowing red, a darker rim ring and a lit inner edge, breathing on the kick
+  float R = 0.64 * (1.0 + 0.025 * uKick);
+  float disc = smoothstep(R + 0.006, R - 0.006, r);
+  vec3 red = vec3(1.0, 0.07, 0.04) * (0.85 + 0.25 * uKick);
+  red *= 0.72 + 0.28 * smoothstep(R, R * 0.2, r);
+  red = mix(red, red * 0.45, smoothstep(R * 0.9, R * 0.97, r) * smoothstep(R, R * 0.97, r));
+  // the X: four curled arms, twisting toward the rim, turning on the beat; rippled sideways like moving glass
+  // seen through moving glass: every row of the disc is pushed sideways a little, rippling
+  vec2 g = q + vec2(sin(q.y * 46.0 + uT * 2.0) * 0.018 + (fbm(vec2(q.y * 18.0, uT * 0.4)) - 0.5) * 0.05, 0.0);
+  float gr = length(g);
+  float th = atan(g.y, g.x) + uTurn - 1.3 * gr * gr;
+  float arm = smoothstep(0.62, 0.18, abs(sin(2.0 * th + 0.5 * sin(gr * 8.0)))) * smoothstep(0.08, 0.22, gr) * smoothstep(R * 0.97, R * 0.72, gr);
+  // each arm curls back into a hook near the rim
+  float hook = smoothstep(0.6, 0.25, abs(sin(2.0 * th - 1.35))) * smoothstep(R * 0.5, R * 0.66, gr) * smoothstep(R * 0.93, R * 0.8, gr);
+  float rows = 0.6 + 0.4 * (sin(g.y * 150.0) * 0.5 + 0.5);
+  float x = clamp(arm + hook * 0.85, 0.0, 1.0) * rows;
+  red *= 0.86 + 0.14 * (sin(g.y * 150.0 + 1.0) * 0.5 + 0.5);
+  red = mix(red, vec3(0.32, 0.0, 0.03), x * 0.88);
+  col = mix(col, red, disc);
+  // its glow bleeding into the blue
+  col += vec3(0.9, 0.05, 0.15) * exp(-max(0.0, r - R) * 9.0) * (1.0 - disc) * (0.35 + 0.3 * uKick);
+  // the melt: away from the edges inward (fbm-ragged), a burning edge ahead of it, the disc last
+  float n = r * 0.62 + fbm(q * 2.5 + 40.0) * 0.38 + disc * 0.12;
+  float t = mix(1.25, -0.08, clamp((uP - 0.16) / 0.8, 0.0, 1.0));
+  float alpha = smoothstep(t + 0.05, t - 0.05, n);
+  float edge = exp(-abs(n - t) * 38.0) * step(0.18, uP);
+  col += vec3(1.0, 0.25, 0.08) * edge * 0.8;
+  gl_FragColor = vec4(col * max(alpha, edge), max(alpha, edge * 0.8));
+}`;
+
+// the figures in the order that morphs most cleanly (worked out in advance, pagan/order.js); any figure
+// not in it joins at the end
+const SEQ = (() => {
+  const seq = ORDER.map((name) => NAMES.indexOf(name)).filter((i) => i >= 0);
+  for (let i = 0; i < COUNT; i += 1) if (!seq.includes(i)) seq.push(i);
+  return seq;
+})();
+
+// the figures' atlas, kept for the visit: the first time Ember opens it draws a figure a frame (each a few
+// milliseconds) instead of all at once, so opening it never stalls the picture
+let ATLAS = null;
+
+const FIELD = 330; // columns a side
 const RIPS = 6;
 
 const VS = /* glsl */ `
@@ -31,10 +104,12 @@ float bandAt(float t) {
   int i = int(min(22.0, floor(x)));
   return mix(uBands[i], uBands[i + 1], x - float(i));
 }
-float relief(float idx, vec2 lc) {
-  if (lc.x < 0.0 || lc.y < 0.0 || lc.x > 1.0 || lc.y > 1.0) return 0.0;
+// a figure's height (x) and its outline's signed distance in atlas pixels (y, negative inside)
+vec2 relief(float idx, vec2 lc) {
+  if (lc.x < 0.0 || lc.y < 0.0 || lc.x > 1.0 || lc.y > 1.0) return vec2(0.0, 40.0);
   vec2 cell = vec2(mod(idx, uCols), floor(idx / uCols));
-  return texture2D(uAtlas, (cell + clamp(lc, 0.004, 0.996)) / uCols).r;
+  vec4 t = texture2D(uAtlas, (cell + clamp(lc, 0.003, 0.997)) / uCols);
+  return vec2(t.r, (t.g * 255.0 - 128.0) / 3.0);
 }
 float sq(float x) { return x * x; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -59,7 +134,16 @@ void main() {
   // a pagan object pressing up out of the same surface
   float ct = cos(uObjTurn), st = sin(uObjTurn);
   vec2 lq = vec2(ct * q.x + st * q.y, -st * q.x + ct * q.y) / uObjSize + 0.5;
-  float obj = mix(relief(uObjA, lq), relief(uObjB, lq), uObjMix);
+  // the morph: the outline flows from one figure into the next (their distance fields blend), carrying a
+  // low body mid-way so it never breaks apart, while the carved detail changes over in a wave rising from
+  // the feet to the crown. At either end it is exactly one figure
+  vec2 A = relief(uObjA, lq);
+  vec2 B = relief(uObjB, lq);
+  float m = uObjMix;
+  float inside = smoothstep(0.7, -0.7, mix(A.y, B.y, m));
+  float dm = smoothstep(0.0, 1.0, m * 1.6 - lq.y * 0.6);
+  float body = 0.16 * (1.0 - abs(2.0 * m - 1.0));
+  float obj = inside * max(mix(A.x, B.x, dm), body);
   float h = mix(forms * uFormH, obj * uObjH, uObjOn);
   // the field's own music: kick rings out across it, bass swells rolling over it, each distance its band
   float vib = 0.0;
@@ -124,17 +208,19 @@ export function createEmberV2(app) {
   let ripNext = 0;
   let clock = 0;
   let wake = 0;
-  // a shuffled bag, so every object comes round before any repeats
-  let bag = [];
+  let restS = 1; // rest, eased over a second or so: pausing, playing and silences settle in, never snap
+  let appear = 0; // fades the whole field in when Ember is switched to
+  // the figures come round the loop of cleanest morphs, starting anywhere on it
+  let seqAt = Math.floor(Math.random() * SEQ.length);
   const nextObject = () => {
-    if (!bag.length) {
-      bag = Array.from({ length: COUNT }, (_, i) => i);
-      for (let i = bag.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [bag[i], bag[j]] = [bag[j], bag[i]];
-      }
+    seqAt = (seqAt + 1) % SEQ.length;
+    const idx = SEQ[seqAt];
+    // a figure not drawn yet is drawn now (one, a few milliseconds)
+    if (ATLAS && !ATLAS.built.has(idx)) {
+      ATLAS.drawFigure(idx);
+      if (world) world.tex.needsUpdate = true;
     }
-    return bag.pop();
+    return idx;
   };
 
   threeStage(app).then((stage) => {
@@ -150,7 +236,7 @@ export function createEmberV2(app) {
     for (let i = 0; i < FIELD; i += 1) for (let j = 0; j < FIELD; j += 1) cells.set([i - (FIELD - 1) / 2, j - (FIELD - 1) / 2], (i * FIELD + j) * 2);
     geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(cells, 2));
     geo.instanceCount = FIELD * FIELD;
-    const atlas = buildAtlas();
+    const atlas = ATLAS || (ATLAS = createAtlas());
     const tex = new THREE.DataTexture(atlas.data, atlas.size, atlas.size, THREE.RGBAFormat);
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearFilter;
@@ -158,7 +244,7 @@ export function createEmberV2(app) {
     const U = {
       uAtlas: { value: tex }, uCols: { value: atlas.cols },
       uObjA: { value: 0 }, uObjB: { value: 0 }, uObjMix: { value: 1 }, uObjOn: { value: 0 }, uObjSize: { value: 2.75 }, uObjH: { value: 0.75 }, uObjTurn: { value: 0 },
-      uW: { value: new THREE.Vector4(1, 0.3, 0.3, 0.1) }, uT: { value: 0 }, uScale: { value: 1 }, uGrid: { value: 0.028 }, uBass: { value: 0 }, uPop: { value: 0.1 }, uHats: { value: 0 },
+      uW: { value: new THREE.Vector4(1, 0.3, 0.3, 0.1) }, uT: { value: 0 }, uScale: { value: 1 }, uGrid: { value: 0.0204 }, uBass: { value: 0 }, uPop: { value: 0.1 }, uHats: { value: 0 },
       uFormH: { value: 0.45 }, uSpin: { value: 0 }, uFar: { value: 3.3 },
       uRip: { value: Array.from({ length: RIPS }, () => new THREE.Vector4(99, 0, 0, 0)) },
       uBands: { value: new Float32Array(24) },
@@ -170,7 +256,28 @@ export function createEmberV2(app) {
     const scene = new THREE.Scene();
     scene.add(mesh);
     const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50);
-    world = { THREE, scene, camera, mesh, U, tex };
+    // the clip's sleeve, over everything while it plays
+    const sleeveU = { uAspect: { value: new THREE.Vector2(1, 1) }, uP: { value: 0 }, uT: { value: 0 }, uKick: { value: 0 }, uTurn: { value: 0 } };
+    const sleeve = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+        fragmentShader: SLEEVE_FS,
+        uniforms: sleeveU,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+        blending: THREE.CustomBlending,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneMinusSrcAlphaFactor,
+      }),
+    );
+    sleeve.frustumCulled = false;
+    sleeve.renderOrder = 100;
+    sleeve.visible = false;
+    scene.add(sleeve);
+    world = { THREE, scene, camera, mesh, U, tex, sleeve, sleeveU };
     if (window.xylon) window.xylon.emberV2 = Object.assign(world, { names: NAMES });
     resize();
     st.show(true);
@@ -186,14 +293,30 @@ export function createEmberV2(app) {
   function frame(L) {
     if (!world || !alive) return;
     const { camera, U } = world;
+    // the rest of the atlas, a figure a frame, uploaded every eight
+    if (ATLAS.built.size < ATLAS.count) {
+      // the next figures round the loop first
+      for (let k = 1; k <= SEQ.length; k += 1) {
+        const i = SEQ[(seqAt + k) % SEQ.length];
+        if (!ATLAS.built.has(i)) {
+          ATLAS.drawFigure(i);
+          break;
+        }
+      }
+      if (ATLAS.built.size % 8 === 0 || ATLAS.built.size === ATLAS.count) world.tex.needsUpdate = true;
+    }
     const dt = app.frameDt;
     const sec = Math.min(0.1, dt / 60);
     const paused = app.audio.el.paused;
     const intro = paused && !!app.intro;
     const held = paused && !intro;
     wake += ((held ? 0 : 1) - wake) * Math.min(1, (held ? 0.05 : 0.035) * dt);
-    const rest = Math.max(app.rest, 1 - wake);
+    const restGoal = Math.max(app.rest, 1 - wake);
+    restS += (restGoal - restS) * Math.min(1, sec * (restGoal > restS ? 1.2 : 0.9));
+    const rest = restS;
     const live = 1 - rest;
+    appear = Math.min(1, appear + sec / 1.4);
+    const fade = appear * appear * (3 - 2 * appear);
     beat.update(L, sec, rest);
     accents.update(dt, !paused || intro, rest * 0.7);
     flavour.blend(Math.min(1, 0.06 * dt));
@@ -243,7 +366,7 @@ export function createEmberV2(app) {
       sm.objA = sm.objB;
       sm.objB = nextObject();
       sm.mix = 0;
-      sm.melt = (beat.drop || newSection ? 1 : 2) * Math.max(0.25, L.beatLen || 0.43);
+      sm.melt = (beat.drop || newSection ? 2 : 4) * Math.max(0.25, L.beatLen || 0.43); // a bar (half on a drop)
       sm.turn = (Math.random() - 0.5) * 0.25;
     }
     sm.mix = Math.min(1, sm.mix + sec / (sm.melt || 1));
@@ -263,7 +386,7 @@ export function createEmberV2(app) {
     for (let b = 0; b < 24; b += 1) U.uBands.value[b] = accents.values[b] * (0.2 + 0.8 * live);
     U.uPop.value = (0.1 + 0.14 * beat.energy) * motion;
     U.uScale.value = sm.scale.x * 1.35;
-    U.uGrid.value = 0.028 * Math.max(1, Math.min(4, look.pixel || 1));
+    U.uGrid.value = 0.0204 * Math.max(1, Math.min(4, look.pixel || 1));
     U.uFormH.value = (0.22 + 0.4 * live * (0.5 + beat.energy)) * (1 + 0.25 * beat.thump);
     U.uSpin.value = sm.spin;
     U.uBass.value = (0.02 + 0.12 * (L.bass || 0) * live) * motion;
@@ -274,7 +397,7 @@ export function createEmberV2(app) {
     U.uObjOn.value = on * on * (3 - 2 * on);
     U.uObjH.value = 0.7 * (1 + 0.08 * beat.thump * live) * (1 - 0.3 * Math.sin(Math.PI * sm.mix)); // it sinks a little as it melts
     U.uObjTurn.value = sm.turn + Math.sin(clock * 0.2) * 0.08;
-    U.uGlow.value = (0.85 + 0.2 * live + 0.3 * beat.thump) * Math.min(1.6, look.glow || 1);
+    U.uGlow.value = (0.85 + 0.2 * live + 0.3 * beat.thump * live) * Math.min(1.6, look.glow || 1) * fade;
     U.uHot.value = beat.thump * 0.12 * live + (beat.drop ? 0.3 : 0);
     U.uColor.value = Math.max(0, Math.min(1.8, look.color ?? 1));
     U.uLight.value.set(Math.cos(sm.orbit * 2 + 1) * 0.6, Math.sin(sm.orbit * 2 + 1) * 0.6, 0.8);
@@ -291,6 +414,18 @@ export function createEmberV2(app) {
     camera.position.set(fx + Math.cos(th) * Math.sin(tilt) * d, fy + Math.sin(th) * Math.sin(tilt) * d, Math.cos(tilt) * d);
     camera.up.set(-Math.cos(th) * Math.cos(tilt), -Math.sin(th) * Math.cos(tilt), Math.sin(tilt));
     camera.lookAt(fx, fy, 0.15);
+    // the Electric Universe clip, when it is playing
+    const cp = clipProgress(app, "ember-v2", "sleeve");
+    world.sleeve.visible = cp !== null;
+    if (cp !== null) {
+      const su = world.sleeveU;
+      const v = app.view;
+      su.uAspect.value.set(v.width >= v.height ? v.width / v.height : 1, v.height > v.width ? v.height / v.width : 1);
+      su.uP.value = cp;
+      su.uT.value = clock;
+      su.uKick.value = Math.max(0, beat.thump) * live;
+      su.uTurn.value += sec * 0.25 + (L.beat ? 0.06 : 0);
+    }
     const r = st.renderer;
     r.toneMapping = world.THREE.NoToneMapping;
     r.shadowMap.enabled = false;

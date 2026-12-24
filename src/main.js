@@ -2,7 +2,8 @@
 
 import { watchPage, log } from "./core/log.js";
 import { createApp } from "./core/app.js";
-import { DEFAULT_LOOK, lookById } from "./looks/index.js";
+import { installClips } from "./core/clips.js";
+import { DEFAULT_LOOK, lookById, prefetchLooks } from "./looks/index.js";
 import { hydrateIcons } from "./ui/icons.js";
 import { $, bodyState } from "./ui/dom.js";
 import { createChrome } from "./ui/chrome.js";
@@ -25,6 +26,7 @@ watchPage();
 hydrateIcons();
 const audioEl = $("#audio");
 const app = createApp({ stage: $("#stage"), audioEl });
+installClips(app);
 const chrome = createChrome(app);
 const transport = createTransport(app);
 createTimeline(app);
@@ -46,6 +48,7 @@ const params = new URLSearchParams(location.search);
 const wanted = params.get("look") || params.get("build");
 if (wanted) history.replaceState(null, "", location.pathname);
 app.start(lookById(wanted) ? wanted : DEFAULT_LOOK);
+setTimeout(prefetchLooks, 8000); // the other looks, quietly, once the first is up
 
 // keep the mix going across reloads in this tab: position and play state
 window.addEventListener("pagehide", () => {
@@ -66,7 +69,7 @@ try {
     const apply = () => {
       audioEl.currentTime = resume.t;
       log("resume", { pos: Math.round(resume.t), playing: resume.playing });
-    if (resume.playing) app.play().catch(() => {});
+      if (resume.playing) app.play().catch(() => {});
     };
     if (audioEl.readyState >= 1) apply();
     else audioEl.addEventListener("loadedmetadata", apply, { once: true });

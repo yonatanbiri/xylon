@@ -798,9 +798,13 @@ function animal(t, kind, x, y, s = 1, dir = 1, z = 0.7) {
   }
 }
 
+// animal mounts are left out (they read badly at this size): only the lotus, the dwarf and the figure
+// trodden underfoot are drawn, and a figure that stood on an animal stands on a lotus instead
+const HUMAN = new Set(["corpse"]);
 function base(t, kind, floor) {
   if (!kind) return;
-  const kinds = Array.isArray(kind) ? kind : [kind];
+  let kinds = (Array.isArray(kind) ? kind : [kind]).filter((k) => typeof k !== "object" || HUMAN.has(k.a));
+  if (!kinds.some((k) => typeof k === "string")) kinds = ["lotus", ...kinds];
   for (const k of kinds) {
     if (k === "lotus") {
       const y = floor + 0.06;
@@ -899,10 +903,7 @@ export const DEITIES = [
   ["Gaja Lakshmi", (k) => {
     const t = place(k);
     figure(t, { pose: "seat", female: true, arms: 4, items: ["abhaya", "varada", "lotus", "lotus"], crown: "karanda", base: "lotus", s: 0.82, y: 0.12 });
-    for (const e of [-1, 1]) {
-      animal(t, "elephant", e * 0.62, -0.62, 0.62, -e, 0.62);
-      item(t, "pot", e * 0.4, -0.58, PI / 2 + e * 0.8, 0.66, 0.9, 1);
-    }
+    for (const e of [-1, 1]) item(t, "pot", e * 0.4, -0.58, PI / 2 + e * 0.8, 0.66, 0.9, 1);
   }],
   ["Ardhanarishvara", fig({ pose: "tribhanga", half: true, arms: 4, items: ["abhaya", "mirror", "axe", "lotus"], crown: "jata", third: true, halo: "arch", base: ["lotus", { a: "bull", x: -0.42, y: 0.72, s: 0.7, d: -1 }] })],
   ["Harihara", fig({ arms: 4, items: ["abhaya", "kati", "trident", "discus"], crown: "kirita", third: true, halo: "arch", base: "lotus" })],

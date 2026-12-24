@@ -16,7 +16,7 @@ styles/
   components.css      icon-btn, range, switch, panel, list, btn
   layout.css          stage, corners, ident, dock and timeline, panels, overlay
 src/
-  main.js             wires the app and UI together; opens on Prism
+  main.js             wires the app and UI together; opens on Prism V2
   core/               no DOM, no drawing
     app.js            the frame loop: levels -> rest -> look.frame -> tracks -> "tick";
                       steps the resolution down if a device can't keep up
@@ -32,33 +32,47 @@ src/
     drive.js          Dynamic mode: the music drives the slider values
     sigil.js          the point net sampled from assets/sigil.jpg
     util.js           clamp, smoothstep, store, formatTime, fetchData (retries)...
+    clips.js          per-track clips: a track's opening played by its look (Electric Universe: Ember)
     log.js            the event log: errors, playback, stream, tracks, looks, slow frames
   gfx/
+    three-stage.js    the one shared Three.js renderer of the V2s (made on the first pick, kept), the
+                      beat helper (thump, kicks, energy, drop), springs, freeScene
     flavour.js        per-track colour flavour, blended on track change
-    points-gl.js      shared WebGL point renderer (MAX blend)
     inks.js           OKLCH UV inks and analogous ink sets
+    space.js          Relic's flight: dust, nebula, warp streaks
+    deep-sky.js       Relic's background: deep-space scenes after photographs, drawn procedurally
+    planets.js        passing planets and moons (eleven surfaces, each one varied) and the stars
+    xbot.js           the X Bot body (Sunshine's dancer), fetched once and shared: Holy Men, Relic's pilot
   looks/
-    index.js          the Visuals menu: order, controls, defaults per look
-    swarm.js          Prism and Canopy
-    ember.js          Ember
-    relic.js          Relic
-    relic-shapes.js   Relic's endless shape families
-    portal.js         Portal: a sculpted geodesic dome of lit pyramids in black leading, a finer web behind the glass, per pixel on the GPU (C: petals)
-    sunshine.js       Sunshine: a 3D dance floor after the California Sunshine cover (Three.js): four
+    index.js          the Visuals menu: order, controls, defaults per look; each look's module loads
+                      only when it is picked, and the rest are fetched quietly once the first is up
+    prism-v2.js       Prism V2
+    ember-v2.js       Ember V2: a field of glowing tiles that morph from one pagan relief to the next
+    pagan/            Ember's library: deities.js, more.js (figures drawn as code), reliefs.js (the atlas),
+                      order.js (the cleanest morph order, computed offline)
+    canopy-v2.js      Canopy V2: sailing a sunset sea toward the sun; the sky plays the music
+    relic-v2.js       Relic V2: a lit sculpture flying through deep space, a tiny pilot in a glass core
+    relic/shapes.js   Relic's endless shape families
+    fold-v2.js        Fold V2
+    portal-v2.js      Portal V2: the geodesic dome seen from below, hanging overhead (K.U.R.O. palette)
+    holy-men.js       Holy Men: a chrome man beneath a giant thermal head of 200 morphing faces, lightning
+    holy/faces.js     Holy Men's faces: baked relief and heat, blurred
+    sunshine.js       Sunshine: a 3D dance floor after the California Sunshine cover (own renderer): four
                       patterned mannequins dancing motion capture locked to the kick, in formations
                       that change with the phrases; two PA stacks whose drivers move like a real
                       system's; leaping dolphins; a day cycle. P walks you onto the floor (W A S D,
-                      mouse to look). Three.js and the baked file load only when Sunshine is picked
-    sunshine-world.js Sunshine's scene: sky, floor, speakers, dolphins, skins, lights, day cycle
-    fold.js           Fold: a zigzag-folded sheet (Miura-ori) under one lamp, ray-marched as real height (shadows, depth, fine pleats), each column on its own band; a leaf-shaped sheet that ends on its creases and folds up or opens out like an accordion
+                      mouse to look)
+    sunshine/world.js Sunshine's scene: sky, floor, speakers, dolphins, skins, lights, day cycle
+    archive/          the V1s (Prism and Canopy in swarm.js, Ember, Relic, Portal, Fold, with
+                      points-gl.js), open only with ?v1
   ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
                       volume, playlist, ident, visuals panel, overlay, keys,
                       session (lock screen and media keys), pull (pull to refresh),
                       logview (the event log on screen, #log), loading (the seed that
                       grows with the download, ~10 s of the mix; the stream status after a play)
 data/                 tracks.json, music.json/bin, envelope.json/bin; sunshine/ (body and dances, baked)
-vendor/three/         Three.js r188 (MIT), used only by Sunshine
-assets/sigil.jpg      the point source for the point looks (Portal and Fold draw their own geometry)
+vendor/three/         Three.js r188 (MIT), for the V2s, Holy Men and Sunshine
+assets/sigil.jpg      the point source for the V1 point looks and Relic
 analysis/             offline scripts that build data/ from the WAV
 research/             canopy board, VJ art board, stage and mapping notes
 archive/legacy-app/   the previous app and every restore-v* build, untouched
@@ -66,7 +80,7 @@ archive/legacy-app/   the previous app and every restore-v* build, untouched
 
 ## Adding a look
 
-Write `src/looks/<name>.js` exporting `create<Name>(app)`, returning `{ look, frame(levels), resize, play, track, key, dispose }`. Then add an entry to `LOOKS` in `src/looks/index.js`, with the sliders it uses and its Reset defaults, and a `modulepreload` line for the new file in `index.html` (it loads with the rest instead of after them).
+Write `src/looks/<name>.js` exporting `create<Name>(app)`, returning `{ look, frame(levels), resize, play, track, key, dispose }` (a 3D look draws through `threeStage(app)`, see `portal-v2.js`). Parts only that look uses go in a folder named after it. Then add an entry to `ALL` in `src/looks/index.js` with the sliders it uses, its Reset defaults and `load: () => import("./<name>.js").then((m) => m.create<Name>)`. A track that should open with it gets a line in `CLIPS` (`src/core/clips.js`).
 
 ## Playback
 

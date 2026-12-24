@@ -13,11 +13,14 @@ const BASE_H = TAU / 20; // ring height in log units: square cells at 20 petals
 const FOCAL = 0.9;
 const CAM = 0.5;
 const K = (2 * FOCAL) / (1 + CAM);
+// V2 from below: the dome is cut to a cupola (polar angle BOWL x pi) and the camera stands BELOW under
+// its rim, looking up into it at a slow-turning slant, so it hangs over you; the light stays inside
+const BOWL = 0.6;
+const BELOW = 0.3;
+const NEAR = 0.7; // how far into the dome the camera comes at its closest: the dome covers the whole screen
 
-// colour: eight ink sets, each an OKLCH analogous triad round the track's hue. Neighbouring inks sit
-// 25-45 degrees off that hue, the spread growing with the acid and the intensity. Each set walks the
-// wheel 30 degrees on from the last, so a step of the colour is one analogous move and a drop jumps two.
-// The triads are voiced like a print (paletteRich): a clear body ink, a deep one and a pale accent, and
+// colour: eight ink sets (KURO below), each an OKLCH triad from the "K.U.R.O. Charm" cover; the music
+// walks from set to set, and a drop jumps two. The triads are voiced like a print (paletteRich): a clear body ink, a deep one and a pale accent, and
 // the faces turn the hue like dichroic glass. Gradients run the inks into one another across the dome
 // and inside each cell, wide and soft in the calm, tight when the music drives. The fully lit faces
 // are lit glass: the light pools toward the lamp, the far side keeps the full ink, and only the gloss
@@ -52,27 +55,36 @@ function ink(L, C, h, out, o) {
   }
   for (let c = 0; c < 3; c += 1) out[o + c] = encode(rgb[c]);
 }
-function palette(out, spread, baseHue) {
-  const gap = Math.min(62, Math.max(32, spread));
+// V2's inks, after the "K.U.R.O. Charm" cover (OKLCh hues measured off it): blue-violet carries half of
+// it, then magenta and purple, the cyan-white light at its centre, its shadows indigo, and a single
+// touch of acid green (under 1% of the cover). Each set: body, deep (the shadowed facets) and pale ink
+const KURO = [
+  [285, 281, 195], // violet, indigo, cyan
+  [347, 290, 200], // magenta, violet, cyan
+  [272, 281, 340], // periwinkle, indigo, hot pink
+  [200, 285, 230], // the cyan glow, violet, ice
+  [328, 281, 195], // purple, indigo, cyan
+  [290, 300, 165], // violet, grape, a touch of acid green-teal
+  [265, 285, 335], // blue-violet, violet, pink
+  [305, 281, 205], // grape-violet, indigo, pale cyan
+];
+function palette(out) {
   for (let i = 0; i < NSETS; i += 1) {
-    const h = baseHue + i * 30;
-    const dir = ((((300 - h) % 360) + 540) % 360) - 180 >= 0 ? 1 : -1;
-    ink(0.74, 0.21, h, out, i * 9);
-    ink(0.62, 0.24, h + dir * gap, out, i * 9 + 3);
-    ink(0.8, 0.19, h - dir * gap * 0.8, out, i * 9 + 6);
+    const [a, b, c] = KURO[i % KURO.length];
+    ink(0.74, 0.21, a, out, i * 9);
+    ink(0.6, 0.24, b, out, i * 9 + 3);
+    ink(0.82, 0.17, c, out, i * 9 + 6);
   }
 }
 // richer colours: the same triads, voiced like a print rather than a poster. A clear body ink, a
 // deep ink a step darker, and a pale luminous ink kept for the accents, each a little less loud, so
 // the colour comes from the light turning on the facets rather than from the pigment
-function paletteRich(out, spread, baseHue) {
-  const gap = Math.min(62, Math.max(32, spread));
+function paletteRich(out) {
   for (let i = 0; i < NSETS; i += 1) {
-    const h = baseHue + i * 30;
-    const dir = ((((300 - h) % 360) + 540) % 360) - 180 >= 0 ? 1 : -1;
-    ink(0.71, 0.155, h, out, i * 9);
-    ink(0.52, 0.175, h + dir * gap, out, i * 9 + 3);
-    ink(0.86, 0.12, h - dir * gap * 0.8, out, i * 9 + 6);
+    const [a, b, c] = KURO[i % KURO.length];
+    ink(0.66, 0.2, a, out, i * 9);
+    ink(0.45, 0.19, b, out, i * 9 + 3);
+    ink(0.88, 0.13, c, out, i * 9 + 6);
   }
 }
 
@@ -967,6 +979,15 @@ void main() {
   float peak = max(col.r, max(col.g, col.b));
   // keep the ink; only the hottest highlights burn toward white, so the shiny parts shine
   if (peak > 1.0) col = mix(col / peak, vec3(1.0), clamp((peak - 1.25) * 0.55, 0.0, 0.8));
+  // V2 overhead: no border. The dome's own edge, the cut of the shell, is a fine clean line: the last
+  // pixel or two fade out so it never steps or rings
+  {
+    float ph = acos(clamp(Hs.z, -1.0, 1.0));
+    float pxA = max(foot, 1e-5);
+    col *= smoothstep(0.0, 1.6 * pxA, ${(Math.PI * BOWL).toFixed(6)} - ph);
+  }
+  // seen from below its rim, the outside of the shell shows as dark metal; the light is inside
+  if (gl_FrontFacing) col *= 0.22;
   outColor = vec4(col, 1.0);
 }`;
 
@@ -981,7 +1002,7 @@ export function createPortalV2(app) {
     const n = size ? size * { float: 1, vec2: 2, vec3: 3, vec4: 4 }[type] : 0;
     U[name] = { value: size ? new Float32Array(n) : type === "float" ? 0 : null };
   }
-  const cam3 = { sway: 0, swayT: 0, push: 0, roll: 0, look: 0 };
+  const cam3 = { sway: 0, swayT: 0, push: 0, roll: 0, look: 0, lift: 0, amp: 1, clock: 0, swoop: 0, swoopHold: 0 };
   threeStage(app).then((stage) => {
     if (!alive || !stage) return;
     st = stage;
@@ -989,8 +1010,9 @@ export function createPortalV2(app) {
     for (const [name, type, size] of SPEC) if (!size && type !== "float") U[name].value = new THREE[{ vec2: "Vector2", vec3: "Vector3", vec4: "Vector4" }[type]]();
     U.uEye = { value: new THREE.Vector3(0, 0, -CAM) };
     U.uRelief3 = { value: 0 };
-    // the dome: the upper part of the unit sphere, its pole on +Z (Portal's axis), seen from inside
-    const geo = new THREE.SphereGeometry(1, 360, 180, 0, Math.PI * 2, 0, Math.PI * 0.82);
+    // the dome: a cupola, the upper part of the unit sphere down to a little past its equator, its pole on
+    // +Z (Portal's axis), hanging over the viewer, who looks up into it from below its rim
+    const geo = new THREE.SphereGeometry(1, 360, 120, 0, Math.PI * 2, 0, Math.PI * BOWL);
     geo.rotateX(Math.PI / 2);
     const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS3, fragmentShader: FS3, uniforms: U, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
@@ -1040,21 +1062,25 @@ export function createPortalV2(app) {
     const shorter = aspect >= 1 ? 1 : 1 / aspect; // half the screen height in units of half the shorter side
     camera.aspect = aspect;
     camera.fov = (2 * Math.atan(shorter / FOCAL) * 180) / Math.PI;
-    const dt = Math.min(0.05, app.frameDt || 1 / 60);
     const live = 1 - Math.min(1, rest);
-    cam3.swayT += dt * (0.05 + 0.09 * live);
+    // every move of the camera runs on the beat clock (tempo-locked, slowed right down in a pause)
+    cam3.swayT = cam3.clock * 0.18;
     const amt = (0.08 + 0.1 * live) * look.motion;
     const ex = Math.sin(cam3.swayT * 1.3) * amt;
     const ey = Math.cos(cam3.swayT * 0.9) * amt * 0.8;
     const ez = -U.uCam.value;
-    camera.position.set(ex, ey, ez);
-    // look a little past the zenith, the other way from the drift: the dome leans over you
-    const lx = -ex * 0.9 + Math.sin(cam3.swayT * 0.55) * 0.18 * live * look.motion;
-    const ly = -ey * 0.9 + Math.cos(cam3.swayT * 0.42) * 0.14 * live * look.motion;
+    // the light and shading keep Portal's own eye, inside the dome
+    U.uEye.value.set(ex, ey, ez);
+    // the camera stands below the rim, off to one side, the side turning slowly round, and looks up at the
+    // dome's crown: the near rim passes overhead and the far side opens up deep above you
+    const a = (cam3.clock / 32) * Math.PI; // half a turn round the rim a phrase
+    const off = 0.26 + 0.06 * Math.sin(cam3.swayT * 0.5);
+    camera.position.set(ex + Math.cos(a) * off, ey + Math.sin(a) * off, ez - BELOW - cam3.lift);
+    const lx = -Math.cos(a) * 0.12 + Math.sin(cam3.swayT * 0.55) * 0.1 * live * look.motion;
+    const ly = -Math.sin(a) * 0.12 + Math.cos(cam3.swayT * 0.42) * 0.08 * live * look.motion;
     camera.up.set(Math.sin(cam3.swayT * 0.3) * 0.25 * live, 1, 0).normalize();
-    camera.lookAt(lx, ly, 1);
+    camera.lookAt(lx, ly, 0.35);
     camera.updateProjectionMatrix();
-    U.uEye.value.copy(camera.position);
     U.uUnit.value = Math.min(v.pxW || v.width * v.dpr, v.pxH || v.height * v.dpr) / 2;
     const r = st.renderer;
     r.toneMapping = THREE.NoToneMapping;
@@ -1074,8 +1100,6 @@ export function createPortalV2(app) {
   const grad = 1; // gradients: the inks run into one another across the dome and inside each cell
   let gradSpread = 0.12;
   const litGlass = 1; // fully lit faces as lit glass: pooled light, a turning hue, deeper edges
-  let spread = 28; // degrees between a set's neighbouring inks
-  let hueBase = 18;
 
   let rest = app.rest;
   let wake = 0; // 0 in the pause cluster, 1 once play has opened the field again
@@ -1172,7 +1196,11 @@ export function createPortalV2(app) {
     inkTrack = index;
   }
 
+  let beatLenLast = 0.43;
+  const beatLenNow = () => beatLenLast;
   function frame(L) {
+    beatLenLast = Math.max(0.25, L.beatLen || 0.43);
+    cam3.kick = Math.max(L.beat && !audio.paused ? 1 : 0, (cam3.kick || 0) * Math.exp(-app.frameDt / 6));
     const dt = app.frameDt;
     const sec = dt / 60;
     idleT += sec;
@@ -1306,8 +1334,34 @@ export function createPortalV2(app) {
       }
       section = L.section;
     }
+    // depth, all on the music: one smooth rise and fall every two phrases. On the kick that opens it the dome
+    // fills the screen, right over you; then it rises a little and comes back down for the next. A drop
+    // swoops it down to you and holds it there a bar. Paused, it hangs midway
+    const beatLen = Math.max(0.25, L.beatLen || 0.43);
+    cam3.clock += (sec / beatLen) * (moving && !hold ? 1 : 0.12);
+    // locked to the kicks: each kick pulls the clock a little toward the kick count (phase within 64 beats),
+    // never more than a third of a beat at a time, so it never jumps
+    if (L.beat && moving) {
+      const err = ((((kickBeats - cam3.clock) % 64) + 96) % 64) - 32;
+      cam3.clock += Math.max(-0.3, Math.min(0.3, err * 0.35));
+    }
+    const brk = L.section === SECTION.break;
+    // mostly it stays in close: one slow swing every two phrases between filling the screen and just above
+    // you, lingering close. Only every fourth swing, and in a breakdown, does it travel far away
+    const period = 64;
+    const farTrip = brk || Math.floor(cam3.clock / period) % 4 === 3;
+    const ampGoal = hold ? 0.9 : intro ? 0.8 : farTrip ? (brk ? 2.6 : 1.5) * Math.min(1.5, look.motion) : -0.1;
+    cam3.amp += (ampGoal - cam3.amp) * Math.min(1, sec * 0.25);
+    const wave = Math.pow(0.5 - 0.5 * Math.cos(((cam3.clock % period) / period) * Math.PI * 2), 1.6);
+    cam3.swoopHold = Math.max(0, cam3.swoopHold - sec);
+    const swoopGoal = cam3.swoopHold > 0 ? 1 : 0;
+    cam3.swoop += (swoopGoal - cam3.swoop) * Math.min(1, sec * (swoopGoal > cam3.swoop ? 3 : 0.4));
+    // at the bottom of each swing (and through a drop's swoop) it comes right down over you, into the dome,
+    // until it covers the whole screen
+    cam3.lift = hold ? cam3.lift + (cam3.amp * 0.5 - cam3.lift) * Math.min(1, sec * 0.5) : (cam3.amp + NEAR) * wave * (1 - cam3.swoop) - NEAR;
     // drop: fly through, new inks and design, flood
     if ((L.dropFlash || 0) > 0.97 && !dropLatched && !paused) {
+      cam3.swoopHold = beatLenNow() * 4;
       dropLatched = true;
       phiTarget += 2.4 * look.motion;
       inkTarget = Math.round(inkTarget) + 2;
@@ -1417,9 +1471,7 @@ export function createPortalV2(app) {
     const sunR = (0.34 + sm.mid * 0.44) * (1 - sceneRest * 0.45);
     apexA += (apexGoal - apexA) * Math.min(1, 0.18 * dt);
     const apexAmp = Math.min(0.48, (0.14 + Math.abs(lv.leadPitch - 0.5) * 0.5 + sm.lead * 0.34) * (1 - sceneRest * 0.6));
-    // presence: the inks spread apart. Acid: the colour drifts on round the wheel
-    spread += ((38 + sm.pres * 22) * (0.6 + 0.4 * look.color) - spread) * Math.min(1, 0.05 * dt);
-    hueBase += (((fl.hueShift - hueBase + 540) % 360) - 180) * Math.min(1, 0.08 * dt);
+    // acid: the colour drifts on through the sets
     if (moving && !intro) inkTarget += sm.acid * 0.18 * sec;
     hueMixT += (0.18 + sm.acid * 1.05) * sec * pace;
     // the flash fronts: liquid in calm and with the pads, firmer in the peaks
@@ -1507,10 +1559,10 @@ export function createPortalV2(app) {
       gl.uniform1f(u.uGlassDim, 1 - rest * 0.55);
       gl.uniform1f(u.uOpen, fieldOpen);
       gl.uniform1fv(u.uSpec, specOut);
-      palette(inks, spread, hueBase);
+      palette(inks);
       if (rich > 0) {
         // the richer voicing of the same triads
-        paletteRich(inksRich, spread, hueBase);
+        paletteRich(inksRich);
         for (let i = 0; i < inks.length; i += 1) inks[i] += (inksRich[i] - inks[i]) * rich;
       }
       gl.uniform3fv(u.uInk, inks);

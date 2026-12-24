@@ -6,11 +6,11 @@
 // not the steady loudness), so each hit pushes and lights its own ring; the turn, the swirl and the
 // jitter surge on each kick and settle between. The intro and the pause are unchanged by it.
 
-import { clamp01 } from "../core/util.js";
-import { spectrum } from "../core/spectrum.js";
-import { pointNet } from "../core/sigil.js";
-import { driveLook } from "../core/drive.js";
-import { createAccents } from "../core/accents.js";
+import { clamp01 } from "../../core/util.js";
+import { spectrum } from "../../core/spectrum.js";
+import { pointNet } from "../../core/sigil.js";
+import { driveLook } from "../../core/drive.js";
+import { createAccents } from "../../core/accents.js";
 
 // sine table for the per-point waves (Math.sin per point per frame was a large share of the frame)
 const SIN_N = 4096;

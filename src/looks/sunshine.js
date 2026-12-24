@@ -214,7 +214,7 @@ function load(app) {
   const started = performance.now();
   loading = Promise.all([
     import("../../vendor/three/three.module.js"),
-    import("./sunshine-world.js"),
+    import("./sunshine/world.js"),
     fetchData(`data/sunshine/sunshine.json?v=${V}`),
     fetchData(`data/sunshine/sunshine.bin?v=${V}`, "arrayBuffer"),
   ])

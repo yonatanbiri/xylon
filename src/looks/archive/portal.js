@@ -14,11 +14,11 @@
 // peaks. Builds close in, a drop floods to the corners. Pause: the last moment held, small, in slow
 // motion, the webs and glass dim. First load: small, on the intro heartbeat.
 
-import { hash01, SECTION } from "../core/util.js";
-import { driveLook } from "../core/drive.js";
-import { createFlavour } from "../gfx/flavour.js";
-import { log, describeError } from "../core/log.js";
-import { spectrum } from "../core/spectrum.js";
+import { hash01, SECTION } from "../../core/util.js";
+import { driveLook } from "../../core/drive.js";
+import { createFlavour } from "../../gfx/flavour.js";
+import { log, describeError } from "../../core/log.js";
+import { spectrum } from "../../core/spectrum.js";
 
 const TAU = Math.PI * 2;
 const RINGS = 64; // ring table size (rings on screen at once stay well under this)

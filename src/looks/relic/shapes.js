@@ -6,7 +6,7 @@
 // chosen by the music (kick -> rings, pads -> smooth forms, drops and breaks -> pyramids, hats ->
 // spikes, lead -> knots). Every shape is centred and scaled to the same size.
 
-import { SECTION } from "../core/util.js";
+import { SECTION } from "../../core/util.js";
 
 const TAU = Math.PI * 2;
 const TARGET_R = 0.55; // every shape fits this radius (99% of its points)

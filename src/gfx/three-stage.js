@@ -9,7 +9,7 @@
 // within milliseconds, back through rest, settled before the next one, timed from the kick itself.
 
 import { log, describeError } from "../core/log.js";
-import { SECTION } from "../core/util.js";
+import { SECTION, clamp01 } from "../core/util.js";
 
 let pending = null;
 
@@ -52,7 +52,6 @@ export function threeStage(app) {
   return pending;
 }
 
-const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
 export function createBeat() {
   const b = {

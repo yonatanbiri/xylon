@@ -1,4 +1,4 @@
-// Relic V2: the relic as a real lit sculpture. Its shapes come from relic-shapes.js as in Relic (six
+// Relic V2: the relic as a real lit sculpture. Its shapes come from relic/shapes.js as in Relic (six
 // families with random proportions; a new one lands on a kick every 1.5-3.2 s, sooner when intense, at
 // once on a new section or drop; always the candidate closest to the shape on screen, so every morph goes
 // similar to similar). Each sigil point is a small crystal placed on the GPU, morphing from shape to shape;
@@ -17,10 +17,40 @@ import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js
 import { createAccents } from "../core/accents.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { pointNet } from "../core/sigil.js";
-import { createShapePool, makeGenome, makeShape, pickFamily } from "./relic-shapes.js";
+import { createShapePool, makeGenome, makeShape, pickFamily } from "./relic/shapes.js";
 import { createSpace } from "../gfx/space.js";
 import { createPlanets, createStars } from "../gfx/planets.js";
+import { createDeepSky } from "../gfx/deep-sky.js";
 import { driveLook } from "../core/drive.js";
+import { loadXBot, xbotGeometries, xbotFigure } from "../gfx/xbot.js";
+
+const PILOT_ARM = 1.42; // how far the pilot's arms hang down from the X Bot's T-pose
+
+// the glass ball round the core and its pilot: a cool rim and two soft window highlights on the front,
+// the core's red catching the inside of the back; added light only, so the fire shows through
+const GLASS_VS = /* glsl */ `
+varying vec3 vN;
+varying vec3 vV;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalize(normalMatrix * normal);
+  vV = -mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}`;
+const GLASS_FS = /* glsl */ `
+uniform vec3 uRim, uInner;
+uniform float uGain, uBack;
+varying vec3 vN;
+varying vec3 vV;
+void main() {
+  vec3 n = normalize(vN) * (uBack > 0.5 ? -1.0 : 1.0);
+  vec3 v = normalize(vV);
+  float f = pow(1.0 - abs(dot(n, v)), 3.0);
+  vec3 r = reflect(-v, n);
+  float s = pow(max(dot(r, normalize(vec3(-0.45, 0.6, 0.66))), 0.0), 90.0) * 1.1 + pow(max(dot(r, normalize(vec3(0.55, -0.35, 0.76))), 0.0), 300.0) * 0.5;
+  vec3 col = uBack > 0.5 ? uInner * f * 0.3 : uRim * f * 0.6 + vec3(1.0) * s;
+  gl_FragColor = vec4(col * uGain, 1.0);
+}`;
 
 const HEAD = /* glsl */ `
 attribute vec3 aA;
@@ -57,7 +87,7 @@ mat3 relicTurn() {
 // out from the vanishing point behind the relic, mostly electric blue, a few cyan, green, red and yellow.
 // Each is a ribbon from its head to its tail, a few px wide on screen, soft across, fading down its tail
 const WARP = 170;
-const WARP_INKS = [[0.3, 0.55, 1], [0.3, 0.55, 1], [0.3, 0.55, 1], [0.3, 0.55, 1], [0.3, 0.55, 1]]; // one ink: all alike
+const WARP_INKS = [[0.62, 0.76, 1], [0.62, 0.76, 1], [0.62, 0.76, 1], [0.62, 0.76, 1], [0.62, 0.76, 1]]; // one ink: all alike, starlight white-blue
 const WARP_VS = /* glsl */ `
 attribute vec4 aW; // angle, radius, phase, ink
 uniform float uTravel, uSpan, uNear, uLen, uWidth, uGain;
@@ -78,7 +108,7 @@ void main() {
   vec4 ct = projectionMatrix * modelViewMatrix * vec4(tail, 1.0);
   vec2 sd = ch.xy / ch.w * uRes - ct.xy / ct.w * uRes;
   vec2 n2 = normalize(vec2(-sd.y, sd.x) + 1e-6);
-  float w = uWidth;
+  float w = uWidth * (1.0 - 0.5 * position.x); // a little finer down the trail
   c.xy += n2 * position.y * w / (uRes * 0.5) * c.w;
   gl_Position = c;
   vSide = position.y;
@@ -92,8 +122,54 @@ varying vec3 vCol;
 varying float vSide;
 varying float vAlong;
 void main() {
-  float a = exp(-vSide * vSide * 2.2) * pow(1.0 - vAlong, 1.4);
-  gl_FragColor = vec4(vCol * a, 1.0);
+  // a star streaking past, as in a long exposure: a fine line, brightest at its leading end and fading
+  // evenly down its length, every one pointing back to the vanishing point
+  float across = exp(-vSide * vSide * 2.4);
+  float trail = pow(1.0 - vAlong, 1.3);
+  float head = exp(-vAlong * 30.0);
+  vec3 c = vCol * trail + vec3(dot(vCol, vec3(0.33))) * head * 0.5;
+  gl_FragColor = vec4(c * across, 1.0);
+}`;
+
+// the antennae: fine quills out of the shell, along each outer crystal's line from the core, a pixel or
+// so wide, dark metal with a glowing tip; they breathe out and in with the bar and the kick throws them out
+const SPINE_VS = /* glsl */ `
+${HEAD}
+uniform float uSpineL, uSpineW, uSpineR;
+uniform vec2 uSpineRes;
+varying float vAlong;
+varying float vSide;
+varying float vShow;
+void main() {
+  float acc;
+  vec3 base = relicPlace(acc);
+  float r = length(base) / (1.0 + acc * uPop + uPump);
+  float outer = smoothstep(0.74, 0.9, r / uSpineR) * step(0.94, fract(aSeed.y * 7.31));
+  vec3 dir = normalize(base + 1e-4);
+  float len = uSpineL * (0.45 + 0.9 * fract(aSeed.y * 13.7)) * (1.0 + acc * 0.6) * outer;
+  vec3 tip = base * 1.04 + dir * len;
+  vec3 P = mix(base, tip, position.x);
+  vec4 c = projectionMatrix * modelViewMatrix * vec4(P, 1.0);
+  vec4 cb = projectionMatrix * modelViewMatrix * vec4(base, 1.0);
+  vec4 ct = projectionMatrix * modelViewMatrix * vec4(tip, 1.0);
+  vec2 sd = ct.xy / ct.w * uSpineRes - cb.xy / cb.w * uSpineRes;
+  vec2 n2 = normalize(vec2(-sd.y, sd.x) + 1e-6);
+  c.xy += n2 * position.y * uSpineW * (1.0 - 0.6 * position.x) / (uSpineRes * 0.5) * c.w;
+  gl_Position = outer > 0.01 && len > 0.002 ? c : vec4(2.0, 2.0, 2.0, 1.0);
+  vAlong = position.x;
+  vSide = position.y;
+  vShow = outer;
+}`;
+const SPINE_FS = /* glsl */ `
+uniform vec3 uSpineTip;
+varying float vAlong;
+varying float vSide;
+varying float vShow;
+void main() {
+  float across = exp(-vSide * vSide * 2.0);
+  vec3 c = mix(vec3(0.1, 0.1, 0.12), vec3(0.42, 0.44, 0.5), vAlong) * across;
+  c += uSpineTip * smoothstep(0.9, 1.0, vAlong) * across;
+  gl_FragColor = vec4(c, 1.0);
 }`;
 
 export function createRelicV2(app) {
@@ -276,6 +352,12 @@ export function createRelicV2(app) {
     // deep space: fine steady stars far off, and now and then a planet passing by on the flight
     const stars = createStars(THREE);
     space.group.add(stars.points);
+    // the sky itself: an astrophotograph baked at screen resolution (a new region each track), in place of
+    // the old nebula sphere and point stars; the dust and streaks still fly past in front of it
+    const sky = createDeepSky(THREE, st.renderer);
+    scene.add(sky.mesh);
+    space.nebula.visible = false;
+    stars.points.visible = false;
     const planets = createPlanets(THREE);
     space.group.add(planets.group);
     scene.add(halo);
@@ -295,6 +377,54 @@ export function createRelicV2(app) {
     const warp = new THREE.Mesh(wg, new THREE.ShaderMaterial({ vertexShader: WARP_VS, fragmentShader: WARP_FS, uniforms: wu, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false }));
     warp.frustumCulled = false;
     scene.add(warp);
+    // the antennae: a ribbon per crystal (only the outer ones show), sharing the crystals' places
+    const sg = new THREE.InstancedBufferGeometry();
+    const sp = new Float32Array(4 * 3);
+    sp.set([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0]);
+    sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+    sg.setIndex([0, 1, 2, 1, 3, 2]);
+    sg.setAttribute("aA", aA);
+    sg.setAttribute("aB", aB);
+    sg.setAttribute("aSeed", geo.getAttribute("aSeed"));
+    sg.instanceCount = n;
+    const su = { uT: u.uT, uPop: u.uPop, uPump: u.uPump, uSize: u.uSize, uBands: u.uBands, uSpineL: { value: 0.1 }, uSpineW: { value: 1.2 }, uSpineR: { value: 0.5 }, uSpineRes: { value: new THREE.Vector2(1, 1) }, uSpineTip: { value: new THREE.Color(1, 0.25, 0.1) } };
+    const spines = new THREE.Mesh(sg, new THREE.ShaderMaterial({ vertexShader: SPINE_VS, fragmentShader: SPINE_FS, uniforms: su, side: THREE.DoubleSide, toneMapped: false }));
+    spines.frustumCulled = false;
+    holder.add(spines);
+    // the pilot: the black figure of a man (Sunshine's X Bot) standing at the core, his back to us, arms at
+    // his sides, looking ahead to where it flies. He does not tumble with the relic (he flies it), only
+    // banks into the turns. The shells in front hide him (depth-tested); where the gaps open he is a
+    // shadow against the fire
+    const pilot = new THREE.Group();
+    scene.add(pilot);
+    loadXBot().then((xbot) => {
+      if (!alive || !xbot) return;
+      const black = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.97 });
+      const man = xbotFigure(THREE, xbot, xbotGeometries(THREE, xbot), black, 3);
+      const body = man.root;
+      const bone = man.bone;
+      // arms down at his sides, hands in by the thighs
+      bone("LeftArm").rotation.z = -PILOT_ARM;
+      bone("RightArm").rotation.z = PILOT_ARM;
+      bone("LeftForeArm").rotation.z = -0.12;
+      bone("RightForeArm").rotation.z = 0.12;
+      // a man's build: the chest broader, the hips narrower
+      if (man.has("Spine2")) bone("Spine2").scale.set(1.14, 1, 1.06);
+      for (const n of ["LeftUpLeg", "RightUpLeg"]) if (man.has(n)) bone(n).position.x *= 0.82;
+      body.position.y = -0.92; // his middle at the core
+      body.rotation.y = Math.PI; // his back to us
+      pilot.add(body);
+    });
+    // the glass ball the core and the pilot ride in
+    const ballGeo = new THREE.SphereGeometry(1, 64, 40);
+    const glass = (back) => {
+      const gu = { uRim: { value: new THREE.Color(0.55, 0.8, 1) }, uInner: { value: new THREE.Color(1, 0.25, 0.1) }, uGain: { value: 1 }, uBack: { value: back ? 1 : 0 } };
+      const m = new THREE.Mesh(ballGeo, new THREE.ShaderMaterial({ vertexShader: GLASS_VS, fragmentShader: GLASS_FS, uniforms: gu, side: back ? THREE.BackSide : THREE.FrontSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }));
+      m.renderOrder = back ? 4 : 5;
+      scene.add(m);
+      return m;
+    };
+    const ball = [glass(true), glass(false)];
     // the studio the metal reflects: black, with a few soft white panels (rendered once)
     const envScene = new THREE.Scene();
     const panelMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
@@ -312,7 +442,7 @@ export function createRelicV2(app) {
     freeScene(envScene);
     scene.environment = envRT.texture;
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 160);
-    world = { THREE, scene, camera, mesh, holder, mat, key, rim, hemi, inner, coreGlow, halo, space, stars, planets, sincePlanet: 28, warp, wu, envRT, u, aA, aB, n, glowA: new THREE.Color(), glowB: new THREE.Color(), tmp: new THREE.Color() };
+    world = { THREE, scene, camera, mesh, holder, mat, key, rim, hemi, inner, coreGlow, halo, space, stars, sky, planets, sincePlanet: 30, warp, wu, spines, su, pilot, ball, breath: 0, envRT, u, aA, aB, n, glowA: new THREE.Color(), glowB: new THREE.Color(), tmp: new THREE.Color() };
     upload(aA, shapeA);
     upload(aB, shapeB);
     if (window.xylon) window.xylon.relicV2 = world;
@@ -323,11 +453,14 @@ export function createRelicV2(app) {
 
   function upload(attr, shape) {
     const a = attr.array;
+    let rmax = 0;
     for (let i = 0; i < shape.x.length; i += 1) {
       a[i * 3] = shape.x[i];
       a[i * 3 + 1] = -shape.y[i];
       a[i * 3 + 2] = shape.z[i];
+      rmax = Math.max(rmax, shape.x[i] * shape.x[i] + shape.y[i] * shape.y[i] + shape.z[i] * shape.z[i]);
     }
+    attr.rmax = Math.sqrt(rmax);
     attr.needsUpdate = true;
   }
 
@@ -391,6 +524,7 @@ export function createRelicV2(app) {
     st.size(app.view);
     world.camera.aspect = app.view.width / Math.max(1, app.view.height);
     world.camera.updateProjectionMatrix();
+    world.sky.resize();
   }
 
   function frame(L) {
@@ -445,7 +579,8 @@ export function createRelicV2(app) {
     turn.dq.setFromAxisAngle(turn.axis, (turn.w + drift + spin * 0.3) * sec);
     holder.quaternion.premultiply(turn.dq).normalize();
     // size breathes with the music: small and close in the calm, swelling as it builds, a kick at a time
-    scale += ((held ? 0.62 : intro ? 0.72 : 0.78 + 0.32 * beat.energy * beat.energy) - scale) * Math.min(1, sec * 1.2);
+    // (pulled back: its largest is what used to be its smallest while playing, and it breathes out from there)
+    scale += ((held ? 0.44 : intro ? 0.5 : 0.52 + 0.26 * beat.energy * beat.energy) - scale) * Math.min(1, sec * 1.2);
     spring(size, Math.max(0.5, Math.min(1.6, user.zoom || 1)), 5, sec);
     const zoom = size.x;
     holder.scale.setScalar(scale * zoom * 1.6 * (1 + Math.max(0, beat.thump) * 0.06 * live * motion));
@@ -510,7 +645,8 @@ export function createRelicV2(app) {
     const tempo = (bpm / 140) ** 2;
     const flightGoal = held ? 0.15 : intro ? 0.3 : (kickless ? 0.45 : 1) * (0.7 + 1.1 * tempo) * 2.2 + 5 * storm;
     flight += (flightGoal - flight) * Math.min(1, sec * 0.8);
-    travel += sec * flight;
+    // one speed for everything in flight: the dust, the streaks and (each at its own pace) the planets
+    travel += sec * flight * 3;
     const hd = turn.head;
     if (L.beat && live > 0.5 && beat.kicks % 32 === 8) {
       const a = Math.random() * Math.PI * 2;
@@ -526,16 +662,24 @@ export function createRelicV2(app) {
     hd.x += (hd.gx + 0.03 * Math.sin(clock * 0.21) - hd.x) * Math.min(1, sec * 0.45);
     hd.y += (hd.gy + 0.02 * Math.sin(clock * 0.17 + 1) - hd.y) * Math.min(1, sec * 0.45);
     spring(turn.bank, Math.max(-0.25, Math.min(0.25, ((hd.x - hx0) / Math.max(1e-3, sec)) * 2.5)), 3, sec);
-    world.warp.rotation.set(hd.y, hd.x, 0);
+    // the streaks all run from the vanishing point straight behind the core; it only leans a little with
+    // the heading
+    world.warp.rotation.set(hd.y * 0.2, hd.x * 0.2, 0);
     world.space.group.rotation.set(hd.y * 0.6, hd.x * 0.6, 0);
     // a planet comes up out of the distance on the kick that starts a phrase (or after a long breakdown),
     // one at a time, and passes by at the speed of the flight
     world.sincePlanet += sec * live;
-    if (!world.planets.active && live > 0.5 && ((L.beat && beat.kicks % 32 === 0 && world.sincePlanet > 12) || world.sincePlanet > 45)) {
-      world.planets.launch();
-      world.sincePlanet = 0;
+    // a planet now and then: one at a time, on a phrase kick at least 40 s after the last, and never more
+    // than 90 s apart
+    if (live > 0.5 && world.planets.active === 0 && ((L.beat && beat.kicks % 64 === 0 && world.sincePlanet > 40) || world.sincePlanet > 90)) {
+      if (world.planets.launch()) world.sincePlanet = 0;
     }
-    world.planets.update(sec * flight * 2.6, sec);
+    world.planets.update(sec * flight * 2.2, sec);
+    if (!world.sky.started) {
+      world.sky.started = true;
+      world.sky.next();
+    }
+    world.sky.update({ sec, travel: sec * flight, shiftX: hd.x * 0.035, shiftY: -hd.y * 0.035, turn: turn.bank.x * 0.25, bright: 0.85 + 0.15 * glow });
     world.stars.u.uPx.value = app.view.dpr || 1;
     world.stars.u.uBright.value = 0.55 + 0.25 * glow;
     world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: 0.55 + 0.25 * beat.energy, nebula: (0.8 + 0.5 * live * beat.energy) * (0.6 + 0.4 * glow) * (0.5 + 0.5 * ck), stretch: storm * 0.6 });
@@ -544,12 +688,12 @@ export function createRelicV2(app) {
     const warpK = Math.max(0, Math.min(2, user.warp ?? 1));
     const wGoal = held ? 0.25 : intro ? 0.5 : (kickless ? 0.4 : 1) * (2.5 + 5.5 * tempo) * 2.2 * (0.6 + 0.4 * motion) + 24 * storm;
     warpSpeed += (wGoal - warpSpeed) * Math.min(1, sec * 0.8);
-    warpTravel += sec * warpSpeed * warpK;
     const wu = world.wu;
-    wu.uTravel.value = warpTravel;
-    wu.uLen.value = (0.35 + 0.08 * warpSpeed) * (0.5 + 0.5 * warpK);
+    // the streaks ride with the dust; their trails are as long as the speed (a short exposure)
+    wu.uTravel.value = travel;
+    wu.uLen.value = (0.45 + 0.22 * flight * 3) * (0.5 + 0.5 * warpK);
     wu.uGain.value = (0.3 + 0.12 * live) * Math.min(1.5, warpK) * (0.6 + 0.4 * glow);
-    wu.uWidth.value = 1.6 * (app.view.dpr || 1);
+    wu.uWidth.value = 1.1 * (app.view.dpr || 1);
     wu.uRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
     world.warp.visible = warpK > 0.01;
     // the halo follows the relic's size, swells with the kick, tinted with the palette
@@ -561,6 +705,24 @@ export function createRelicV2(app) {
     const aspect = camera.aspect;
     camera.fov = aspect < 1 ? (2 * Math.atan(Math.tan((32 * Math.PI) / 360) / Math.max(0.5, aspect)) * 180) / Math.PI : 32;
     camera.updateProjectionMatrix();
+    // the antennae breathe: out and in once a bar (a smooth clock at the bar's rate), thrown further out by
+    // the kick; drawn in when paused
+    world.breath += (sec / (4 * Math.max(0.25, L.beatLen || 0.43))) * (0.15 + 0.85 * live);
+    const inhale = 0.5 - 0.5 * Math.cos(world.breath * Math.PI * 2);
+    world.su.uSpineL.value = (0.04 + 0.1 * inhale * live + 0.012 * coreSwell * live * motion) * (0.6 + 0.4 * Math.min(1.5, user.warp ?? 1));
+    world.su.uSpineW.value = 1.0 * (app.view.dpr || 1);
+    world.su.uSpineR.value = Math.max(0.05, (world.aA.rmax || 0.5) * (1 - u.uT.value) + (world.aB.rmax || 0.5) * u.uT.value);
+    world.su.uSpineRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
+    world.su.uSpineTip.value.setRGB(1, 0.22, 0.08).multiplyScalar(0.7 + 0.25 * coreSwell * live);
+    // the pilot: tiny, a shadow inside the core's fire, banking into the turns; the glass ball round him
+    world.pilot.scale.setScalar(holder.scale.x * 0.052);
+    world.pilot.position.set(0, -0.004 * holder.scale.x, 0);
+    world.pilot.rotation.set(0, 0, -turn.bank.x * 1.2);
+    for (const b of world.ball) {
+      b.scale.setScalar(holder.scale.x * 0.1);
+      b.material.uniforms.uGain.value = (0.55 + 0.25 * live) * Math.min(1.4, glow);
+    }
+    world.ball[0].material.uniforms.uInner.value.setRGB(1, 0.25, 0.1).multiplyScalar(0.5 + 0.8 * Math.min(1.5, u.uCore.value));
     camera.position.set(Math.sin(clock * 0.06) * 0.25, Math.sin(clock * 0.045) * 0.15, 4.6 - beat.thump * 0.1 * motion);
     camera.up.set(Math.sin(turn.bank.x), Math.cos(turn.bank.x), 0);
     camera.lookAt(0, 0, 0);
@@ -577,6 +739,8 @@ export function createRelicV2(app) {
     play() {},
     track(index, first) {
       flavour.setTrack(app.tracks.list[index], index, first);
+      // a new track, a new region of the sky, crossfaded in
+      if (!first && world && world.sky.started) world.sky.next();
     },
     key() {
       return null;
@@ -585,6 +749,7 @@ export function createRelicV2(app) {
       alive = false;
       if (st) st.show(false);
       if (world) {
+        world.sky.dispose();
         freeScene(world.scene);
         world.envRT.dispose();
       }

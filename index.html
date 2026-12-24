@@ -21,9 +21,9 @@
         __xylonEarly.push({ at: new Date().toISOString(), type: "early-error", message: e.message || (t && (t.src || t.href)) || "error", source: e.filename });
       }, true);
     </script>
-    <script type="module" src="src/main.js?v=20"></script>
-    <!-- fetch everything the first frame needs at once, instead of module by module: the scripts, the
-         sigil the point looks are made of and the small data files (the big music map follows on its own,
+    <script type="module" src="src/main.js?v=21"></script>
+    <!-- fetch everything the first frame needs at once, instead of module by module: the scripts and
+         the small data files (the big music map follows on its own,
          so it doesn't hold up the first frame on a slow connection) -->
     <link rel="modulepreload" href="src/core/log.js" />
     <link rel="modulepreload" href="src/core/spectrum.js" />
@@ -34,16 +34,16 @@
     <link rel="modulepreload" href="src/core/settings.js" />
     <link rel="modulepreload" href="src/core/listen.js" />
     <link rel="modulepreload" href="src/core/intro.js" />
-    <link rel="modulepreload" href="src/core/sigil.js" />
     <link rel="modulepreload" href="src/core/drive.js" />
+    <link rel="modulepreload" href="src/core/accents.js" />
+    <link rel="modulepreload" href="src/core/clips.js" />
     <link rel="modulepreload" href="src/gfx/flavour.js" />
-    <link rel="modulepreload" href="src/gfx/points-gl.js" />
-    <link rel="modulepreload" href="src/looks/swarm.js" />
-    <link rel="modulepreload" href="src/looks/ember.js" />
-    <link rel="modulepreload" href="src/looks/relic-shapes.js" />
-    <link rel="modulepreload" href="src/looks/relic.js" />
-    <link rel="modulepreload" href="src/looks/sunshine.js" />
+    <link rel="modulepreload" href="src/gfx/three-stage.js" />
     <link rel="modulepreload" href="src/looks/index.js" />
+    <!-- the look the page opens on, and the Three.js it draws with; every other look loads when picked -->
+    <link rel="modulepreload" href="src/looks/prism-v2.js" />
+    <link rel="modulepreload" href="vendor/three/three.module.js" />
+    <link rel="modulepreload" href="vendor/three/three.core.js" />
     <link rel="modulepreload" href="src/core/app.js" />
     <link rel="modulepreload" href="src/ui/icons.js" />
     <link rel="modulepreload" href="src/ui/dom.js" />
@@ -61,7 +61,6 @@
     <link rel="modulepreload" href="src/ui/pull.js" />
     <link rel="modulepreload" href="src/ui/logview.js" />
     <link rel="modulepreload" href="src/ui/loading.js" />
-    <link rel="preload" href="assets/sigil.jpg" as="image" fetchpriority="high" />
     <link rel="preload" href="data/tracks.json?v=13" as="fetch" crossorigin />
     <link rel="preload" href="data/music.json?v=13" as="fetch" crossorigin />
     <link rel="preload" href="data/envelope.json?v=13" as="fetch" crossorigin />

@@ -22,12 +22,12 @@
 // when it drives); the deep ink in the valleys, the body ink on the ridges; the two faces of each fold
 // turn the hue a little apart (dichroic); lit faces keep their full ink and only the gloss goes white.
 
-import { hash01 } from "../core/util.js";
-import { driveLook } from "../core/drive.js";
-import { createFlavour } from "../gfx/flavour.js";
-import { log, describeError } from "../core/log.js";
-import { spectrum } from "../core/spectrum.js";
-import { inkSets, inkSetsRich } from "../gfx/inks.js";
+import { hash01 } from "../../core/util.js";
+import { driveLook } from "../../core/drive.js";
+import { createFlavour } from "../../gfx/flavour.js";
+import { log, describeError } from "../../core/log.js";
+import { spectrum } from "../../core/spectrum.js";
+import { inkSets, inkSetsRich } from "../../gfx/inks.js";
 
 const TAU = Math.PI * 2;
 const RENDER = 1; // full resolution: the field is cheap and the creases must stay razor sharp

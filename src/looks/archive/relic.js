@@ -7,7 +7,7 @@
 // kicked by the beat, and are drawn as Lambert-lit pixel squares in three shells at screen
 // resolution, centred and sized to always fit the screen.
 
-import { clamp01 } from "../core/util.js";
+import { clamp01 } from "../../core/util.js";
 
 // sine table for the per-point colour waves (Math.sin per point per frame was a large share of the frame)
 const SIN_N = 4096;
@@ -18,11 +18,11 @@ const ST = new Float32Array(SIN_N);
 for (let i = 0; i < SIN_N; i += 1) ST[i] = Math.sin(i / SIN_K);
 const fsin = (x) => ST[((x * SIN_K) | 0) & SIN_M];
 const fcos = (x) => ST[(((x * SIN_K) | 0) + SIN_Q) & SIN_M];
-import { spectrum } from "../core/spectrum.js";
-import { pointNet } from "../core/sigil.js";
-import { driveLook } from "../core/drive.js";
-import { createFlavour } from "../gfx/flavour.js";
-import { createShapePool, makeGenome, makeShape, pickFamily } from "./relic-shapes.js";
+import { spectrum } from "../../core/spectrum.js";
+import { pointNet } from "../../core/sigil.js";
+import { driveLook } from "../../core/drive.js";
+import { createFlavour } from "../../gfx/flavour.js";
+import { createShapePool, makeGenome, makeShape, pickFamily } from "../relic/shapes.js";
 
 export function createRelic(app) {
   const audio = app.audio.el;

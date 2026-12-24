@@ -11,13 +11,13 @@
 // flow outward like lights in a tunnel; each band keeps the ink set it was born with.
 // Prism and Canopy are two presets of this engine (colour, spin, dot size and ink default differ).
 
-import { hash01, visit } from "../core/util.js";
-import { spectrum } from "../core/spectrum.js";
-import { pointNet } from "../core/sigil.js";
-import { driveLook } from "../core/drive.js";
-import { createFlavour } from "../gfx/flavour.js";
-import { createAccents } from "../core/accents.js";
-import { pointsGL } from "../gfx/points-gl.js";
+import { hash01, visit } from "../../core/util.js";
+import { spectrum } from "../../core/spectrum.js";
+import { pointNet } from "../../core/sigil.js";
+import { driveLook } from "../../core/drive.js";
+import { createFlavour } from "../../gfx/flavour.js";
+import { createAccents } from "../../core/accents.js";
+import { pointsGL } from "./points-gl.js";
 
 const PRESETS = {
   prism: {

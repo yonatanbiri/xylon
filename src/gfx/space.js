@@ -148,6 +148,7 @@ export function createSpace(THREE, { dust = 1600, span = 26, near = 4 } = {}) {
 
   return {
     group,
+    nebula: neb,
     inkA,
     inkB,
     // travel: distance flown (only grows); px: device pixels per unit at distance 1; bright: 0..1

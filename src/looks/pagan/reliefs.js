@@ -5,7 +5,7 @@
 import { MORE } from "./more.js";
 import { DEITIES } from "./deities.js";
 
-export const RES = 128;
+export const RES = 192;
 
 function kit(h) {
   const N = RES;
@@ -283,17 +283,76 @@ const OBJECTS = [
 OBJECTS.push(...MORE);
 export const PAGAN = OBJECTS;
 // Ember shows the deities (the pagan set stays here, unused, for another look)
-const LIBRARY = DEITIES;
+// left out after a review of every figure: these fell apart into loose pieces, read as rings or a slab, or
+// had no many-armed figure at their heart (their drawings stay in deities.js)
+const LEFT_OUT = new Set(["Kurma", "Lingodbhava", "Somaskanda", "Pashupati seal", "Elephanta Trimurti", "Ranganatha", "Kaliya Mardana", "Adishesha", "Navagunjara", "Kamadhenu"]);
+const LIBRARY = DEITIES.filter(([name]) => !LEFT_OUT.has(name));
 
 export const NAMES = LIBRARY.map((o) => o[0]);
 export const COUNT = LIBRARY.length;
 
 // every relief into one atlas, a grid of COLS x COLS plaques of RES pixels, values 0..255
-export function buildAtlas() {
+// a box blur of radius r (two passes, rows then columns)
+function boxBlur(src, r) {
+  const N = RES;
+  const tmp = new Float32Array(N * N);
+  const out = new Float32Array(N * N);
+  for (let j = 0; j < N; j += 1)
+    for (let i = 0; i < N; i += 1) {
+      let a = 0, n = 0;
+      for (let d = -r; d <= r; d += 1) { const x = i + d; if (x >= 0 && x < N) { a += src[j * N + x]; n += 1; } }
+      tmp[j * N + i] = a / n;
+    }
+  for (let j = 0; j < N; j += 1)
+    for (let i = 0; i < N; i += 1) {
+      let a = 0, n = 0;
+      for (let d = -r; d <= r; d += 1) { const y = j + d; if (y >= 0 && y < N) { a += tmp[y * N + i]; n += 1; } }
+      out[j * N + i] = a / n;
+    }
+  return out;
+}
+
+// the signed distance (pixels) to a figure's outline: negative inside, positive outside (two chamfer
+// passes each way, 1 and 1.414 steps)
+function signedDistance(h) {
+  const N = RES;
+  const BIG = 1e4;
+  const pass = (inside) => {
+    const d = new Float32Array(N * N);
+    for (let k = 0; k < N * N; k += 1) d[k] = (h[k] > 0.02) === inside ? 0 : BIG;
+    const at = (i, j) => (i < 0 || j < 0 || i >= N || j >= N ? BIG : d[j * N + i]);
+    for (let j = 0; j < N; j += 1)
+      for (let i = 0; i < N; i += 1) {
+        const k = j * N + i;
+        if (d[k] === 0) continue;
+        d[k] = Math.min(d[k], at(i - 1, j) + 1, at(i, j - 1) + 1, at(i - 1, j - 1) + 1.414, at(i + 1, j - 1) + 1.414);
+      }
+    for (let j = N - 1; j >= 0; j -= 1)
+      for (let i = N - 1; i >= 0; i -= 1) {
+        const k = j * N + i;
+        if (d[k] === 0) continue;
+        d[k] = Math.min(d[k], at(i + 1, j) + 1, at(i, j + 1) + 1, at(i + 1, j + 1) + 1.414, at(i - 1, j + 1) + 1.414);
+      }
+    return d;
+  };
+  const toIn = pass(true); // outside pixels: distance to the figure
+  const toOut = pass(false); // inside pixels: distance to the outside
+  const sd = new Float32Array(N * N);
+  for (let k = 0; k < N * N; k += 1) sd[k] = toIn[k] > 0 ? toIn[k] - 0.5 : -(toOut[k] - 0.5);
+  return sd;
+}
+
+// the atlas of all the figures, one cell each. Built a figure at a time (a few milliseconds each), so the
+// look can open with a few and draw the rest in over its first second or so: drawFigure(i) fills cell i
+export function createAtlas() {
   const cols = Math.ceil(Math.sqrt(LIBRARY.length));
   const W = cols * RES;
   const data = new Uint8Array(W * W * 4);
-  LIBRARY.forEach(([, draw], idx) => {
+  const built = new Set();
+  function drawFigure(idx) {
+    if (built.has(idx)) return;
+    built.add(idx);
+    const [, draw] = LIBRARY[idx];
     const h = new Float32Array(RES * RES);
     draw(kit(h));
     // soften by one pixel so the voxels step smoothly
@@ -312,6 +371,11 @@ export function buildAtlas() {
         s[j * RES + i] = a / n;
       }
     }
+    // sculpt: lift what stands out from its surroundings (limbs off the body, ornaments, attributes, crowns)
+    // and settle the broad masses, so the figure reads crisp instead of as one block
+    const b = boxBlur(s, 3);
+    for (let k = 0; k < s.length; k += 1) s[k] = s[k] > 0.004 ? Math.max(0.02, Math.min(1, s[k] * 0.85 + (s[k] - b[k]) * 0.85)) : 0;
+    const sd = signedDistance(s);
     const ox = (idx % cols) * RES;
     const oy = Math.floor(idx / cols) * RES;
     for (let j = 0; j < RES; j += 1) {
@@ -319,11 +383,19 @@ export function buildAtlas() {
         const v = Math.max(0, Math.min(255, Math.round(s[j * RES + i] * 255)));
         const k = ((oy + (RES - 1 - j)) * W + ox + i) * 4; // flipped so the plaque's top is up in the field
         data[k] = v;
-        data[k + 1] = v;
+        // green: the figure's outline as a signed distance (inside below 128, a third of a pixel a step),
+        // so one figure's outline can flow into the next
+        data[k + 1] = Math.max(0, Math.min(255, Math.round(128 + sd[j * RES + i] * 3)));
         data[k + 2] = v;
         data[k + 3] = 255;
       }
     }
-  });
-  return { data, size: W, cols };
+  }
+  return { data, size: W, cols, built, drawFigure, count: LIBRARY.length };
+}
+
+export function buildAtlas() {
+  const a = createAtlas();
+  for (let i = 0; i < a.count; i += 1) a.drawFigure(i);
+  return a;
 }
