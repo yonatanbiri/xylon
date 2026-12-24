@@ -3,6 +3,7 @@
 import { watchPage, log } from "./core/log.js";
 import { createApp } from "./core/app.js";
 import { installClips } from "./core/clips.js";
+import { installGpuGuard } from "./gfx/gpu-guard.js";
 import { DEFAULT_LOOK, lookById, prefetchLooks } from "./looks/index.js";
 import { hydrateIcons } from "./ui/icons.js";
 import { $, bodyState } from "./ui/dom.js";
@@ -55,6 +56,7 @@ const reload = () => {
   return now;
 };
 window.xylon = Object.assign(window.xylon || {}, { app, state, reload });
+installGpuGuard(app);
 
 // the page always opens on Prism; a ?look= link opens that look once, then the address is cleaned so
 // a reload is back on Prism

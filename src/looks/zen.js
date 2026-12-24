@@ -6,10 +6,10 @@
 // The music, all eased so nothing flashes: the bass lifts the swell (the path widens and breaks into
 // streaks), the kicks push the crests on, the hats sparkle in the path, the pads breathe the halo, a
 // breakdown calms the sea to a mirror and a drop brings the moonlight up over a second or two. The view
-// drifts a little with the phrases. Its clip is the whole of track 18: from black, the moon high and a
-// thin crescent (the rest in earthshine), filling over half a minute as the view tilts up to it, then
-// setting slowly into the sea, warmer and larger as it nears the water, the view following it down and
-// its path growing long. On the next track it rises again, warm out of the sea, whitening as it climbs.
+// drifts a little with the phrases. Its clip is the whole of track 18: from black, the moon rises warm and
+// large out of the sea to its place, whitening as it climbs; then, as the track goes on, it sinks slowly
+// back toward the water, warming and swelling as it nears it, its path growing long, and sets into the sea
+// as the track ends. If Zen plays on after it, the moon rises again.
 import { threeStage, createBeat, freeScene } from "../gfx/three-stage.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
@@ -18,11 +18,10 @@ import { clipProgress } from "../core/clips.js";
 
 const MOON = [-0.02, 1.25]; // the moon above the horizon, in screen units (half the height = 1)
 const MOON_R = 0.062;
-const HOR = -0.5; // the horizon on the screen (as in the shader)
-const FOC = 1.7;
-const Y_HIGH = 2.4; // the moon at the clip's start: high overhead (about 55 degrees up)
 const CLIP_LEN = 163; // track 18, Goa Generator: the clip is the whole track
-const RISE = 24; // seconds of the moonrise after it
+const RISE_END = 26; // the moonrise: the first 26 s
+const SET_FROM = 40; // the moonset: from here to the end of the track
+const RERISE = 24; // after the clip, the moon rises again over this many seconds
 
 const VS = /* glsl */ `
 varying vec2 vUv;
@@ -36,10 +35,6 @@ precision highp float;
 uniform vec2 uRes;
 uniform float uT, uWave, uSwell, uChop, uCalm, uHalo, uLight, uGlow, uSat, uZoom, uYaw, uPitch, uRoll;
 uniform float uFade, uSkyLift, uMoonR, uCliffX, uTwinkle;
-uniform float uLook;      // the view tilted up toward the moon (radians)
-uniform float uPhaseA;    // the moon's phase angle: 0 full, pi new
-uniform float uIllum;     // how much of the moon is lit (0..1)
-uniform float uStars;     // the stars, brighter when the moon is thin or down
 uniform vec2 uMoon;
 uniform vec3 uMoonTint;
 varying vec2 vUv;
@@ -83,13 +78,14 @@ float maria(vec2 q) {
 }
 
 // the sky at a point s (x across, y above the horizon), with or without the moon's disc
-vec3 heaven(vec2 s, vec2 dm, bool disc, float px) {
+vec3 heaven(vec2 s, bool disc, float px) {
   vec3 col = mix(SKY_HOR, SKY_MID, smoothstep(0.0, 0.75, s.y));
   col = mix(col, SKY_TOP, smoothstep(0.6, 1.6, s.y));
   col *= uSkyLift;
+  vec2 dm = s - uMoon;
   float d = length(dm);
   float out_ = max(d - uMoonR, 0.0);
-  col += HALO * (0.2 * exp(-out_ / (0.03 + 0.012 * uHalo)) + 0.05 * exp(-out_ / 0.3)) * uHalo * uMoonTint * (0.2 + 0.8 * uIllum);
+  col += HALO * (0.2 * exp(-out_ / (0.03 + 0.012 * uHalo)) + 0.05 * exp(-out_ / 0.3)) * uHalo * uMoonTint;
   // a few faint stars, kept away from the moon's glare
   vec2 g = s * 48.0;
   vec2 cell = floor(g);
@@ -99,7 +95,7 @@ vec3 heaven(vec2 s, vec2 dm, bool disc, float px) {
     float dd = length(fract(g) - at) / 48.0 / px;
     float tw = 0.75 + 0.25 * sin(uT * (0.6 + hs * 1.5) + hs * 60.0) * uTwinkle;
     col += vec3(0.85, 0.88, 1.0) * smoothstep(1.3, 0.2, dd) * (0.12 + 0.35 * h21(cell + 1.3)) * tw
-      * smoothstep(0.08, 0.35, s.y) * smoothstep(0.25, 0.6, d) * uStars;
+      * smoothstep(0.08, 0.35, s.y) * smoothstep(0.25, 0.6, d) * uSkyLift;
   }
   // the cliff: a near ridge rising to the left edge, a farther and paler one behind it; both edges rough
   float u = s.x - uCliffX;
@@ -125,12 +121,8 @@ vec3 heaven(vec2 s, vec2 dm, bool disc, float px) {
       float tycho = exp(-dot(q - vec2(-0.1, -0.74), q - vec2(-0.1, -0.74)) / 0.002);
       vec3 face = mix(vec3(1.0, 0.99, 0.96), RIM, smoothstep(0.55, 1.0, md));
       face *= (1.06 - 0.11 * mare - 0.02 * crater + 0.06 * tycho) * mix(0.86, 1.0, pow(limb, 0.35));
-      // the phase: lit where the sun (below, to the right) reaches; the rest faint in earthshine
-      vec3 sunD = vec3(normalize(vec2(0.45, -0.89)) * sin(uPhaseA), cos(uPhaseA));
-      float litM = smoothstep(-0.035, 0.05, dot(vec3(q, limb), sunD));
       float edge = smoothstep(1.0, 1.0 - 1.4 * px / uMoonR, md);
-      vec3 ash = col + vec3(0.024, 0.026, 0.036) * (1.0 - 0.12 * mare); // the dark part: the sky, a breath lighter
-      col = mix(col, mix(ash, face * uMoonTint * 1.04, litM), edge * (1.0 - inN) * (1.0 - inF * step(0.0, s.y)));
+      col = mix(col, face * uMoonTint * 1.04, edge * (1.0 - inN) * (1.0 - inF * step(0.0, s.y)));
     }
   }
   return col;
@@ -173,23 +165,13 @@ void main() {
   float cr = cos(uRoll), sr = sin(uRoll);
   vec2 q0 = vec2(p0.x, p0.y - HOR);
   p0 = vec2(cr * q0.x + sr * q0.y, -sr * q0.x + cr * q0.y) + vec2(0.0, HOR + uPitch);
-  vec2 p = p0 / uZoom + vec2(0.0, HOR - HOR / uZoom);
-  // each pixel's ray, the view tilted up by uLook: the horizon sinks away as we look up at the moon
-  vec3 d0 = normalize(vec3(p.x, p.y - HOR, FOC));
-  float cl = cos(uLook), sl = sin(uLook);
-  vec3 dir = vec3(d0.x, d0.y * cl + d0.z * sl, -d0.y * sl + d0.z * cl);
+  vec2 p = vec2(p0.x, HOR + (p0.y - HOR)) / uZoom + vec2(0.0, HOR - HOR / uZoom);
   vec3 c;
-  if (dir.y >= 0.0) {
-    // the moon where it lands on the screen, drawn round there as a photograph shows it
-    vec3 Mc = normalize(vec3(uMoon, FOC));
-    float cy = cos(uYaw), sy = sin(uYaw);
-    Mc = vec3(cy * Mc.x - sy * Mc.z, Mc.y, sy * Mc.x + cy * Mc.z);
-    Mc = vec3(Mc.x, Mc.y * cl - Mc.z * sl, Mc.y * sl + Mc.z * cl);
-    vec2 pm = vec2(Mc.x / Mc.z * FOC, Mc.y / Mc.z * FOC + HOR);
-    vec2 sk = toSky(yaw(dir));
-    c = heaven(sk, Mc.z > 0.0 ? p - pm : vec2(99.0), true, px);
+  if (p.y >= HOR) {
+    c = heaven(toSky(yaw(normalize(vec3(p.x, p.y - HOR, FOC)))), true, px);
   } else {
-    float dy = -dir.y / dir.z * FOC; // how far below the horizon, in screen units of the level view
+    float dy = HOR - p.y;
+    vec3 dir = normalize(vec3(p.x, -dy, FOC));
     float t = 1.0 / -dir.y;
     vec2 xz = dir.xz * t;
     float foot = length(fwidth(xz));
@@ -199,8 +181,7 @@ void main() {
     vec3 R = reflect(dir, n);
     R.y = max(R.y, 0.003);
     float fr = 0.02 + 0.98 * pow(1.0 - max(dot(n, -dir), 0.0), 5.0);
-    vec2 sr = toSky(yaw(R));
-    vec3 refl = heaven(sr, sr - uMoon, false, px) * 0.62;
+    vec3 refl = heaven(toSky(yaw(R)), false, px) * 0.62;
     vec3 body = mix(vec3(0.062, 0.075, 0.17), vec3(0.11, 0.118, 0.215), smoothstep(0.0, 0.45, dy)) * uSkyLift;
     c = mix(body, refl, clamp(fr * 1.1, 0.0, 1.0));
     // the moon's path: the disc reflected in each wave facet (a lower virtual moon, as a long lens sees it)
@@ -249,10 +230,8 @@ export function createZen(app) {
   let haloS = 1;
   let lightS = 1;
   let dropS = 0;
-  let lookUp = 0; // the view's tilt up toward the moon
-  let phaseS = 1;
+  let afterY = MOON[1]; // where the moon was when the clip ended (below the sea after the set)
   let riseT = 999;
-  let riseFrom = MOON[1];
   const sm = {};
   const ease = (k, v, rate, sec) => (sm[k] = sm[k] == null ? v : sm[k] + (v - sm[k]) * Math.min(1, sec * rate));
 
@@ -266,7 +245,6 @@ export function createZen(app) {
       uHalo: { value: 1 }, uLight: { value: 1 }, uGlow: { value: 1 }, uSat: { value: 1 }, uZoom: { value: 1 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uRoll: { value: 0 },
       uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uCliffX: { value: -0.7 }, uTwinkle: { value: 1 },
       uMoon: { value: new THREE.Vector2(...MOON) }, uMoonTint: { value: new THREE.Vector3(1, 1, 1) },
-      uLook: { value: 0 }, uPhaseA: { value: 0 }, uIllum: { value: 1 }, uStars: { value: 1 },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, depthTest: false, depthWrite: false, toneMapped: false });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -339,53 +317,35 @@ export function createZen(app) {
     U.uPitch.value = 0.012 * Math.sin((clock / 32) * Math.PI * 2) * drift;
     U.uRoll.value = 0.0035 * Math.sin((clock / 16) * Math.PI * 2 + 1.0) * drift;
 
-    // the clip, over the whole track: the moon high and thin, filling over half a minute while the view
-    // tilts up to it, then setting slowly into the sea with the view following it down. After it (the
-    // next track) the moon rises again out of the sea to its place
-    const cp = clipProgress(app, "zen", "moonset");
+    // the clip, over the whole track: the moon rises out of the sea, then sinks back into it as the
+    // track goes on. After it, the moon rises again from where it set
+    const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+    const low0 = -MOON_R * 0.35; // the moon's centre at the first light of the rise
+    const setY = -MOON_R * 1.6; // set: wholly under the sea
+    const cp = clipProgress(app, "zen", "moon");
     let from = 1;
     let y;
-    let phase;
-    let lookGoal;
-    const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
-    const setY = -1.4 * MOON_R * 1.28;
     if (cp !== null) {
       const at = cp * CLIP_LEN;
-      from = smooth(at / 5);
-      phase = 0.06 + 0.94 * smooth((at - 1) / 31);
-      y = Y_HIGH + (setY - Y_HIGH) * smooth((at - 34) / (CLIP_LEN - 34));
-      riseFrom = y;
+      from = smooth(at / (0.18 * RISE_END));
+      const rise = smooth((at - 0.04 * RISE_END) / (0.86 * RISE_END));
+      y = low0 + (MOON[1] - low0) * rise;
+      y += (setY - MOON[1]) * smooth((at - SET_FROM) / (CLIP_LEN - 4 - SET_FROM));
+      afterY = y;
       riseT = 0;
-      const elev = Math.atan2(y, FOC);
-      const soft = (x) => 0.5 * (x + Math.sqrt(x * x + 0.0016)) - 0.02;
-      const start = soft(elev - Math.atan2(0.8 - HOR, FOC)); // the moon near the top of the view
-      const track = soft(elev - Math.atan2(0.25 - HOR, FOC)); // the moon a little above the middle
-      lookGoal = start + (track - start) * smooth((at - 2) / 26);
-      lookUp = lookGoal;
-      phaseS = phase;
     } else {
-      // out of the clip: the moon rises from where it was (below the sea after the set) to its place
       riseT += sec;
-      const k = smooth(riseT / RISE);
-      y = riseFrom + (MOON[1] - riseFrom) * k;
-      phaseS += (1 - phaseS) * Math.min(1, sec * 0.3);
-      phase = phaseS;
-      lookUp += (0 - lookUp) * Math.min(1, sec * 0.35);
+      y = afterY + (MOON[1] - afterY) * smooth(riseT / RERISE);
     }
-    const illum = (1 - Math.cos(Math.PI * phase)) / 2;
-    const low = 1 - smooth(y / 0.7); // near the horizon: larger and warmer
-    const r = MOON_R * (1 + 0.28 * low);
+    // how high it stands (0 at the first light, 1 at its place): low down it is larger and warmer
+    const h = Math.max(0, Math.min(1, (y - low0) / (MOON[1] - low0)));
+    const r = MOON_R * (1.28 - 0.28 * h);
     const up = smooth((y + r) / (2 * r)); // how much of the disc is above the sea
-    const moonlight = illum * smooth((y + r) / 0.6);
     U.uMoon.value.set(MOON[0], y);
     U.uMoonR.value = r;
-    U.uMoonTint.value.set(1, 1 - 0.38 * low, 1 - 0.66 * low);
-    U.uSkyLift.value = 0.5 + 0.5 * moonlight;
-    U.uLook.value = lookUp;
-    U.uPhaseA.value = Math.PI * (1 - phase);
-    U.uIllum.value = illum;
-    U.uStars.value = 0.9 + 1.6 * (1 - moonlight);
-    const lightMoon = illum * up;
+    const warm = 1 - Math.min(1, h / 0.7);
+    U.uMoonTint.value.set(1, 1 - 0.38 * warm, 1 - 0.66 * warm);
+    U.uSkyLift.value = 0.55 + 0.45 * Math.min(1, h * 1.2);
 
     const v = app.view;
     const asp = v.width / v.height;
@@ -396,8 +356,8 @@ export function createZen(app) {
     U.uSwell.value = swellS;
     U.uChop.value = chopS;
     U.uCalm.value = calmS;
-    U.uHalo.value = haloS * Math.min(1.5, Math.max(0.5, glowV));
-    U.uLight.value = lightS * lightMoon;
+    U.uHalo.value = haloS * Math.min(1.5, Math.max(0.5, glowV)) * (0.25 + 0.75 * up);
+    U.uLight.value = lightS * up;
     U.uTwinkle.value = 0.3 + 0.7 * live;
     U.uGlow.value = (0.92 + 0.08 * Math.min(1.5, glowV)) * (1 - 0.12 * restS);
     U.uSat.value = Math.max(0, Math.min(2, colorV)) * (0.85 + 0.15 * flavour.cur.satMul);

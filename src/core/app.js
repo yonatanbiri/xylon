@@ -17,6 +17,7 @@ import { log, describeError } from "./log.js";
 const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
 const SLOW_FRAME = 25; // ms: median frame time that counts as falling behind
 const JUDGE_FRAMES = 90;
+import { frameTime } from "../gfx/gpu-guard.js";
 import { LOOKS, lookById } from "../looks/index.js";
 
 // how "at rest" the scene should be: 1 when paused or silent, 0 when the music is heard
@@ -61,7 +62,10 @@ export function createApp({ stage, audioEl }) {
     app.lookDynamic = app.settings.get(app.look).dynamic !== false;
   };
 
-  const perf = { level: 0, locked: false, pending: false, before: 0, frames: [] };
+  // floor: the lowest level the session has been pushed to by the GPU guard (lost contexts, stalls); a new
+  // look starts there instead of at full resolution
+  const perf = { level: 0, floor: 0, locked: false, pending: false, before: 0, frames: [] };
+  let lookStart = 0;
   const baseDpr = () => Math.min(window.devicePixelRatio || 1, 2);
 
   app.setLook = (id) => {
@@ -69,7 +73,8 @@ export function createApp({ stage, audioEl }) {
     if (app.look === look) return;
     app.switching = !!app.engine; // a switch, not the page's first look (that one rises out of the loader)
     if (app.engine) app.engine.dispose();
-    Object.assign(perf, { level: 0, locked: false, pending: false });
+    Object.assign(perf, { level: perf.floor, locked: false, pending: false });
+    lookStart = performance.now();
     perf.frames.length = 0;
     app.look = look;
     app.applySettings();
@@ -117,6 +122,18 @@ export function createApp({ stage, audioEl }) {
     }
     if (changed && app.engine) app.engine.resize();
   }
+  // for the GPU guard: one step down for the rest of the session (or straight to the bottom), kept
+  app.lowerScale = (why, bottom) => {
+    const canStep = (lv) => lv < SCALES.length && baseDpr() * SCALES[lv] >= 1;
+    if (bottom) while (canStep(perf.floor + 1)) perf.floor += 1;
+    else if (canStep(perf.floor + 1)) perf.floor += 1;
+    perf.level = Math.max(perf.level, perf.floor);
+    perf.locked = true;
+    perf.pending = false;
+    perf.frames.length = 0;
+    log("render-floor", { why, level: perf.level, scale: SCALES[perf.level] });
+    resize(true);
+  };
   window.addEventListener("resize", () => resize());
   document.addEventListener("fullscreenchange", () => resize());
   if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(stage);
@@ -209,6 +226,7 @@ export function createApp({ stage, audioEl }) {
   function step(now) {
     const interval = last ? now - last : 0;
     if (interval > 400 && !document.hidden && !audioEl.paused) log("long-frame", { ms: Math.round(interval), look: app.look.id });
+    if (last) frameTime(interval, now - lookStart);
     if (last) judge(interval);
     app.frameDt = last ? clamp(interval / (1000 / 60), 0.5, 3.2) : 1;
     last = now;

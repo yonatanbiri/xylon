@@ -22,6 +22,7 @@
 // Pause: the dancers settle into the idle, the camera eases back to a wide calm shot, the rims dim.
 
 import { log, describeError } from "../core/log.js";
+import { watchCanvas, unavailable, webglWorks } from "../gfx/gpu-guard.js";
 import { fetchData, SECTION } from "../core/util.js";
 
 const V = 2; // data/sunshine version
@@ -219,7 +220,9 @@ function load(app) {
     fetchData(`data/sunshine/sunshine.bin?v=${V}`, "arrayBuffer"),
   ])
     .then(([THREE, { buildWorld, STAGE, SPEAKER }, meta, bin]) => {
+      if (!webglWorks()) throw new Error("WebGL unavailable");
       const world = buildWorld(THREE, meta, bin, canvas);
+      watchCanvas(canvas, world.renderer);
       shared = { THREE, world, STAGE, SPEAKER, canvas, meta, clips: rateClips(decodeClips(meta, bin), meta.anim.length) };
       if (window.xylon) window.xylon.sunshine = shared; // debug handle
       log("sunshine-ready", { ms: Math.round(performance.now() - started), clips: meta.clips.length });
@@ -227,6 +230,7 @@ function load(app) {
     })
     .catch((error) => {
       log("sunshine-failed", describeError(error));
+      if (!webglWorks()) unavailable(error);
       canvas.remove();
       loading = null;
       return null;

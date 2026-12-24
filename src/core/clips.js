@@ -4,8 +4,9 @@
 // uses a sleeve picture: each scene is drawn from scratch by its look.
 //   Electric Universe, One Love: the sleeve's world (a red glowing disc with a dark swirling X on a mottled
 //   violet field) melting over about twenty seconds into Ember.
-//   Infinite Zen, Goa Generator: the whole track. A thin crescent high overhead fills over half a minute,
-//   then sets slowly into Zen's night sea, the view following it down.
+//   Infinite Zen, Goa Generator: the whole track. From black, the full moon rises warm out of Zen's night
+//   sea to its place over the first 26 s, then sinks slowly back toward the water as the track goes on and
+//   sets into it at the end.
 //   Holymen, Desert Storm: the whole track in Holy Men, the look made after their sleeve.
 //   Every other track with a sleeve: the whole track in Sleeves, which draws that track's own scene (see
 //   SLEEVES in looks/sleeves.js; the scene's name is given here for reference).
@@ -29,7 +30,7 @@ const CLIPS = [
   { artist: "Holymen", title: "Desert Storm", look: "holy-men", name: "storm", length: 266 },
   { artist: "Ohm Mind", title: "Doors of Imagination", look: "sleeves", name: "fronds", length: 157 },
   { artist: "Bamboo Forest", title: "Sadhu", look: "sleeves", name: "bamboo", length: 241 },
-  { artist: "Infinite Zen", title: "Goa Generator (Live Mix)", look: "zen", name: "moonset", length: 163 },
+  { artist: "Infinite Zen", title: "Goa Generator (Live Mix)", look: "zen", name: "moon", length: 163 },
   { artist: "Electric Universe", title: "One Love", look: "ember-v2", name: "sleeve", length: 22 },
   { artist: "Mindsphere", title: "Painful Stories", look: "sleeves", name: "cyclone", length: 293 },
   { artist: "Earthbound", title: "The Secret", look: "sleeves", name: "shaft", length: 241 },

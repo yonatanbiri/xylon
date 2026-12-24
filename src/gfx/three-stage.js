@@ -10,6 +10,7 @@
 
 import { log, describeError } from "../core/log.js";
 import { SECTION, clamp01 } from "../core/util.js";
+import { watchCanvas, unavailable, webglWorks } from "./gpu-guard.js";
 
 let pending = null;
 
@@ -22,12 +23,14 @@ export function threeStage(app) {
   app.stage.insertAdjacentElement("afterend", canvas);
   pending = import("../../vendor/three/three.module.js")
     .then((THREE) => {
+      if (!webglWorks()) throw new Error("WebGL unavailable");
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", alpha: false });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.NeutralToneMapping;
       renderer.setClearColor(0x000000, 1);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
+      watchCanvas(canvas, renderer);
       const stage = {
         THREE,
         renderer,
@@ -45,6 +48,7 @@ export function threeStage(app) {
     })
     .catch((error) => {
       log("stage3d-failed", describeError(error));
+      unavailable(error);
       canvas.remove();
       pending = null;
       return null;
