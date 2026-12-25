@@ -145,6 +145,7 @@ varying float vDetail;
 varying float vLitUp;
 varying float vAO;
 varying float vGlowP;
+varying float vOff;
 varying vec3 vView;
 void main() {
   vec4 hv4 = texture2D(uH, (aCell + ${((FIELD - 1) / 2).toFixed(1)} + 0.5) / ${FIELD.toFixed(1)});
@@ -154,6 +155,7 @@ void main() {
   float h = hv.x + uGrid;
   vec2 q = aCell * uGrid;
   float R = length(q);
+  vOff = R;
   vFade = 1.0 - smoothstep(uFar * 0.55, uFar, R);
   vHeat = clamp(h * 1.15 + hv.y * 1.5, 0.0, 1.0);
   float a = 0.43 * uGrid;
@@ -185,6 +187,7 @@ varying float vDetail;
 varying float vLitUp;
 varying float vAO;
 varying float vGlowP;
+varying float vOff;
 varying vec3 vView;
 vec3 ember(float h) {
   // the Electric Universe cover: deep ultramarine and violet, heating to its scarlet disc, hot pink-white
@@ -201,6 +204,10 @@ void main() {
   vec3 Lr = normalize(vec3(Lk.xy * 2.2, Lk.z * 0.7));
   float lit = max(0.0, dot(n, mix(Lk, Lr, vCap)));
   lit = mix(vLitUp * 0.85, lit, vDetail);
+  // a torch held over the figure: a soft pool of light that stays with it whichever way the raking light
+  // swings, thinning away over the surface with no edge to it
+  float torch = exp(-vOff * vOff / 1.7);
+  lit += torch * 0.92 * max(0.0, 0.74 - lit); // it only fills what the raking light leaves dark
   float tipK = vCap * smoothstep(0.9, 1.5, vLocal.z); // toward the point
   float h = clamp(vHeat + uHot + 0.07 * tipK * vHeat, 0.0, 1.0);
   vec3 c = ember(h);
@@ -216,7 +223,7 @@ void main() {
   }
   rim = mix(0.85, rim, vDetail);
   vec3 col = c * (0.14 + 1.2 * lit * lit) * (0.55 + 0.7 * h) * uGlow;
-  col *= (0.4 + 0.6 * rim) * vFade;
+  col *= (0.4 + 0.6 * rim) * vFade * mix(0.5, 1.0, 1.0 / (1.0 + pow(vOff / 1.75, 4.0)));
   // a glint where a lit face of a point turns to the eye
   vec3 Hh = normalize(Lr + normalize(vView));
   col += mix(c, vec3(1.0), 0.5) * pow(max(dot(n, Hh), 0.0), 60.0) * 0.55 * vCap * vDetail * vFade * uGlow;
@@ -484,7 +491,7 @@ export function createEmberV2(app) {
     U.uObjOn.value = on * on * (3 - 2 * on);
     U.uObjH.value = 0.7 * (1 + 0.08 * beat.thump * live) * (1 - 0.3 * Math.sin(Math.PI * sm.mix)); // it sinks a little as it melts
     U.uObjTurn.value = sm.turn + Math.sin(clock * 0.2) * 0.08;
-    U.uGlow.value = (0.85 + 0.2 * live + 0.3 * beat.thump * live) * Math.min(1.6, look.glow || 1) * fade;
+    U.uGlow.value = Math.max(0.72 * live, (0.85 + 0.2 * live + 0.3 * beat.thump * live) * Math.min(1.6, look.glow || 1)) * fade; // the quiet parts dim it, never out of sight
     U.uHot.value = beat.thump * 0.12 * live + (beat.drop ? 0.3 : 0);
     U.uColor.value = Math.max(0, Math.min(1.8, look.color ?? 1));
     U.uLight.value.set(Math.cos(sm.orbit * 2 + 1) * 0.6, Math.sin(sm.orbit * 2 + 1) * 0.6, 0.8);

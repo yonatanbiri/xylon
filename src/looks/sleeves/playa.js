@@ -1,120 +1,125 @@
-// Playa (Elixir, "Four Dimensional"; the sleeve's desert dusk): open sand sea at dusk, nothing in it but
-// dunes. Rows of dunes run to the horizon in true perspective, each crest a sharp line between its sunlit
-// windward face and its violet slip face, fine wind ripples on the near ones, a low sun glowing through
-// the dust. The camera glides slowly across the sand; the bass is the wind, which lifts sand off the
-// crests (the hats add fine spindrift), the kick breathes the sun's glow, a drop sends a gust, a breakdown
-// stills the air. Smooth throughout: every edge is as wide as a pixel, nothing is a texture.
+// Playa (Elixir, "Four Dimensional"; the sleeve's desert dusk): a wide flat desert at dusk. The ground is a
+// level pan of pale clay, finely cracked, running out to the horizon in true perspective; beyond it stand
+// low mountains in five ranges, each farther one paler and bluer in the dust, their sunward faces lit. The
+// colours turn slowly through the track: apricot and turquoise, then rose and gold, then violet and ember.
+// We glide forward over the flats; the bass is the wind that carries dust low across them, the pads warm the
+// sky, a drop deepens the glow, a breakdown stills the air. Nothing jumps; every edge is as wide as a pixel.
 export default {
   name: "Playa",
-  scale: 2,
+  scale: 1.6,
   fs: /* glsl */ `
-const float HZ = -0.02;     // the horizon
-const float CAMH = 0.3;     // eye height over the sand
-const vec3 SUN = vec3(0.9, 0.42, 0.08); // low, from the right: windward faces glow, slip faces go violet
-
-// one dune row's profile along x: a short steep slip face up to a sharp crest, then the long windward
-// slope down toward the wind (from the right, where the sun is); each dune its own size, a slow swell under
-// them all
-float duneF;
-float dune(float x, float seed) {
-  float u = x + 0.35 * noise2(vec2(x * 0.23, seed));
-  float id = floor(u);
-  float f = fract(u);
-  float a = 0.22 + 0.12 * hash11(id * 1.7 + seed);
-  duneF = f - a;
-  float amp = 0.45 + 0.55 * hash11(id * 3.1 + seed * 7.0);
-  float h = f < a ? pow(f / a, 0.85) : pow((1.0 - f) / (1.0 - a), 1.6);
-  return h * amp + 0.35 * noise2(vec2(x * 0.11 + 9.0, seed * 3.0));
-}
+const float HZ = -0.06;   // the horizon
+const float EYE = 0.16;   // the eye's height over the flats
+// three dusks, one melting into the next
+vec3 hue3(vec3 a, vec3 b, vec3 c) { float t = uProg * 2.0; return t < 1.0 ? mix(a, b, smoothstep(0.1, 0.9, t)) : mix(b, c, smoothstep(1.1, 1.9, t)); }
 
 vec3 skyCol(vec2 p) {
-  vec3 c = mix(vec3(1.0, 0.62, 0.3), vec3(0.95, 0.44, 0.28), smoothstep(HZ, HZ + 0.18, p.y));
-  c = mix(c, vec3(0.5, 0.22, 0.36), smoothstep(HZ + 0.12, HZ + 0.5, p.y));
-  c = mix(c, vec3(0.16, 0.08, 0.24), smoothstep(HZ + 0.38, HZ + 0.85, p.y));
-  return mix(c, c.bgr, 0.08 * uPad);
+  float y = p.y - HZ;
+  vec3 low = hue3(vec3(1.0, 0.6, 0.26), vec3(1.0, 0.5, 0.2), vec3(1.0, 0.32, 0.14));
+  vec3 mid = hue3(vec3(0.98, 0.42, 0.36), vec3(0.93, 0.24, 0.4), vec3(0.66, 0.12, 0.36));
+  vec3 high = hue3(vec3(0.2, 0.42, 0.56), vec3(0.36, 0.17, 0.52), vec3(0.13, 0.09, 0.38));
+  vec3 top = hue3(vec3(0.04, 0.2, 0.36), vec3(0.09, 0.07, 0.32), vec3(0.025, 0.03, 0.16));
+  vec3 c = mix(low, mid, smoothstep(0.0, 0.2, y));
+  c = mix(c, high, smoothstep(0.12, 0.38, y));
+  return mix(c, top, smoothstep(0.32, 0.66, y)) * (0.92 + 0.12 * uPad);
+}
+// a range's outline: peaks and flat-topped mesas, with a rough edge
+float range(float x, float seed) {
+  float a = noise2(vec2(x, seed)), b = noise2(vec2(x * 2.7 + 5.0, seed + 3.0)), c = noise2(vec2(x * 7.3, seed + 9.0)), d = noise2(vec2(x * 21.0, seed + 1.0)) * 0.6 + noise2(vec2(x * 53.0, seed + 2.0)) * 0.4;
+  float peak = a * 0.62 + (1.0 - abs(2.0 * b - 1.0)) * 0.24 + c * 0.13 + d * 0.07;
+  float mesa = smoothstep(0.42, 0.56, a) * 0.6 + c * 0.08 + d * 0.05;
+  return mix(peak, mesa, smoothstep(0.45, 0.6, noise2(vec2(x * 0.35 + 20.0, seed))));
+}
+// the cracks: how near the edge between two plates of clay
+float cracks(vec2 g) {
+  vec2 id = floor(g), f = fract(g), near = vec2(0.0);
+  float best = 9.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = vec2(float(i), float(j)), r = o + 0.15 + 0.7 * hash22(id + o) - f;
+    float d = dot(r, r);
+    if (d < best) { best = d; near = r; }
+  }
+  float e = 9.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = vec2(float(i), float(j)), r = o + 0.15 + 0.7 * hash22(id + o) - f;
+    if (dot(r - near, r - near) > 1e-4) e = min(e, dot(0.5 * (near + r), normalize(r - near)));
+  }
+  return e;
 }
 
 vec3 scene(vec2 p) {
   p /= uZoom;
   float px = 1.0 / min(uRes.x, uRes.y) / uZoom;
-  float wind = 0.35 + 0.9 * uBass + 0.6 * uDrop;
-  wind *= 1.0 - 0.6 * uCalm;
-  float glide = uT * 0.35;
+  float wind = (0.3 + 0.8 * uBass + 0.5 * uDrop) * (1.0 - 0.6 * uCalm);
+  float go = uT * 0.1;
+  vec2 sun = vec2(0.3, HZ + 0.075 - 0.05 * uProg); // sinking a little through the track
+  float sd = length(p - sun);
+  vec3 sunCol = hue3(vec3(1.0, 0.74, 0.4), vec3(1.0, 0.6, 0.3), vec3(1.0, 0.36, 0.16));
+  float breath = 1.0 + 0.12 * uPad + 0.25 * uDrop;
 
-  // sky, and the sun just above the far dunes, its glow breathing with the kick
-  vec3 col = skyCol(p);
-  vec2 sp = vec2(0.55, HZ + 0.06);
-  float sd = length(p - sp);
-  float breath = 1.0 + 0.12 * uKick + 0.3 * uDrop;
-  col += vec3(1.0, 0.62, 0.3) * exp(-sd * 5.0) * 0.45 * breath;
-  col += vec3(1.0, 0.75, 0.45) * exp(-sd * 22.0) * 0.5 * breath;
-  col = mix(col, vec3(1.0, 0.9, 0.72) * 1.6, sat(0.5 - (sd - 0.045) / px));
-  // far mesas, violet in the dust
-  float mesa = HZ + 0.008 + 0.03 * smoothstep(0.35, 0.65, noise2(vec2(p.x * 2.2 + 4.0 + glide * 0.02, 2.0))) + 0.006 * noise2(vec2(p.x * 14.0, 6.0));
-  col = mix(col, mix(skyCol(vec2(p.x, HZ)), vec3(0.45, 0.25, 0.4), 0.45), sat((mesa - p.y) / px + 0.5));
+  vec3 sky = skyCol(p);
+  // long thin bands of high cloud, lit from under
+  float cl = fbm2(vec2(p.x * 1.3 + uTime * 0.004, (p.y - HZ) * 9.0 + 0.4 * noise2(p * 2.0)));
+  sky += sunCol * smoothstep(0.52, 0.82, cl) * 0.22 * smoothstep(0.06, 0.2, p.y - HZ) * smoothstep(0.6, 0.3, p.y - HZ);
+  vec3 col = sky + sunCol * (exp(-sd * 5.5) * 0.42 + exp(-sd * 20.0) * 0.4) * breath;
+  col = mix(col, mix(sunCol, vec3(1.0, 0.95, 0.85), 0.55) * 1.5, sat(0.5 - (sd - 0.036) / px));
 
-  // the dune rows, far to near
-  vec3 L = normalize(SUN);
-  for (int i = 0; i < 7; i++) {
-    float fi = float(i);
-    float z = mix(16.0, 1.6, pow(fi / 6.0, 0.8));       // the row's distance
-    float seed = fi * 13.7 + 2.0;
-    float xw = p.x * z + glide * (1.0 + 0.04 * fi) + fi * 5.3;
-    float fq = 0.5;                                    // dunes per unit of ground (two units apart)
-    float A = 0.28 + 0.08 * fi / 6.0;                  // their height: about a sixth of their length
-    float h = dune(xw * fq, seed);
-    float fC = duneF;
-    float e = 0.002 * z;
-    float slope = (dune((xw + e) * fq, seed) - dune((xw - e) * fq, seed)) / (2.0 * e) * A; // dh/dx on the ground
-    float top = HZ + (A * h - CAMH) / z;
-    float cov = sat((top - p.y) / (px * sqrt(1.0 + slope * slope)) + 0.5);
-    float haze = 1.0 - exp(-z * 0.13);
-
-    // the spindrift: sand lifted off the crest and carried downwind (left), thinning as it rises
-    float above = (p.y - top) * z;                     // height over the crest, on the ground's scale
-    if (above > 0.0 && above < 0.6) {
-      float crest = exp(-fC * fC * 260.0) + 0.5 * exp(-pow((fC + 0.04) * 9.0, 2.0));
-      float streak = noise2(vec2(xw * 3.0 + uTime * wind * 2.2, above * 9.0 - uTime * 0.6));
-      float s2 = noise2(vec2(xw * 11.0 + uTime * wind * 4.0, above * 25.0));
-      float drift = crest * exp(-above * 9.0) * smoothstep(0.35, 0.85, streak * 0.7 + s2 * 0.3) * (0.25 * wind + 0.35 * uHats);
-      col = mix(col, vec3(1.0, 0.74, 0.5), sat(drift) * 0.55 * (1.0 - 0.6 * haze));
-    }
+  // the mountains, far to near
+  vec3 dustCol = skyCol(vec2(p.x, HZ + 0.015)) + sunCol * exp(-abs(p.x - sun.x) * 3.0) * 0.25;
+  vec3 rock = hue3(vec3(0.16, 0.13, 0.3), vec3(0.2, 0.07, 0.27), vec3(0.1, 0.04, 0.2));
+  vec3 face = hue3(vec3(0.9, 0.42, 0.34), vec3(0.95, 0.34, 0.3), vec3(0.85, 0.2, 0.2));
+  if (p.y < HZ + 0.17 && p.y > HZ - 0.01) for (int i = 0; i < 5; i++) {
+    float fi = float(i), k = 3.1 + 0.8 * fi, sd2 = fi * 11.3 + 3.0;
+    float x = p.x * k + fi * 4.1 + go * 0.012 * (1.0 + fi);
+    float H = 0.135 - 0.021 * fi;                       // the near ones lower: all of them stay in view
+    float t0 = range(x, sd2), e = 0.004;
+    float top = HZ + H * t0 - 0.006;
+    float cov = sat((top - p.y) / (px * 1.2) + 0.5);
     if (cov <= 0.0) continue;
-
-    // the face seen below the crest: windward faces turn to the sun, slip faces fall into shadow; deeper
-    // into the body the sand faces the camera more
-    float depth = max(0.0, (top - p.y) * z);
-    // the face below the crest: the profile swept down and sideways along the dune, so the line between
-    // sun and shadow falls from the crest in a long curve, not straight down
-    float xb = xw + depth * (1.6 + 1.2 * noise2(vec2(xw * 0.35, seed + depth)));
-    dune(xb * fq, seed);
-    float fB = duneF;
-    float sB = (dune((xb + e) * fq, seed) - dune((xb - e) * fq, seed)) / (2.0 * e) * A;
-    float bs = smoothstep(0.0, 0.08, depth);
-    float sl = mix(slope, sB, bs);
-    vec3 n = normalize(vec3(-sl * 2.2, 1.0, -(0.15 + 1.4 * depth)));
-    float dif = max(dot(n, L), 0.0);
-    float slip = smoothstep(0.015, -0.015, mix(fC, fB, bs)); // 1 on the slip face side of the crest
-    dif *= 1.0 - 0.75 * slip * smoothstep(0.0, 0.15, depth + 0.02);
-    vec3 lit = vec3(1.0, 0.6, 0.32);
-    vec3 shade = vec3(0.3, 0.16, 0.28);
-    vec3 sand = mix(shade, lit, smoothstep(0.0, 0.85, dif)) + vec3(0.3, 0.14, 0.24) * 0.18 * (0.5 + 0.5 * n.y);
-    // the crest catching the light: a thin warm line
-    sand += vec3(1.0, 0.7, 0.45) * exp(-depth * 120.0) * (1.0 - slip) * 0.35;
-    // wind ripples on the nearer rows, following the slope, faded out before they get finer than a pixel
-    float rp = depth * 70.0 + xw * 0.5 + 2.2 * noise2(vec2(xw * 1.3, depth * 6.0 + seed));
-    float fine = 70.0 * z * px;                        // the ripples' phase change across one pixel
-    sand *= 1.0 + 0.035 * sin(rp) * (1.0 - smoothstep(0.8, 2.0, fine)) * smoothstep(0.0, 0.03, depth);
-    // the dust between here and the row
-    vec3 hz = skyCol(vec2(p.x, HZ + 0.02)) * 0.92;
-    sand = mix(sand, hz, haze * 0.8);
-    col = mix(col, sand, cov);
+    // its faces: gullies running down from the crest, lit where they turn to the sun on the right
+    float down = (top - p.y) / H;
+    float gx = x + down * (0.16 * (noise2(vec2(x * 5.0, sd2)) - 0.5));
+    float turn = (range(gx - e, sd2) - range(gx + e, sd2)) / e * 0.35 + (noise2(vec2(gx * 9.0, down * 2.4 + sd2)) * 0.6 + noise2(vec2(gx * 26.0 + down * 2.0, down * 4.0 + sd2)) * 0.4 - 0.5) * 0.75;
+    float lit = smoothstep(-0.15, 0.75, turn * sign(sun.x - p.x + 0.35));
+    vec3 m = mix(rock, face, lit * 0.62) * (0.92 + 0.16 * noise2(vec2(x * 30.0, down * 14.0)));
+    float haze = mix(0.8, 0.2, fi / 4.0) + 0.22 * smoothstep(0.35, 1.0, down); // dust gathers at their feet
+    col = mix(col, mix(m, dustCol, sat(haze)), cov);
   }
 
-  // dust carried across the dunes on the wind, warm and soft
-  float dust = fbm2(vec2(p.x * 1.6 - uTime * 0.05 * wind - glide * 0.1, p.y * 4.0) + 0.6 * noise2(p * 2.5 + uTime * 0.03));
-  col = mix(col, vec3(1.0, 0.66, 0.48), smoothstep(0.5, 0.95, dust) * 0.16 * smoothstep(0.3, -0.25, p.y) * (0.6 + 0.4 * wind));
-  return aces(col * 1.05);
+  // the flats
+  float dy = HZ - p.y;
+  if (dy > -px) {
+    float z = EYE / max(dy, 1e-4);
+    vec2 g = vec2(p.x * z, z + go);
+    float fw = z * z / EYE * px;                         // how much ground a pixel spans, away from us
+    vec3 clay = hue3(vec3(0.95, 0.6, 0.42), vec3(0.96, 0.5, 0.4), vec3(0.72, 0.3, 0.36));
+    vec3 cool = hue3(vec3(0.42, 0.38, 0.56), vec3(0.45, 0.2, 0.5), vec3(0.2, 0.1, 0.34));
+    // broad, quiet stains of colour across the pan, and the evening's cool light toward us
+    float st = fbm2(g * vec2(0.7, 0.9)), fine = fbm2(g * 9.0 + 3.0);
+    vec3 earth = mix(clay, cool, sat(smoothstep(0.02, 0.5, dy) * 0.72 + (st - 0.5) * 0.7));
+    earth *= 0.86 + 0.2 * mix(0.5, fine, 1.0 - smoothstep(0.02, 0.15, fw));
+    // plates of clay: each a hair lighter or darker, the cracks between them thin and shallow
+    vec2 cg = g * 11.0 + 0.55 * vec2(noise2(g * 7.0), noise2(g * 7.0 + 7.0)) + 0.12 * vec2(noise2(g * 38.0), noise2(g * 38.0 + 7.0));
+    float keep = 1.0 - smoothstep(0.03, 0.16, fw * 11.0);
+    if (keep > 0.0) {
+      float w = fw * 11.0, ed = cracks(cg);
+      float line = 1.0 - smoothstep(0.006, 0.022 + w * 1.2, ed);
+      float lip = smoothstep(0.03, 0.05, ed) * (1.0 - smoothstep(0.05, 0.13, ed));
+      earth *= 1.0 - 0.3 * line * keep;
+      earth += sunCol * lip * 0.035 * keep;
+    }
+    // the sun low across it: a broad sheen under it, long and soft
+    float sheen = exp(-pow((p.x - sun.x) / (0.1 + dy * 0.75), 2.0)) * exp(-dy * 4.2);
+    earth += sunCol * sheen * 0.42 * breath * (0.85 + 0.3 * st);
+    earth = mix(earth, dustCol, exp(-dy * 24.0) * 0.85);  // dust toward the horizon: the edge is soft and level
+    col = mix(col, earth, sat(dy / px + 0.5));
+  }
+
+  // dust carried low across the flats
+  float band = exp(-pow((p.y - HZ + 0.035) / 0.075, 2.0));
+  float dust = fbm2(vec2(p.x * 2.4 - uT * 0.16, (p.y - HZ) * 13.0) + 0.5 * noise2(p * 3.0 + uT * 0.04));
+  col = mix(col, dustCol * 1.05, smoothstep(0.42, 0.85, dust) * band * (0.2 + 0.45 * wind));
+  return aces(col * 0.95);
 }
 `,
 };

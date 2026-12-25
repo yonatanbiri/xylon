@@ -1,13 +1,12 @@
 // The burning bush (Underhead, "Whirlrain of Fire"; the sleeve is a plain label, so the scene is the
-// title): far out in a sand desert at night, under the Milky Way, a low thorn bush burns and is not consumed.
-// It grows straight out of the sand; the fire is blue at its root, where it is hottest, then white and gold,
-// its tongues reaching up off every branch; a warm glow stands round it and lies on the rippled sand and the
-// near dunes. Embers fly up out of it as from a real fire: thrown, carried on the hot air, cooling red.
+// title): far out in a sand desert at night, under a clear dark sky, a low thorn bush burns and is not consumed.
+// It grows straight out of the sand; the fire holds to every branch and streams up off it in threads and
+// tongues, gold at the wood and red at the tips, with a trace of blue where the stems leave the ground (as
+// in photographs of wood fires); a warm glow stands round it and lies on the flat grainy sand. Embers fly up out of it as from a real fire: thrown, carried on the hot air, cooling red.
 // On the music: the flames climb with the heat and the bass, surge up on each kick, grow taller in a
 // build and bloom on a drop; a breakdown burns low and steady; the hats throw embers.
-// The bush is drawn once in the browser (branches, twigs and thorns on a canvas, with two blurred copies
-// of it as the flames' source); the shader carries that source upward through turbulence, so the fire
-// is real fire-shaped, smooth at any resolution.
+// The bush is drawn once in the browser (branches, twigs and thorns on a canvas, with the hot
+// gas standing off them); the shader waves and tears that gas, smooth at any resolution.
 
 export function makeBush(THREE) {
   const N = 1024;
@@ -67,7 +66,8 @@ export function makeBush(THREE) {
     const f = i / (stems - 1) - 0.5;
     branch(bx + f * 120, by + 6, -Math.PI / 2 + f * 2.5 + (rnd() - 0.5) * 0.2, N * (0.135 + 0.045 * (1 - Math.abs(f)) + rnd() * 0.03), 13 + rnd() * 6, 4);
   }
-  // the silhouette, and two blurred copies of it: the flames' source near the wood and further out
+  // the silhouette (r), and the hot gas standing off every branch, thickest at the wood and thinning upward:
+  // a short plume (g) and a tall one (b). It starts on the wood itself, never beneath it
   const img = g.getImageData(0, 0, N, N);
   const a = new Float32Array(N * N);
   for (let i = 0; i < N * N; i += 1) a[i] = img.data[i * 4 + 3] / 255;
@@ -90,12 +90,23 @@ export function makeBush(THREE) {
     pass(tmp, out, false);
     return out;
   };
-  const near = blur(a, 10);
-  const far = blur(a, 34);
+  const plume = (len, gain, soft) => {
+    const up = new Float32Array(N * N), keep = Math.exp(-1 / (N * len));
+    for (let x = 0; x < N; x += 1) {
+      let v = 0;
+      for (let y = N - 1; y >= 0; y -= 1) {
+        v = v * keep + a[y * N + x] * gain * (1 - v);
+        up[y * N + x] = v;
+      }
+    }
+    return blur(up, soft);
+  };
+  const near = plume(0.055, 0.075, 2);
+  const far = plume(0.2, 0.02, 4);
   for (let i = 0; i < N * N; i += 1) {
     img.data[i * 4] = Math.round(a[i] * 255);
-    img.data[i * 4 + 1] = Math.round(Math.min(1, near[i] * 2.4) * 255);
-    img.data[i * 4 + 2] = Math.round(Math.min(1, far[i] * 4.5) * 255);
+    img.data[i * 4 + 1] = Math.round(Math.min(1, near[i]) * 255);
+    img.data[i * 4 + 2] = Math.round(Math.min(1, far[i]) * 255);
     img.data[i * 4 + 3] = 255;
   }
   g.putImageData(img, 0, 0);
@@ -108,8 +119,8 @@ export function makeBush(THREE) {
   return tex;
 }
 
-// a square of sand that repeats: the wind's ripples, forking and wandering, and the grain. Its slopes across
-// and away (r, g), and light and dark grains (b)
+// a square of sand that repeats: flat, only its grains. Their slopes across and away (r, g), and light
+// and dark grains (b)
 const TILE = 1.3; // ground units it covers
 function makeSand(THREE) {
   const N = 512;
@@ -123,9 +134,7 @@ function makeSand(THREE) {
   const H = new Float32Array(N * N);
   for (let y = 0; y < N; y += 1) for (let x = 0; x < N; x += 1) {
     const u = x / N, v = y / N;
-    const warp = noise(u, v, 4, 1) * 1.5 + noise(u, v, 11, 2) * 0.42;
-    const r = Math.sin(Math.PI * 2 * (v * 17 + u * 3 + warp));
-    H[y * N + x] = (0.62 * r + 0.22 * r * r) * (0.45 + 0.55 * noise(u, v, 6, 3)) * 0.0052 + noise(u, v, 5, 4) * 0.014 + noise(u, v, 128, 5) * 0.0006;
+    H[y * N + x] = noise(u, v, 128, 5) * 0.0011 + noise(u, v, 256, 6) * 0.0012 + noise(u, v, 24, 7) * 0.0016;
   }
   const px = new Uint8Array(N * N * 4), cell = TILE / N;
   const c = (v) => Math.max(0, Math.min(255, v));
@@ -139,23 +148,6 @@ function makeSand(THREE) {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 16;
-  t.needsUpdate = true;
-  return t;
-}
-
-// the Milky Way's clouds (r) and dark lanes (g), in its own frame: x along it, y across; worked out once
-function makeWay(THREE) {
-  const W = 256, H = 160, px = new Uint8Array(W * H * 4);
-  const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
-  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
-  const fbm = (x, y) => { let s = 0, a = 0.5; for (let k = 0; k < 5; k += 1) { s += a * noise(x, y); [x, y] = [1.6 * x - 1.2 * y + 7.1, 1.2 * x + 1.6 * y + 7.1]; a *= 0.5; } return s; };
-  for (let j = 0; j < H; j += 1) for (let i = 0; i < W; i += 1) {
-    const x = (i / W - 0.5) * 2.4, y = (j / H - 0.5) * 0.8;
-    const l = Math.max(0, Math.min(1, (fbm(x * 3.2 + 20, y * 13 + 9) - 0.4) / 0.24));
-    px.set([255 * fbm(x * 5 + 12, y * 5 + 2), 255 * l * l * (3 - 2 * l), 0, 255], (j * W + i) * 4);
-  }
-  const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
 }
@@ -191,11 +183,10 @@ function throwEmbers(own, U, sec, state) {
 
 export default {
   name: "Burning Bush",
-  scale: 1.5,
+  scale: 1.35,
   uniforms: {
     uBush: (THREE) => makeBush(THREE),
     uSand: (THREE) => makeSand(THREE),
-    uWay: (THREE) => makeWay(THREE),
     uEmA: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
     uEmB: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
   },
@@ -203,7 +194,7 @@ export default {
     throwEmbers(own, U, sec, state);
   },
   fs: /* glsl */ `
-uniform sampler2D uBush, uSand, uWay;
+uniform sampler2D uBush, uSand;
 uniform vec4 uEmA[${EMBERS}], uEmB[${EMBERS}];
 const vec2 S = vec2(0.42, 0.33);     // the bush's square, in screen units
 const vec2 BASE = vec2(0.0, -0.225); // where it stands
@@ -222,12 +213,18 @@ vec4 bush(vec2 uv) {
   vec2 m = smoothstep(0.0, 0.04, uv) * smoothstep(1.0, 0.96, uv);
   return texture2D(uBush, uv) * vec4(1.0, vec3(m.x * m.y));
 }
+// the plumes; above the drawing they go on thinning
+vec2 plume(vec2 uv) {
+  float over = max(0.0, uv.y - 0.985);
+  vec2 m = vec2(smoothstep(0.0, 0.03, uv.x) * smoothstep(1.0, 0.97, uv.x));
+  return texture2D(uBush, vec2(uv.x, clamp(uv.y, 0.004, 0.985))).gb * m * exp(-over / vec2(0.07, 0.24));
+}
 // one size of stars: a point in some of the cells, few bright and many faint, twinkling a little
 vec3 starField(vec2 p, float cells, float share, float px, float gain) {
   vec2 g = p * cells, id = floor(g);
   if (hash21(id + 9.1) > share) return vec3(0.0);
   vec2 pos = (id + 0.2 + 0.6 * hash22(id)) / cells;
-  float lum = 0.12 + pow(hash21(id + 3.7), 9.0);
+  float lum = 0.1 + pow(hash21(id + 3.7), 7.0);
   float d = length(p - pos) / px, r = 0.62 + 0.55 * lum;
   float tw = 0.85 + 0.15 * sin(uTime * (1.0 + 2.0 * hash21(id + 1.3)) + 40.0 * hash21(id));
   return mix(vec3(1.0, 0.8, 0.62), vec3(0.72, 0.83, 1.0), hash21(id + 5.5)) * lum * gain * tw * exp(-d * d / (2.0 * r * r));
@@ -243,31 +240,25 @@ vec3 scene(vec2 p) {
   vec2 heart = BASE + vec2(0.0, 0.13);
   float fd = length((p - heart) * vec2(1.0, 0.85));
 
-  // the desert night: the Milky Way standing over the dunes, stars down to the horizon
-  float up = p.y - HZ;
-  vec3 col = mix(vec3(0.03, 0.032, 0.06), vec3(0.006, 0.008, 0.022), smoothstep(0.0, 0.42, up));
-  if (up > -0.02) {
-    vec2 q = rot(-0.62) * (p - vec2(0.12, 0.24));
-    float bend = q.y + 0.07 * (noise2(vec2(q.x * 2.2, 3.0)) - 0.5);
-    float band = exp(-bend * bend / 0.013);
-    vec2 way = texture2D(uWay, vec2(q.x / 2.4, bend / 0.8) + 0.5).rg;
-    float cloud = way.r, lane = way.g * exp(-bend * bend / 0.0035);
-    col += (vec3(0.17, 0.16, 0.22) * cloud + vec3(0.17, 0.1, 0.055) * exp(-dot(q, q) * 7.0) * cloud) * band * (0.35 + 1.3 * smoothstep(0.3, 0.75, cloud)) * (1.0 - 0.6 * lane) * 0.42;
-    vec3 st = starField(p, 46.0, 0.3, px, 1.1) + starField(p + 3.3, 95.0, 0.34 + 0.2 * band, px, 0.75) + starField(p + 7.1, 210.0, 0.16 + 0.55 * band * (1.0 - lane), px, 0.42);
-    col += st * smoothstep(0.0, 0.1, up) * (1.0 - 0.75 * exp(-fd * 5.0));
+  // the desert night: near black, a breath paler low down, a few stars of very different brightness, drowned
+  // by the haze near the ground and by the fire's glare
+  float up = max(p.y - HZ, 0.0);
+  vec3 col = mix(vec3(0.0125, 0.0135, 0.023), vec3(0.0022, 0.0028, 0.0068), 1.0 - exp(-up * 6.0));
+  if (p.y > HZ) {
+    vec3 st = starField(p, 15.0, 0.42, px * 1.2, 1.5) + starField(p + 3.3, 40.0, 0.3, px * 1.05, 0.8);
+    col += st * smoothstep(0.03, 0.3, up) * (1.0 - 0.95 * exp(-fd * fd * 7.0));
   }
   // the fire's light in the air round it
-  float aura = (0.62 * exp(-fd * 9.5) + 0.12 * exp(-fd * 4.8)) * H * flick;
+  float aura = (0.5 * exp(-fd * 11.0) + 0.075 * exp(-fd * 4.6)) * H * flick;
   vec3 warm = vec3(1.0, 0.4, 0.1);
   col += warm * aura * 0.85;
 
   // dunes: far ones only outlines against the stars, a nearer one catching the fire
   vec3 near = vec3(0.0);
   if (abs(p.y - HZ) < 0.1) {
-  float d1 = HZ + 0.004 + 0.1 * pow(dune(p.x * 2.4, 3.0), 1.7), d2 = HZ - 0.004 + 0.06 * pow(dune(p.x * 1.9, 11.0), 1.4) * smoothstep(0.08, 0.5, abs(p.x + 0.05));
-  col = mix(col, vec3(0.017, 0.017, 0.03) + warm * 0.018 * H * flick * exp(-abs(p.x) * 2.0), sat((d1 - p.y) / px + 0.5));
-  float slope = (dune((p.x + 0.004) * 1.9, 11.0) - dune((p.x - 0.004) * 1.9, 11.0)) / 0.008;
-  near = vec3(0.022, 0.02, 0.028) + warm * 0.11 * H * flick * exp(-abs(p.x) * 2.6) * sat(0.45 + 0.25 * slope * sign(p.x)) * smoothstep(-0.02, 0.02, p.y - HZ + 0.02);
+  float d1 = HZ + 0.002 + 0.03 * pow(dune(p.x * 2.0, 3.0), 1.5), d2 = HZ - 0.004;
+  col = mix(col, vec3(0.0075, 0.0075, 0.012) + warm * 0.012 * H * flick * exp(-abs(p.x) * 2.4), sat((d1 - p.y) / 0.004 + 0.5) * 0.8);
+  near = vec3(0.009, 0.0085, 0.012) + warm * aura * 0.5 + warm * 0.035 * H * flick * exp(-abs(p.x) * 2.6);
   col = mix(col, near, sat((d2 - p.y) / px + 0.5));
   }
 
@@ -276,62 +267,62 @@ vec3 scene(vec2 p) {
   if (p.y < edge) {
     float z = EYE / (HZ - p.y), zb = EYE / (HZ - BASE.y);
     vec2 g = vec2(p.x * z, z);
-    vec4 sd = texture2D(uSand, g / ${TILE.toFixed(2)});
-    vec3 n = normalize(vec3(1.0 - 2.0 * sd.r + 0.004, 1.0, 1.0 - 2.0 * sd.g + 0.004));
+    vec4 sd = mix(texture2D(uSand, g * 3.1 / ${TILE.toFixed(2)}), texture2D(uSand, rot(0.7) * g * 1.3 / ${TILE.toFixed(2)}), 0.4); // fine grains among coarser
+    vec3 n = normalize(vec3((1.0 - 2.0 * sd.r + 0.004) * 0.8, 1.0, (1.0 - 2.0 * sd.g + 0.004) * 0.8));
     // fire a little above the sand, wavering; what its light reaches falls off with distance
-    vec3 L = vec3(0.03 * sin(tm * 5.0), 0.17 + 0.03 * surge, zb) - vec3(g.x, 0.0, g.y);
+    vec3 L = vec3(0.03 * sin(tm * 5.0), 0.2 + 0.03 * surge, zb) - vec3(g.x, 0.0, g.y);
     float d2f = dot(L, L);
     L *= inversesqrt(d2f);
     float nl = max(0.0, dot(n, L));
-    float grain = 0.72 + 0.42 * sd.b;
+    float grain = (0.5 + 0.75 * sd.b) * (0.86 + 0.28 * fbm2(g * 2.3)); // and the ground's own faint patches
     vec3 tone = vec3(0.86, 0.66, 0.46) * grain;
     // the branches' shadows, thrown outward and swaying with the flames
     vec2 away = normalize(vec2(g.x, g.y - zb) + 1e-4);
-    float rays = 0.7 + 0.3 * smoothstep(0.25, 0.7, noise2(away * 5.0 + vec2(0.3 * sin(tm * 2.7), tm * 0.3)));
+    float rays = 0.9 + 0.1 * smoothstep(0.25, 0.7, noise2(away * 5.0 + vec2(0.3 * sin(tm * 2.7), tm * 0.3)));
     vec3 lit = vec3(1.0, 0.53, 0.21) * nl * rays * H * flick * 0.4 / (0.1 + d2f * 1.9);
-    vec3 night = vec3(0.06, 0.068, 0.11) * (0.4 + 0.6 * max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.4)))));
+    vec3 night = vec3(0.022, 0.025, 0.042) * (0.4 + 0.6 * max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.4)))));
     vec3 earth = tone * (lit + night);
     float foot = length(vec2(g.x * 0.8, (g.y - zb) * 1.2));
     earth *= 1.0 - 0.55 * exp(-foot * foot * 160.0); // it stands in the sand
     earth += vec3(1.0, 0.25, 0.04) * step(0.93, hash21(floor(g * 85.0))) * exp(-foot * 11.0) * (0.4 + 0.6 * noise2(vec2(tm * 1.3, hash21(floor(g * 85.0)) * 90.0))) * 0.8; // fallen embers
-    col = mix(earth, near, smoothstep(edge - 0.01, edge, p.y));
+    col = mix(earth, near, smoothstep(edge - 0.03, edge, p.y));
     col += warm * aura * 0.22;
   }
 
   vec2 uv = (p - BASE) / S + vec2(0.5, 0.035);
   vec4 b0 = bush(uv);
   b0.r *= smoothstep(0.03, 0.05, uv.y + 0.008 * sin(uv.x * 60.0)); // the sand covers its foot
-  // the fire: the branches' glow carried upward and torn into tongues by turbulence
-  float fire = 0.0, root = 0.0;
-  if (uv.x > -0.2 && uv.x < 1.2 && uv.y > 0.0 && uv.y < 2.1) {
-    vec2 q = vec2(uv.x * 5.0, uv.y * 3.0 - tm * (1.5 + 0.7 * H));
-    float w1 = fbm2(q * 0.8 + vec2(0.0, -tm * 0.3));
-    vec2 warp = vec2(fbm2(q * 1.3 + 4.0) - 0.5, 0.0) * (0.06 + 0.13 * uv.y);
-    warp.x += (uv.x - 0.5) * 0.1 * uv.y; // the hot air draws the tongues together
-    float hgt = 0.05 + 0.05 * H + 0.04 * surge;
-    float src = 0.0;
-    for (int i = 0; i < 9; i++) {
-      float fi = float(i);
-      vec2 su = uv + warp * (0.4 + 0.15 * fi) - vec2(0.0, fi * hgt);
-      vec4 bb = bush(su);
-      float twig = su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0 ? texture2D(uBush, su, 2.5).r : 0.0; // the twigs carry flame too
-      src += (bb.g * 0.55 + twig * 0.6 + bb.b * 0.16) * exp(-fi * 0.33);
-    }
-    src /= 2.6;
-    float tongues = fbm2(q * 1.7 + vec2(w1 * 1.6, 0.0));
-    fire = src * smoothstep(0.38, 0.92, tongues + src * 0.32) * H * 1.75;
-    // the root of the fire: clear and blue where it is hottest, licking up between the stems
-    float lick = 0.6 + 0.8 * fbm2(vec2(uv.x * 16.0, uv.y * 7.0 - tm * 2.6));
-    root = (bush(uv + vec2(warp.x * 0.3, 0.0)).b * 0.8 + 0.5 * exp(-pow((uv.x - 0.5) / 0.17, 2.0))) * smoothstep(0.36 * lick, 0.03, uv.y) * smoothstep(0.015, 0.05, uv.y) * H * flick;
+  // the fire: gas burning off every branch. It holds to the wood, streams up in long threads, waves more the
+  // higher it climbs, and tears into tongues where it thins
+  float fire = 0.0, root = 0.0, body = 0.0;
+  if (uv.x > -0.25 && uv.x < 1.25 && uv.y > 0.0 && uv.y < 2.4) {
+    float tall = 0.55 + 0.75 * H + 0.35 * surge;
+    float rise = tm * (1.35 + 0.45 * H);
+    // how far over the wood this point stands (0 on it), read from the plume itself
+    float d0 = sat(-log(max(plume(uv).y, 0.004)) * 0.2) + 0.35 * max(0.0, uv.y - 0.6);
+    float wide = fbm2(vec2(uv.x * 2.6, uv.y * 1.5 - rise * 0.75)) - 0.5;
+    float fine = fbm2(vec2(uv.x * 8.0 + wide * 2.0, uv.y * 3.2 - rise * 1.9) + 4.0) - 0.5;
+    vec2 su = uv + vec2(wide * 0.42 + fine * 0.16 + (uv.x - 0.5) * 0.16, fine * 0.1) * d0;
+    vec2 pl = plume(su);
+    float v = max(pow(pl.y, 1.0 / tall) * 0.92, pl.x);
+    float n = fbm2(vec2(uv.x * 9.0 + wide * 5.0 * d0, uv.y * 2.3 - rise * 1.55));
+    float thread = fbm2(vec2(uv.x * 26.0 + fine * 7.0 * d0, uv.y * 3.4 - rise * 2.4) + 9.0);
+    n = sat((n * 0.72 + thread * 0.28 - 0.2) / 0.55);
+    fire = smoothstep(0.02, 0.6, v * 1.12 - n * (0.95 - 0.35 * v));
+    body = v * (1.25 - 0.95 * thread) * smoothstep(1.35, 0.25, uv.y);
+    fire *= min(1.0, H) * smoothstep(0.02, 0.06, uv.y);
+    // its root: a thin clear blue only where the stems leave the sand, before the flame turns yellow
+    float lick = 0.55 + 0.9 * fbm2(vec2(uv.x * 22.0, uv.y * 6.0 - tm * 2.2));
+    root = plume(uv).x * smoothstep(0.13 * lick, 0.035, uv.y) * smoothstep(0.02, 0.045, uv.y) * smoothstep(0.24, 0.1, abs(uv.x - 0.5)) * flick;
   }
   // the wood: charred, embers breathing in it, rimmed by the fire's light; never consumed
   float ember = (0.25 + 0.75 * noise2(uv * 14.0 + vec2(0.0, -tm * 0.2))) * (0.7 + 0.3 * noise2(vec2(tm * 1.5, uv.x * 5.0)));
-  vec3 wood = vec3(0.016, 0.01, 0.008) + vec3(0.9, 0.16, 0.02) * ember * 0.26 * (0.5 + 0.5 * H) * smoothstep(0.4, 0.9, b0.g);
+  vec3 wood = vec3(0.016, 0.01, 0.008) + vec3(0.9, 0.16, 0.02) * ember * 0.26 * (0.5 + 0.5 * H) * smoothstep(0.2, 0.8, b0.g);
   col = mix(col, wood, b0.r);
-  float blue = sat(root * 1.25);
-  vec3 flame = blackbody(fire * 1.25) * fire * 1.35 * (1.0 - 0.86 * blue);
-  flame += (vec3(0.0, 0.2, 1.0) * root * 0.75 + vec3(0.1, 0.6, 1.0) * pow(root, 3.0) * 0.32);
-  col += flame * (1.0 - 0.9 * b0.r); // the wood stays dark against its own fire
+  vec3 flame = blackbody(fire * (0.42 + 1.15 * body)) * fire * (0.75 + 0.85 * body) * (1.0 - 0.6 * sat(root * 1.4));
+  flame += vec3(0.05, 0.2, 0.95) * root * 0.62;
+  col = mix(col, vec3(0.0), sat(fire * 1.1) * 0.9 * (1.0 - b0.r)); // the flame hides what stands behind it
+  col += flame * (1.0 - 0.85 * b0.r); // the wood stays dark against its own fire
 
   // embers: each one thrown out of the fire, carried up on the hot air, wandering, cooling from gold to red
   if (p.y > BASE.y - 0.02 && abs(p.x) < 0.6) {
@@ -350,7 +341,7 @@ vec3 scene(vec2 p) {
   // a little smoke above, lit from beneath
   if (p.y > BASE.y + S.y * 0.8 && abs(p.x) < 0.7) {
     float sm = fbm2(vec2(p.x * 3.4, p.y * 2.2 - tm * 0.12)) * smoothstep(0.05, 0.3, p.y - BASE.y - S.y * 0.8) * exp(-abs(p.x) * 3.2);
-    col = mix(col, col * 0.6 + vec3(0.3, 0.12, 0.035) * 0.14 * H, smoothstep(0.45, 0.85, sm) * 0.4);
+    col = mix(col, col * 0.6 + vec3(0.3, 0.12, 0.035) * 0.05 * H, smoothstep(0.5, 0.9, sm) * 0.2);
   }
   return aces(col * 1.12);
 }

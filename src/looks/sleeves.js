@@ -160,6 +160,7 @@ export function createSleeves(app) {
     quad.frustumCulled = false;
     scene.add(quad);
     mats[id] = { id, mat, scene, own, mod: m, state: {} };
+    if (m.build) m.build(THREE, scene, U, mats[id].state); // a scene may add meshes of its own over the picture
     // compile it now, off the frame if the browser can, so its first frame never stalls the picture
     if (st.renderer.compileAsync) st.renderer.compileAsync(scene, world.camera).catch(() => {});
     return mats[id];

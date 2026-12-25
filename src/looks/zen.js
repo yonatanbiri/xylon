@@ -1,7 +1,9 @@
 // Zen: a moonlit night sea, after Infinite Zen's "Goa Generator" sleeve. A deep indigo sky, lighter
 // overhead and darkest at the horizon; the full moon high in the middle (faint maria, a warm rim and a
-// soft halo, never rings); a dark cliff of two ridges on the left; a calm sea below, its golden path of
-// glitter being the moon's real reflection in the waves. Colours measured from the sleeve (OKLCh: sky
+// soft halo, never rings); dark headlands on the left; a calm sea below, its golden path being the moon's
+// real reflection, unbroken and flat where it meets the horizon. We are on a boat, sailing toward the moon:
+// the water comes toward us and passes under, and the headlands (a real coast, traced in 3D) draw near,
+// tower on the left, go by one after another and leave the open sea ahead. Colours measured from the sleeve (OKLCh: sky
 // hue 279 at L 0.25-0.35, glitter gold L 0.82 at hue 75, rock L 0.16).
 // The music, all eased so nothing flashes: the bass lifts the swell (the path widens and breaks into
 // streaks), the kicks push the crests on, the hats sparkle in the path, the pads breathe the halo, a
@@ -22,6 +24,63 @@ const CLIP_LEN = 163; // track 18, Goa Generator: the clip is the whole track
 const OPEN = 3; // the scene fades up from black over this many seconds
 const DIP = 2.5; // after the moonset: this long to black, then twice as long back, the moon high again
 
+const SPEED = 1.55; // the boat, in units a second (one unit is the eye's height over the water, about 2.5 m)
+const PAST = 290; // by here the whole coast is behind us
+const AWAY = -300; // and from here it is still lost in the haze: off its clip the voyage goes round
+
+// the coast on the left, as a map of heights: a tall cape, a long flat-topped headland, a last low one with
+// a rock standing off it. x is across (the boat sails along x = 0), z ahead
+const COAST = { x0: -150, x1: -6, z0: 20, z1: 340, w: 288, h: 640 };
+function makeCoast(THREE) {
+  const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
+  const ridged = (x, y) => { let v = 0, a = 0.5; for (let k = 0; k < 5; k += 1) { v += a * (1 - Math.abs(2 * noise(x, y) - 1)); [x, y] = [1.6 * x - 1.2 * y + 7.1, 1.2 * x + 1.6 * y + 3.7]; a *= 0.5; } return v; };
+  const step = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  // [centre x, z, radius x, z, height, how flat its top is]
+  const heads = [[-92, 80, 62, 36, 44, 0], [-92, 158, 58, 34, 25, 1], [-98, 218, 54, 24, 16, 0.6], [-33, 196, 6, 7, 8, 0.4]];
+  const { x0, x1, z0, z1, w, h } = COAST;
+  const px = new Float32Array(w * h);
+  for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) {
+    const x = x0 + ((i + 0.5) / w) * (x1 - x0), z = z0 + ((j + 0.5) / h) * (z1 - z0);
+    const wx = x + (noise(x * 0.07, z * 0.07 + 40) - 0.5) * 12 + (noise(x * 0.23, z * 0.23) - 0.5) * 4;
+    const wz = z + (noise(x * 0.07 + 90, z * 0.07) - 0.5) * 12 + (noise(x * 0.23 + 50, z * 0.23) - 0.5) * 4;
+    const rock = ridged(x * 0.05 + 3, z * 0.05 + 8);
+    let top = -6;
+    for (const [cx, cz, rx, rz, H, flat] of heads) {
+      const small = rx < 10;
+      const u = 1 - Math.hypot(((small ? x : wx) - cx) / rx, ((small ? z : wz) - cz) / rz);
+      const rise = u <= 0 ? u * 8 : H * ((1 - flat) * Math.min(1, u * 1.25) ** 0.85 + flat * (0.86 * step(0, 0.3, u) + 0.14 * u)) * (0.72 + 0.45 * rock);
+      top = Math.max(top, rise);
+    }
+    px[j * w + i] = top;
+  }
+  const half = new Uint16Array(px.length);
+  for (let i = 0; i < px.length; i += 1) half[i] = THREE.DataUtils.toHalfFloat(px[i]);
+  const t = new THREE.DataTexture(half, w, h, THREE.RedFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+// the rock's fine relief, a square that repeats
+function makeRock(THREE) {
+  const N = 256, px = new Uint8Array(N * N);
+  const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const noise = (u, v, n) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g); const c = (p, q) => hash((p % n) + n * 7, (q % n) + n * 3); return (c(i, j) * (1 - a) + c(i + 1, j) * a) * (1 - b) + (c(i, j + 1) * (1 - a) + c(i + 1, j + 1) * a) * b; };
+  for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) {
+    let v = 0, a = 0.5;
+    for (let n = 6; n <= 96; n *= 2) { v += a * (1 - Math.abs(2 * noise(i / N, j / N, n) - 1)); a *= 0.55; }
+    px[j * N + i] = Math.min(255, v * 235);
+  }
+  const t = new THREE.DataTexture(px, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+
 const VS = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -33,7 +92,8 @@ const FS = /* glsl */ `
 precision highp float;
 uniform vec2 uRes;
 uniform float uT, uWave, uSwell, uChop, uCalm, uHalo, uLight, uGlow, uSat, uZoom, uYaw, uPitch, uRoll;
-uniform float uFade, uSkyLift, uMoonR, uCliffX, uTwinkle;
+uniform float uFade, uSkyLift, uMoonR, uTwinkle, uSail, uShore;
+uniform sampler2D uCoast, uRock;
 uniform vec2 uMoon;
 uniform vec3 uMoonTint;
 varying vec2 vUv;
@@ -43,15 +103,11 @@ const vec3 SKY_HOR = vec3(0.125, 0.137, 0.267);
 const vec3 SKY_MID = vec3(0.173, 0.18, 0.306);
 const vec3 SKY_TOP = vec3(0.212, 0.224, 0.349);
 const vec3 ROCK = vec3(0.07, 0.064, 0.115);
-const vec3 RIDGE = vec3(0.088, 0.095, 0.182);
 const vec3 GOLD = vec3(0.95, 0.72, 0.4);
 const vec3 RIM = vec3(0.95, 0.835, 0.72);
 const vec3 HALO = vec3(1.0, 0.58, 0.3);
 
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float h11(float x) { return fract(sin(x * 127.1) * 43758.5453); }
-float n11(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h11(i), h11(i + 1.0), f); }
-float fbm1(float x) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * n11(x); x = x * 2.07 + 3.1; a *= 0.5; } return s; }
 float vn(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -96,19 +152,6 @@ vec3 heaven(vec2 s, bool disc, float px) {
     col += vec3(0.85, 0.88, 1.0) * smoothstep(1.3, 0.2, dd) * (0.12 + 0.35 * h21(cell + 1.3)) * tw
       * smoothstep(0.08, 0.35, s.y) * smoothstep(0.25, 0.6, d) * uSkyLift;
   }
-  // the cliff: a near ridge rising to the left edge, a farther and paler one behind it; both edges rough
-  float u = s.x - uCliffX;
-  float rough = (fbm1(u * 9.0) - 0.5) * 0.07 + (fbm1(u * 41.0 + 5.0) - 0.5) * 0.014;
-  float hN = 0.66 * pow(clamp((-0.19 - u) / 0.56, 0.0, 1.7), 0.8) + rough * smoothstep(-0.16, -0.32, u);
-  float hF = 0.25 * smoothstep(0.0, -0.12, u) * (1.0 + 0.05 * sin(u * 14.0)) + rough * 0.35 * smoothstep(0.0, -0.1, u);
-  float inF = smoothstep(hF + px, hF - px, s.y) * step(-0.0001, s.y + 0.02);
-  float inN = smoothstep(hN + px, hN - px, s.y);
-  vec3 ridge = RIDGE * (0.88 + 0.24 * fbm(vec2(u, s.y) * 16.0)) * uSkyLift;
-  float strata = fbm(vec2(u * 1.4, s.y) * 11.0 + 2.0) * 0.7 + fbm(vec2(u * 2.0 + s.y * 1.3, s.y * 0.5) * 34.0) * 0.3;
-  vec3 rock = ROCK * (0.6 + 0.8 * strata) * uSkyLift;
-  rock += RIM * 0.03 * exp(-max(hN - s.y, 0.0) / 0.006) * uSkyLift; // the moon catching the ridge line
-  col = mix(col, ridge, inF);
-  col = mix(col, rock, inN);
   if (disc) {
     // the moon: bright, a warm rim, faint maria and craters, crisp edged
     float md = d / uMoonR;
@@ -121,10 +164,61 @@ vec3 heaven(vec2 s, bool disc, float px) {
       vec3 face = mix(vec3(1.0, 0.99, 0.96), RIM, smoothstep(0.55, 1.0, md));
       face *= (1.06 - 0.11 * mare - 0.02 * crater + 0.06 * tycho) * mix(0.86, 1.0, pow(limb, 0.35));
       float edge = smoothstep(1.0, 1.0 - 1.4 * px / uMoonR, md);
-      col = mix(col, face * uMoonTint * 1.04, edge * (1.0 - inN) * (1.0 - inF * step(0.0, s.y)));
+      col = mix(col, face * uMoonTint * 1.04, edge);
     }
   }
   return col;
+}
+
+// the coast: its height at a point, and a ray traced against it. Gives how much of the pixel is land (its
+// outline is smoothed over a pixel) and how far off it is
+const vec4 MAP = vec4(${COAST.x0.toFixed(1)}, ${COAST.z0.toFixed(1)}, ${(COAST.x1 - COAST.x0).toFixed(1)}, ${(COAST.z1 - COAST.z0).toFixed(1)});
+float ground(vec2 q, float lod) {
+  float h = textureLod(uCoast, (q - MAP.xy) / MAP.zw, 0.0).r;
+  return h + (textureLod(uRock, q * 0.045, lod).r - 0.5) * 5.0 * smoothstep(0.0, 5.0, h) + (textureLod(uRock, q.yx * 0.19, lod + 2.0).r - 0.5) * 1.1 * smoothstep(0.0, 2.0, h);
+}
+float land(vec3 ro, vec3 rd, float tmax, float ang, int steps, out float at) {
+  at = 0.0;
+  if (rd.x > -1e-4) return 0.0;
+  float t = max(0.05, (-22.0 - ro.x) / rd.x);
+  float end = min(tmax, (MAP.x - ro.x) / rd.x);
+  if (rd.z > 0.0) end = min(end, (MAP.y + MAP.w - ro.z) / rd.z);
+  if (rd.y > 0.0) end = min(end, (52.0 - ro.y) / rd.y);
+  if (t >= end) return 0.0;
+  float near = 1e3, last = t;
+  for (int i = 0; i < steps; i++) {
+    vec3 q = ro + rd * t;
+    float lod = log2(max(1.0, t * ang * 11.5));
+    float c = q.y - ground(q.xz, lod);
+    if (c < 0.0) {
+      float a = last, b = t;
+      for (int k = 0; k < 5; k++) {
+        float m = 0.5 * (a + b);
+        vec3 w = ro + rd * m;
+        if (w.y < ground(w.xz, lod)) b = m; else a = m;
+      }
+      at = b;
+      return 1.0;
+    }
+    float e = c / (t * ang);
+    if (e < near) { near = e; at = t; }
+    last = t;
+    t += max(0.42 * c, 0.12 + 0.0055 * t);
+    if (t > end) break;
+  }
+  return 1.0 - smoothstep(0.0, 1.4, near);
+}
+// the rock itself: dark against the moon, its beds and faces barely lit, paling into the night with distance
+vec3 rockAt(vec3 q, float t, float ang, vec3 air) {
+  float lod = log2(max(1.0, t * ang * 11.5)), e = max(0.35, t * ang * 1.5);
+  float h = ground(q.xz, lod);
+  vec3 n = normalize(vec3(h - ground(q.xz + vec2(e, 0.0), lod), e, h - ground(q.xz + vec2(0.0, e), lod)));
+  float strata = fbm(vec2((q.x + q.z) * 0.05, q.y * 0.42) + 0.12 * n.xz) * 0.6 + fbm(vec2(q.x - q.z, q.y * 1.6) * 0.35) * 0.4;
+  vec3 c = ROCK * (0.42 + 0.75 * strata) * (0.7 + 0.5 * n.y);
+  vec3 m = normalize(vec3(uMoon.x, max(uMoon.y, 0.02) + 0.25, FOC));
+  c += RIM * uMoonTint * 0.05 * pow(max(0.0, dot(n, m)), 1.5) * (0.5 + 0.8 * strata); // the faces turned to the moon
+  c += vec3(0.02, 0.022, 0.045) * exp(-max(q.y, 0.0) * 0.5); // the sea's faint light on its foot
+  return mix(c * uSkyLift, air, 1.0 - exp(-t * t / 34000.0));
 }
 
 // the sea's slopes: long swells rolling toward us in a narrow fan (so the path stays a column) and a
@@ -138,7 +232,7 @@ vec2 slope(vec2 xz, float foot, out vec2 un) {
     float ang = sin(fi * 2.39996) * 0.6;
     vec2 D = vec2(sin(ang), -cos(ang));
     float k = 1.3 * pow(1.42, fi);
-    float A = 0.014 / pow(1.36, fi);
+    float A = 0.0085 / pow(1.36, fi);
     float sp = sqrt(9.8 * k) * 0.32;
     float fade = smoothstep(1.6, 0.4, k * foot);
     g += D * (A * k * cos(dot(D, xz) * k - uWave * sp + fi * 1.9)) * fade * amp;
@@ -148,7 +242,7 @@ vec2 slope(vec2 xz, float foot, out vec2 un) {
   vec2 cq = xz * vec2(7.0, 11.0) + vec2(0.0, uWave * 0.6);
   float c0 = vn(cq), cx = vn(cq + vec2(e * 7.0, 0.0)), cz = vn(cq + vec2(0.0, e * 11.0));
   float cf = smoothstep(1.2, 0.2, 60.0 * foot);
-  float chop = 0.005 * uChop * (1.0 - 0.8 * uCalm);
+  float chop = 0.0032 * uChop * (1.0 - 0.8 * uCalm);
   g += vec2(cx - c0, cz - c0) / e * chop * cf;
   un += vec2(0.6, 1.0) * chop * 2.2 * (1.0 - cf);
   return g;
@@ -166,43 +260,59 @@ void main() {
   p0 = vec2(cr * q0.x + sr * q0.y, -sr * q0.x + cr * q0.y) + vec2(0.0, HOR + uPitch);
   vec2 p = vec2(p0.x, HOR + (p0.y - HOR)) / uZoom + vec2(0.0, HOR - HOR / uZoom);
   vec3 c;
-  if (p.y >= HOR) {
-    c = heaven(toSky(yaw(normalize(vec3(p.x, p.y - HOR, FOC)))), true, px);
+  float ang = px / FOC;
+  float dy = HOR - p.y;
+  vec3 eye = vec3(uShore, 1.0, uSail); // uShore: a narrow screen sails closer in, so the coast is still seen
+  vec3 dir = yaw(normalize(vec3(p.x, -dy, FOC)));
+  float at;
+  if (dy <= 0.0) {
+    vec2 s = toSky(dir);
+    c = heaven(s, true, px);
+    float in_ = land(eye, dir, 1e4, ang, 120, at);
+    if (in_ > 0.0) c = mix(c, rockAt(eye + dir * at, at, ang, heaven(s, false, px)), in_);
   } else {
-    float dy = HOR - p.y;
-    vec3 dir = normalize(vec3(p.x, -dy, FOC));
     float t = 1.0 / -dir.y;
-    vec2 xz = dir.xz * t;
-    float foot = length(fwidth(xz));
+    vec2 rel = dir.xz * t;
+    vec2 xz = rel + vec2(0.0, uSail); // the water stands still and the boat moves over it
+    float foot = length(fwidth(rel));
+    float fz = fwidth(rel.y);
     vec2 un;
     vec2 g = slope(xz, foot, un);
     vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
     vec3 R = reflect(dir, n);
     R.y = max(R.y, 0.003);
     float fr = 0.02 + 0.98 * pow(1.0 - max(dot(n, -dir), 0.0), 5.0);
-    vec3 refl = heaven(toSky(yaw(R)), false, px) * 0.62;
+    vec3 refl = heaven(toSky(R), false, px);
+    float ra;
+    float rl = land(vec3(uShore + rel.x, 0.02, xz.y), R, 1e4, ang * 3.0, 60, ra);
+    if (rl > 0.0) refl = mix(refl, ROCK * 0.55 * uSkyLift, rl * exp(-(t + ra) * (t + ra) / 34000.0));
+    refl *= 0.62;
     vec3 body = mix(vec3(0.062, 0.075, 0.17), vec3(0.11, 0.118, 0.215), smoothstep(0.0, 0.45, dy)) * uSkyLift;
     c = mix(body, refl, clamp(fr * 1.1, 0.0, 1.0));
     // the moon's path: the disc reflected in each wave facet (a lower virtual moon, as a long lens sees it)
     // Waves too fine for the pixel still tilt the water: they spread the reflection (more up and down
     // than across, the crests running along the horizon), so far off the path is a soft gold column
     vec3 M = normalize(vec3(uMoon.x, clamp(uMoon.y * 0.2, 0.015, 0.26), FOC));
-    vec3 Rs = normalize(yaw(R));
+    vec3 Rs = normalize(R);
     float ax = atan(Rs.x, Rs.z) - atan(M.x, M.z);
     float ay = asin(Rs.y) - asin(M.y);
-    float wx = 0.05 + 1.5 * un.x, wy = 0.042 + 2.2 * un.y;
+    ay *= ay < 0.0 ? 0.3 : 1.0; // the path always reaches out to the horizon
+    float wx = 0.05 + 0.35 * un.x, wy = 0.042 + 2.2 * un.y;
     float e2 = ax * ax / (wx * wx) + ay * ay / (wy * wy);
-    float glit = smoothstep(1.0, 0.15, e2) * pow(0.05 * 0.028 / (wx * wy), 0.3) * 1.25;
-    // crest lines through the path wherever the pixels can hold them: it reads as water, never a blur
-    float fz = fwidth(xz.y);
-    float sn = vn(vec2(xz.x * 0.7, xz.y * 2.6 + uWave * 0.5)) * 0.65 + vn(vec2(xz.x * 1.6, xz.y * 7.0 - uWave * 0.8)) * 0.35;
-    float nearLines = smoothstep(1.4, 0.35, 7.0 * fz);
-    // far off, where the crests are finer than the pixels, lines about six pixels apart that drift
-    float far = vn(vec2(xz.x * 0.45, dy * uRes.y * 0.16 + uWave * 0.35)) * 0.7 + vn(vec2(xz.x * 1.3, dy * uRes.y * 0.31 - uWave * 0.5)) * 0.3;
-    glit *= mix(0.3 + 1.4 * smoothstep(0.3, 0.72, far), 0.25 + 1.5 * smoothstep(0.25, 0.75, sn), nearLines);
+    float glit = smoothstep(1.0, 0.15, e2) * pow(0.05 * 0.028 / (wx * wy), 0.22) * 1.25;
+    // crest lines through the path near us, where the pixels can hold them; farther off long level lines that
+    // drift toward us, fainter and fainter, until at the horizon the light lies still: a flat, clean edge
+    float sn = vn(vec2(xz.x * 0.5, xz.y * 2.2 + uWave * 0.4)) * 0.7 + vn(vec2(xz.x * 1.2, xz.y * 5.5 + uWave * 0.5)) * 0.3;
+    float nearLines = smoothstep(1.2, 0.25, 5.5 * fz);
+    float ld = log(dy + 0.012) * 24.0 - uSail * 0.22;
+    float far = vn(vec2(p.x * 2.2, ld)) * 0.7 + vn(vec2(p.x * 4.0 + 9.0, ld * 2.3)) * 0.3;
+    float still = smoothstep(0.012, 0.16, dy);
+    glit *= mix(mix(0.92, 0.35 + 1.25 * smoothstep(0.3, 0.72, far), still), 0.3 + 1.35 * smoothstep(0.25, 0.75, sn), nearLines);
     vec3 gold = mix(vec3(1.0, 0.78, 0.45), GOLD, smoothstep(0.0, 0.3, dy));
     c += gold * glit * uLight * uMoonTint;
-    c = mix(c, SKY_HOR * 0.9 * uSkyLift, exp(-dy * 70.0) * 0.45); // the seam where the sea meets the sky
+    c = mix(c, SKY_HOR * 0.8 * uSkyLift, exp(-dy * 70.0) * 0.3 * (1.0 - rl)); // the seam where the sea meets the sky
+    float in_ = land(eye, dir, t, ang, 100, at);
+    if (in_ > 0.0) c = mix(c, rockAt(eye + dir * at, at, ang, heaven(toSky(vec3(dir.x, 0.0, dir.z)), false, px)), in_);
   }
   c *= uGlow * uFade;
   float lum = dot(c, vec3(0.3, 0.55, 0.15));
@@ -222,6 +332,7 @@ export function createZen(app) {
   let appear = 0;
   let clock = 0; // beats, nudged to the kicks
   let wave = 0;
+  let sail = 0; // how far the boat has come
   let t = 0;
   let swellS = 0.6;
   let chopS = 0.5;
@@ -242,7 +353,7 @@ export function createZen(app) {
     const U = {
       uRes: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uWave: { value: 0 }, uSwell: { value: 0.6 }, uChop: { value: 0.5 }, uCalm: { value: 0 },
       uHalo: { value: 1 }, uLight: { value: 1 }, uGlow: { value: 1 }, uSat: { value: 1 }, uZoom: { value: 1 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uRoll: { value: 0 },
-      uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uCliffX: { value: -0.7 }, uTwinkle: { value: 1 },
+      uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uSail: { value: 0 }, uShore: { value: 0 }, uCoast: { value: makeCoast(THREE) }, uRock: { value: makeRock(THREE) }, uTwinkle: { value: 1 },
       uMoon: { value: new THREE.Vector2(...MOON) }, uMoonTint: { value: new THREE.Vector3(1, 1, 1) },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, depthTest: false, depthWrite: false, toneMapped: false });
@@ -312,14 +423,15 @@ export function createZen(app) {
     // the view: a slow drift across with the 64-beat phrase, the horizon breathing with the 32
     const ph = (clock / 64) * Math.PI * 2;
     const drift = ease("drift", (0.4 + 0.6 * live) * motion, 0.2, sec);
-    U.uYaw.value = 0.045 * Math.sin(ph) * drift;
-    U.uPitch.value = 0.012 * Math.sin((clock / 32) * Math.PI * 2) * drift;
-    U.uRoll.value = 0.0035 * Math.sin((clock / 16) * Math.PI * 2 + 1.0) * drift;
+    U.uYaw.value = 0.03 * Math.sin(ph) * drift;
+    // the boat: a slow, slight rise and lean on the long swell
+    U.uPitch.value = (0.007 * Math.sin((clock / 16) * Math.PI * 2) + 0.004 * Math.sin((clock / 10) * Math.PI * 2 + 2)) * drift;
+    U.uRoll.value = 0.003 * Math.sin((clock / 20) * Math.PI * 2 + 1) * drift;
 
     // the clip, over the whole track: the moon starts high and sinks into the sea by its end
     const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
     const low0 = -MOON_R * 0.35; // the moon's centre as its last light goes
-    const setY = -MOON_R * 1.6; // set: wholly under the sea
+    const setY = -MOON_R * 1.8; // set: wholly under the sea
     const cp = clipProgress(app, "zen", "moon");
     let from = 1;
     let y;
@@ -330,15 +442,22 @@ export function createZen(app) {
       y = MOON[1] + (setY - MOON[1]) * (0.85 * down + 0.15 * smooth(down));
       afterY = y;
       afterT = 0;
+      // the voyage keeps to the track: it runs smoothly, drawn to where the track says, and jumps on a seek
+      const goal = at * SPEED;
+      sail += sec * SPEED * live;
+      sail = Math.abs(goal - sail) > 6 ? goal : sail + (goal - sail) * Math.min(1, sec * 0.8);
     } else {
       afterT += sec;
       const dark = afterT >= DIP;
+      if (dark && afterT - sec < DIP) sail = 0; // begun again behind the black
+      sail += sec * SPEED * live * motion;
+      if (sail > PAST) sail = AWAY;
       y = dark ? MOON[1] : afterY;
       from = dark ? smooth((afterT - DIP) / (2 * DIP)) : 1 - smooth(afterT / DIP);
     }
     // how high it stands (0 at the sea, 1 at its place): low down it is larger and warmer
     const h = Math.max(0, Math.min(1, (y - low0) / (MOON[1] - low0)));
-    const r = MOON_R * (1.28 - 0.28 * h);
+    const r = MOON_R * (1.5 - 0.5 * h); // and we have come nearer
     const up = smooth((y + r) / (2 * r)); // how much of the disc is above the sea
     U.uMoon.value.set(MOON[0], y);
     U.uMoonR.value = r;
@@ -348,7 +467,8 @@ export function createZen(app) {
 
     const v = app.view;
     const asp = v.width / v.height;
-    U.uCliffX.value = asp >= 1 ? -0.26 - 0.3 * (asp - 1) : -0.26 * asp + 0.02;
+    U.uShore.value = -9 * Math.max(0, Math.min(1, (1.3 - asp) / 0.8));
+    U.uSail.value = sail;
     U.uRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
     U.uT.value = t;
     U.uWave.value = wave;
@@ -379,7 +499,11 @@ export function createZen(app) {
     dispose() {
       alive = false;
       if (st) st.show(false);
-      if (world) freeScene(world.scene);
+      if (world) {
+        world.U.uCoast.value.dispose();
+        world.U.uRock.value.dispose();
+        freeScene(world.scene);
+      }
       world = null;
     },
   };
