@@ -1,5 +1,5 @@
 // Holy Men's two hundred men, as numbers. Every one is the same scanned head (holy/scan.js) with other
-// bones: the skull, jaw, cheeks, nose, brow, lips and ears are moved by shape(), the skin and hair by the
+// bones: the skull, jaw, cheeks, nose, brow, lips and ears are moved by shape(), the skin by the
 // shader. They are nobody's portrait: the features are drawn at random, round after round of these types.
 
 export const FACE_COUNT = 200;
@@ -13,20 +13,35 @@ function rng(seed) {
   };
 }
 
-// lengths are in the scan's units (the head is 4.4 tall): beard, moustache, hair; wild: how unkempt;
-// grey: 0 black, 1 white; age: 0 smooth, 1 deeply lined; mark: 0 none, 1 three ash lines, 2 a red tilak
+// age: 0 smooth, 1 deeply lined; mark: 0 none, 1 three ash lines, 2 a red tilak
 const TYPES = [
-  ["monk", (r) => ({ beard: 0, mou: 0, hair: 0, age: 0.1 + 0.5 * r(), grey: 0.2 })],
-  ["prophet", (r) => ({ beard: 1.5 + 0.6 * r(), mou: 0.5, hair: 2.6, wild: 0.8, age: 0.8 + 0.2 * r(), grey: 0.75 + 0.25 * r() })],
-  ["icon", (r) => ({ beard: 0.55 + 0.3 * r(), mou: 0.34, hair: 2.9, wild: 0.2, age: 0.2 + 0.2 * r(), grey: 0.05 })],
-  ["elder", (r) => ({ beard: 0, mou: 0, hair: 0, age: 0.9 + 0.1 * r(), grey: 0.9 })],
-  ["imam", (r) => ({ beard: 0.55 + 0.4 * r(), mou: 0.16, hair: 0.14, wild: 0.1, age: 0.4 + 0.4 * r(), grey: 0.6 * r() })],
-  ["sage", (r) => ({ beard: 2.2 + 0.5 * r(), mou: 0.75, hair: 0, wild: 0.15, age: 1, grey: 1, thin: 0.45 })],
-  ["sadhu", (r) => ({ beard: 1.1 + 0.6 * r(), mou: 0.45, hair: 3.0, wild: 1, age: 0.6 + 0.3 * r(), grey: 0.2 + 0.5 * r(), mark: 1 })],
-  ["friar", (r) => ({ beard: 0.18 + 0.15 * r(), mou: 0.14, hair: 0.16, wild: 0.2, age: 0.4 + 0.3 * r(), grey: 0.3 * r() })],
-  ["guru", (r) => ({ beard: 1.2 + 0.4 * r(), mou: 0.5, hair: 0, wild: 0.35, age: 0.6 + 0.3 * r(), grey: 0.8 + 0.2 * r(), mark: 2 })],
-  ["rabbi", (r) => ({ beard: 1.0 + 0.6 * r(), mou: 0.35, hair: 0.3, wild: 0.5, age: 0.5 + 0.4 * r(), grey: r() })],
+  ["monk", (r) => ({ age: 0.1 + 0.5 * r() })],
+  ["prophet", (r) => ({ age: 0.8 + 0.2 * r() })],
+  ["icon", (r) => ({ age: 0.2 + 0.2 * r() })],
+  ["elder", (r) => ({ age: 0.9 + 0.1 * r() })],
+  ["imam", (r) => ({ age: 0.4 + 0.4 * r() })],
+  ["sage", (r) => ({ age: 1 })],
+  ["sadhu", (r) => ({ age: 0.6 + 0.3 * r(), mark: 1 })],
+  ["friar", (r) => ({ age: 0.4 + 0.3 * r() })],
+  ["guru", (r) => ({ age: 0.6 + 0.3 * r(), mark: 2 })],
+  ["rabbi", (r) => ({ age: 0.5 + 0.4 * r() })],
 ];
+
+// The skin's colours, measured on the sleeve's head: warm (forehead, nose, lips, chin), cool (round the eyes and
+// mouth), cheeks, dark (temples, jaw, crown). The first is the sleeve as it is; the others deal the same
+// inks out anew, so neighbours never wear the same face of it. sRGB, 0..255
+const INK = { orange: [243, 118, 58], amber: [240, 160, 70], coral: [240, 110, 95], peri: [98, 116, 205], blue: [52, 84, 200], ice: [150, 175, 225], lilac: [175, 130, 200], violet: [98, 52, 165], crimson: [176, 38, 30], wine: [105, 20, 48], umber: [84, 42, 20], navy: [24, 26, 84], plum: [58, 20, 70] };
+const PALETTES = [
+  ["orange", "peri", "crimson", "umber"],
+  ["coral", "blue", "wine", "plum"],
+  ["amber", "violet", "crimson", "wine"],
+  ["ice", "violet", "blue", "navy"],
+  ["orange", "ice", "wine", "umber"],
+  ["orange", "blue", "lilac", "navy"],
+  ["lilac", "crimson", "wine", "navy"],
+  ["amber", "peri", "blue", "plum"],
+];
+const linear = (v) => Math.pow(v / 255, 2.2);
 
 export function makeMen() {
   const r = rng(1993);
@@ -34,7 +49,7 @@ export function makeMen() {
   const men = [];
   for (let i = 0; i < FACE_COUNT; i += 1) {
     const [name, make] = TYPES[i % TYPES.length];
-    const m = Object.assign({ wild: 0.2, thin: 1, mark: 0 }, make(r));
+    const m = Object.assign({ mark: 0 }, make(r));
     Object.assign(m, {
       name,
       tone: Math.pow(r(), 0.8), // 0 pale, 1 very dark
@@ -43,6 +58,7 @@ export function makeMen() {
       nl: s(), nw: s(), hook: s(), tip: s(), brow: s(), eyeGap: s(), eyeSize: s(), lips: s(), mouthW: s(), smile: s() * 0.5 + 0.1, slope: s(), ear: s() + 0.5 * m.age, asym: s() * 0.7,
       seed: r() * 97,
     });
+    m.pal = PALETTES[i % PALETTES.length].map((k) => INK[k].map((v) => Math.min(1, linear(v) * (0.88 + 0.24 * r()))));
     men.push(m);
   }
   return men;
@@ -53,7 +69,7 @@ export function makeMen() {
 // (0, -0.4, 2.2), jaw corners (1.1, 0.3, 0.5), cheekbones (1.05, 1.35, 1.45), ears (1.4, 1.4, 0.2)
 export function shape(p, m) {
   const x0 = p[0], y0 = p[1], z0 = p[2];
-  const side = x0 < 0 ? -1 : 1;
+  const side = Math.max(-1, Math.min(1, x0 / 0.15)); // left -1, right 1, smooth across the middle
   const ax = Math.abs(x0);
   const g = (cx, cy, cz, rx, ry, rz) => Math.exp(-(((ax - cx) / rx) ** 2) - ((y0 - cy) / ry) ** 2 - ((z0 - cz) / rz) ** 2);
   const st = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -108,7 +124,7 @@ export function shape(p, m) {
   y += (y0 - 1.4) * 0.16 * m.ear * ear;
   // no face is even
   x += 0.035 * m.asym * Math.exp(-(((y0 - 0.7) / 0.9) ** 2)) * st(0.8, 2, z0);
-  y += 0.03 * m.asym * (x0 < 0 ? 1 : -1) * eye;
+  y += 0.03 * m.asym * -side * eye;
   p[0] = x;
   p[1] = y;
   p[2] = z;

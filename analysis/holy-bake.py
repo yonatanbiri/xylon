@@ -40,7 +40,10 @@ def mid(i, j):
     return mids[k]
 J = []
 for t in range(0, ni, 3):
-    a, c, d = I[t:t+3]; e, f, g = mid(a, c), mid(c, d), mid(d, a)
+    a, c, d = I[t:t+3]
+    # the inside of the mouth stays out: it pokes through the chins of the reshaped men
+    if all(T[2*i+1] * 1024 < 135 and abs(P[3*i]) < 0.95 and P[3*i+1] > -0.5 for i in (a, c, d)): continue
+    e, f, g = mid(a, c), mid(c, d), mid(d, a)
     J += [a, e, g, e, c, f, g, f, d, e, f, g]
 nv, ni = len(P) // 3, len(J)
 print("vertices", nv, "triangles", ni // 3); assert nv < 65536

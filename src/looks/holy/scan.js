@@ -1,15 +1,13 @@
 // Holy Men's great head: a real scanned head ("Infinite, 3D Head Scan" by Lee Perry-Smith, CC BY 3.0, see
-// data/holy/CREDITS.txt) worn by two hundred different men (holy/men.js). The skin is lit as skin: light
-// spreads under it (red furthest), the scan's own pores and lines catch it, two layers of shine lie on
-// it, and it shadows itself from a soft key light. Beards, moustaches, brows and hair are strands, some
-// 31,000 of them, each bent by its own weight. The next man rises through the current one from the chin
-// to the crown: bones, skin and hair flow from one into the other behind a band of body heat.
+// data/holy/CREDITS.txt) worn by two hundred different men (holy/men.js), bald and beardless as on the
+// sleeve. The skin is lit as skin: light spreads under it (red furthest), the scan's own pores and lines
+// catch it, two layers of shine lie on it, and it shadows itself from a soft key light. Its colours are the
+// sleeve's, melted into it. The next man rises through the current one from the chin to the crown: the
+// bones flow from one into the other, and his colours run up ahead through the old like ink.
 import { fetchData } from "../../core/util.js";
 import { makeMen, shape, FACE_COUNT } from "./men.js";
 
-const V = 2; // data/holy version: bump when the bake changes
-const SEG = 7; // segments in a strand
-const COUNT = { beard: 13000, mou: 2200, scalp: 15000, brow: 1000 };
+const V = 3; // data/holy version: bump when the bake changes
 
 let data = null;
 const image = (src) =>
@@ -69,7 +67,8 @@ const vec3 RIM_L = vec3(-0.86, 0.12, -0.5);
 const vec3 RIM_R = vec3(0.86, 0.12, -0.5);
 const vec3 BOLT = vec3(0.0, -0.62, 0.78);
 const vec3 BOLT_COL = vec3(0.75, 0.72, 1.25);
-// the key light's shadow, soft: taps on a spiral (fewer on hair, which hides the difference)
+// the key light's shadow, soft: 16 taps on a spiral
+const int TAPS = 16;
 float shadow(vec3 s, float spread) {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0) return 1.0;
   float a = 0.0;
@@ -78,19 +77,13 @@ float shadow(vec3 s, float spread) {
     a += smoothstep(-0.006, 0.0, texture2D(uShadow, s.xy + r * vec2(cos(t), sin(t))).r - s.z + 0.002);
   }
   return a / float(TAPS);
-}
-vec3 thermal(float t) {
-  vec3 c = mix(vec3(0.02, 0.0, 0.12), vec3(0.35, 0.02, 0.55), smoothstep(0.0, 0.3, t));
-  c = mix(c, vec3(0.95, 0.12, 0.08), smoothstep(0.25, 0.55, t));
-  c = mix(c, vec3(1.0, 0.55, 0.05), smoothstep(0.5, 0.78, t));
-  return mix(c, vec3(1.0, 0.95, 0.65), smoothstep(0.75, 1.0, t));
 }`;
 
 const SKIN_FS = /* glsl */ `
 uniform sampler2D uSkin, uNormal, uSpec, uMask;
-uniform vec4 uLenA, uLenB;
-uniform vec4 uManA, uManB;   // tone, redness, age, mark
-uniform vec4 uHueA, uHueB;   // hair colour, how white the brows are
+uniform vec4 uManA, uManB;   // tone (how deep the colours), redness, age, mark
+uniform vec3 uPalA[4], uPalB[4];
+uniform float uFlow, uStir;
 uniform float uSeedA, uSeedB, uHeat, uTex;
 varying vec3 vN, vW, vS, vBase;
 varying vec2 vUv;
@@ -114,6 +107,29 @@ float lines(vec2 t, float seed) {
   h -= 0.9 * exp(-nl * nl / 26.0) * smoothstep(398.0, 425.0, t.y) * smoothstep(515.0, 480.0, t.y);
   h -= 0.5 * pow(1.0 - abs(fract((t.y + wob) / 9.0) - 0.5) * 2.0, 3.0) * el(vec2(x, t.y), vec2(76.0, 334.0), vec2(38.0, 13.0));
   return h;
+}
+// the sleeve's head as a map of the face: warm on the forehead, down the nose, on the lips and the chin; cool
+// round the eyes and the mouth, with a pale edge; the cheeks between; the temples, jaw and crown dark. The
+// borders drift, and run while one man turns into the next. P: warm, cool, cheeks, dark
+vec3 paint(vec2 t, vec3 P[4], float seed) {
+  vec2 w = vec2(n2(t * 0.011 + vec2(seed, uFlow)), n2(t * 0.011 + vec2(uFlow * 0.8, seed + 40.0))) - 0.5;
+  w += 0.14 * (vec2(n2(t * 0.035 + seed), n2(t * 0.035 + seed + 9.0)) - 0.5);
+  t += w * (60.0 + 90.0 * uStir);
+  vec2 q = vec2(abs(t.x - 512.0), t.y);
+  float dark = smoothstep(105.0, 225.0, q.x + 0.3 * max(0.0, 210.0 - t.y)) * (1.0 - 0.7 * el(q, vec2(262.0, 375.0), vec2(60.0, 90.0)));
+  dark = max(dark, smoothstep(140.0, 10.0, t.y));
+  dark = max(dark, smoothstep(585.0, 700.0, t.y));
+  float cool = max(el(q, vec2(82.0, 312.0), vec2(74.0, 40.0)), el(q, vec2(0.0, 458.0), vec2(98.0, 86.0)));
+  float warm = el(q, vec2(0.0, 176.0), vec2(135.0, 72.0));
+  warm = max(warm, 0.9 * el(q, vec2(0.0, 318.0), vec2(24.0, 105.0)));
+  warm = max(warm, 0.85 * el(q, vec2(0.0, 480.0), vec2(62.0, 22.0)));
+  warm = max(warm, el(q, vec2(0.0, 566.0), vec2(62.0, 42.0)));
+  // every colour melts into the next, as light would
+  vec3 c = mix(P[2], P[3], dark * 0.9);
+  float cs = smoothstep(0.08, 1.0, cool), ws = smoothstep(0.12, 0.95, warm);
+  c = mix(c, vec3(0.5, 0.5, 0.68), 0.5 * smoothstep(0.1, 0.4, cool) * smoothstep(0.85, 0.4, cool) * (1.0 - dark)); // a pale bloom at the cool's edge
+  c = mix(c, P[1], cs);
+  return mix(c, P[0] * (1.0 + 0.35 * uHeat), ws);
 }
 float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 vec3 gN, gG, gV, gAlb;
@@ -140,6 +156,7 @@ void main() {
   // the pores and lines, stronger with age
   vec2 nm = texture2D(uNormal, vUv).xy * 2.0 - 1.0;
   nm *= 0.9 + 1.0 * M.z;
+  nm *= 1.0 - 0.8 * clamp(2.0 * el(vec2(abs(t.x - 512.0), t.y), vec2(72.0, 268.0), vec2(70.0, 20.0)), 0.0, 1.0); // the brows' relief goes with them
   const float e = 1.2;
   float l0 = mix(lines(t, uSeedA) * uManA.z, lines(t, uSeedB) * uManB.z, vK);
   float lx = mix(lines(t + vec2(e, 0.0), uSeedA) * uManA.z, lines(t + vec2(e, 0.0), uSeedB) * uManB.z, vK);
@@ -154,18 +171,21 @@ void main() {
   vec3 T = dx * uy.y - dy * ux.y, B = dy * ux.x - dx * uy.x;
   float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)) * sign(ux.x * uy.y - ux.y * uy.x);
   gN = normalize(gG + (T * nm.x + B * nm.y) * inv);
-  // the skin's colour: the scan's, its melanin and blood changed
-  vec3 c = texture2D(uSkin, vUv).rgb;
-  c = pow(c, vec3(2.2));
-  float lum = dot(c, vec3(0.3, 0.6, 0.1));
-  // the scan's own brows give way to this man's
-  float brow = el(vec2(abs(t.x - 512.0), t.y), vec2(78.0, 272.0), vec2(75.0, 26.0));
-  vec3 bare = vec3(0.56, 0.32, 0.24);
-  c = mix(c, bare, clamp(brow * 2.0, 0.0, 1.0) * smoothstep(0.3, 0.1, lum) * 0.75);
-  float mel = M.x * M.x * 1.7 + 0.12 * M.x;
-  float patch_ = n2(t * 0.012 + 3.0) - 0.5;
-  c *= exp(-vec3(0.72, 1.02, 1.3) * mel * (1.0 + 0.25 * patch_));
-  c *= vec3(1.0, 1.0 - 0.1 * M.y, 1.0 - 0.08 * M.y);
+  // the skin's colour: the sleeve's, laid over the scan's own fine light and dark (its broad colours, its
+  // brows and its stubble taken out)
+  float run = vBase.y - 0.55 * uStir + 2.6 * (n2(t * 0.013 + uFlow * 1.5) - 0.5) + 0.9 * (n2(t * 0.04 - uFlow) - 0.5);
+  float kc = uOn * (1.0 - smoothstep(uWave - 0.35, uWave + 0.35, run)); // the new man's colours, running ahead of his bones
+  float front = uOn * exp(-pow((run - uWave) / 0.5, 2.0));
+  float bare = max(max(el(vec2(abs(t.x - 512.0), t.y), vec2(0.0, 512.0), vec2(48.0, 24.0)), clamp(2.2 * el(vec2(abs(t.x - 512.0), t.y), vec2(74.0, 270.0), vec2(82.0, 30.0)), 0.0, 1.0)), smoothstep(0.02, 0.4, texture2D(uMask, vUv).r + texture2D(uMask, vUv).g));
+  float fine = dot(pow(texture2D(uSkin, vUv).rgb, vec3(2.2)), vec3(0.3, 0.6, 0.1)) / max(0.02, dot(pow(textureLod(uSkin, vUv, 4.5).rgb, vec3(2.2)), vec3(0.3, 0.6, 0.1)));
+  fine = mix(clamp(fine, 0.45, 1.4), 1.0, bare * 0.93);
+  vec3 ink = mix(paint(t, uPalA, uSeedA), paint(t, uPalB, uSeedB), kc);
+  ink = mix(ink, uPalB[0] * 1.3, front * 0.55); // his warmest ink at the running edge
+  // the ink lives in the skin, not on it: a share of the real skin's own colour stays, blood in the thin places
+  vec3 own = pow(textureLod(uSkin, vUv, 3.0).rgb, vec3(2.2));
+  own = mix(own, vec3(0.5, 0.27, 0.2), bare);
+  vec3 c = mix(ink, own * (0.35 + 1.1 * dot(ink, vec3(0.3, 0.6, 0.1))), 0.36) * fine;
+  c *= 1.0 - 0.3 * M.x;
   c *= 1.0 + 0.12 * l0; // the lines hold a little dark
   // age spots
   c *= 1.0 - 0.2 * M.z * smoothstep(0.62, 0.95, n2(t * 0.11 + 11.0)) * smoothstep(0.35, 0.8, n2(t * 0.013));
@@ -177,15 +197,8 @@ void main() {
   float ma = mix(uManA.w == 1.0 ? 1.0 : 0.0, uManB.w == 1.0 ? 1.0 : 0.0, vK), mt = mix(uManA.w == 2.0 ? 1.0 : 0.0, uManB.w == 2.0 ? 1.0 : 0.0, vK);
   c = mix(c, vec3(0.62, 0.6, 0.56), ash * ma * worn * 0.85);
   c = mix(c, vec3(0.5, 0.03, 0.02), til * mt * worn * 0.9);
-  // skin under hair takes the hair's shade, so no bare scalp shows between the strands
-  vec3 grow = texture2D(uMask, vUv).rgb;
-  if (vBase.z > 0.7 && vBase.y < 2.55) grow.b = 0.0;
-  vec4 len = mix(uLenA, uLenB, vK);
-  float under = max(max(grow.r * smoothstep(0.0, 0.15, len.x), grow.g * smoothstep(0.0, 0.12, len.y)), grow.b * smoothstep(0.0, 0.12, len.z));
-  under = smoothstep(0.25, 0.8, under + 0.25 * (n2(t * 0.8) - 0.5));
-  c = mix(c, mix(uHueA.rgb, uHueB.rgb, vK) * 0.55 + c * 0.08, under * 0.85);
   gAlb = c;
-  gSp = (0.35 + 1.5 * texture2D(uSpec, vUv).r) * (1.0 - 0.7 * ash * ma) * (1.0 - 0.8 * under);
+  gSp = (0.35 + 1.5 * texture2D(uSpec, vUv).r) * (1.0 - 0.7 * ash * ma);
   gRo = mix(0.5, 0.42, M.x);
   float ao = pow(vAo, 1.15);
   vec3 aoC = pow(vec3(ao), vec3(0.75, 1.0, 1.1)); // the hollows glow a little red
@@ -198,147 +211,7 @@ void main() {
   // the ears and nostrils let the rim light through
   float thin = smoothstep(1.35, 1.6, abs(vBase.x)) * smoothstep(0.6, 0.9, vBase.y) * smoothstep(2.3, 2.0, vBase.y);
   col += thin * gAlb * vec3(1.0, 0.22, 0.12) * dot(uRimCol, vec3(0.12));
-  // the band of heat the next man comes on
-  float band = uOn * exp(-pow((vBase.y - uWave) / 0.32, 2.0));
-  float ht = 0.45 + 0.4 * dot(gN, gV) - 0.25 * (1.0 - ao);
-  col = mix(col, thermal(clamp(ht + 0.12 * uHeat, 0.0, 1.0)) * 1.1, band * 0.75);
   col *= smoothstep(-1.75, -0.75, vBase.y + 0.35 * vBase.z - 0.5); // the neck goes into the dark
-  gl_FragColor = vec4(col * uGlow, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-
-// a strand: grown step by step from its root, falling with its weight, kept outside the skull
-const HAIR_VS = /* glsl */ `
-attribute vec3 rootO, rootA, rootB, rootN;
-attribute vec4 aRnd;
-attribute float aKind; // 0 beard, 1 moustache, 2 hair, 3 brow
-uniform vec4 uLenA, uLenB;   // beard, moustache, hair, how wild
-uniform vec4 uHueA, uHueB;   // colour, brow bushiness
-uniform float uThinA, uThinB, uSway, uT, uWide;
-uniform mat4 uLight;
-varying vec3 vT, vW, vS, vHue, vBase;
-varying float vA, vU, vKind;
-${COMMON}
-const vec3 SK = vec3(0.0, 2.02, -0.02);
-const vec3 SR = vec3(1.6, 1.92, 2.0);
-vec3 out_(vec3 p) {
-  vec3 q = (p - SK) / SR;
-  q.y = min(q.y, 0.0) * 0.55 + max(q.y, 0.0); // below the ears the hair hangs beside the neck
-  float l = length(q);
-  return l < 1.0 ? p + (p - SK) * vec3(1.0, q.y > 0.0 ? 1.0 : 0.0, 1.0) * (1.0 / max(l, 0.3) - 1.0) : p;
-}
-void main() {
-  float k = share(rootO.y);
-  vec4 len = mix(uLenA, uLenB, k);
-  float thin = mix(uThinA, uThinB, k);
-  vec4 hue = mix(uHueA, uHueB, k);
-  // no strand here on this man: out before any work (and none on the temples beside the eyes)
-  if (aRnd.x > thin || (aKind < 0.5 ? len.x : aKind < 1.5 ? len.y : aKind < 2.5 ? len.z : 1.0) < 0.03 || (aKind > 1.5 && aKind < 2.5 && rootO.z > 0.7 && rootO.y < 2.55)) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    return;
-  }
-  vec3 r = mix(rootA, rootB, k);
-  float sd = r.x < 0.0 ? -1.0 : 1.0;
-  float wild = len.w;
-  float L, grav, stiff;
-  vec3 d;
-  vec3 n = rootN;
-  if (aKind < 0.5) {
-    L = len.x * (0.55 + 0.45 * aRnd.y) * (0.5 + 0.5 * smoothstep(1.3, 0.1, rootO.y));
-    d = normalize(n * 0.55 + vec3(sd * 0.12, -0.75, 0.18));
-    grav = 2.2;
-  } else if (aKind < 1.5) {
-    L = len.y * (0.7 + 0.3 * aRnd.y);
-    d = normalize(n * 0.35 + vec3(clamp(r.x * 5.0, -1.0, 1.0) * (0.3 + 1.2 * abs(r.x)) + 0.25 * (aRnd.w - 0.5), -0.75, 0.0));
-    grav = 2.4;
-  } else if (aKind < 2.5) {
-    L = len.z * (0.75 + 0.25 * aRnd.y);
-    vec3 back = vec3(sd * (0.25 + 0.5 * smoothstep(0.3, 2.0, len.z)), 0.12, -0.8);
-    d = normalize(back - n * dot(back, n) + n * 0.3);
-    grav = mix(0.6, 1.7, smoothstep(0.3, 1.5, len.z));
-  } else {
-    L = 0.13 * (0.7 + 0.5 * aRnd.y) * (0.75 + 0.8 * hue.w);
-    d = normalize(n * (0.1 + 0.16 * hue.w) + vec3(sd * 0.9, 0.28 - 0.5 * smoothstep(0.5, 1.0, abs(r.x)), 0.0));
-    grav = 0.4;
-  }
-  d = normalize(d + (aRnd.xzw - 0.5) * (0.22 + 0.5 * wild));
-  // strands gather into locks: neighbours lean and curl together
-  vec3 cl = floor(rootO * 5.5 + aRnd.w * 0.8);
-  vec3 lock = fract(sin(vec3(dot(cl, vec3(127.1, 311.7, 74.7)), dot(cl, vec3(269.5, 183.3, 246.1)), dot(cl, vec3(113.5, 271.9, 124.6)))) * 43758.5453) - 0.5;
-  float u = position.x;
-  float ds = L / float(${SEG});
-  vec3 p = r;
-  vec3 prev = r;
-  float curl = (0.5 + 1.8 * wild) * min(L, 1.2);
-  for (int i = 0; i <= ${SEG}; i++) {
-    prev = p;
-    if (float(i) >= u * float(${SEG}) + 0.5 && i > 0) break;
-    float s = float(i) * ds;
-    vec3 v = d + lock * curl * 0.45 * sin(s * (3.0 + 2.0 * lock.x) + lock.y * 6.0) + (aRnd.zxy - 0.5) * wild * 0.35 * sin(s * 7.0 + aRnd.w * 6.28);
-    p += normalize(v) * ds;
-    d = normalize(d + vec3(0.0, -grav * ds, 0.0) + lock * 0.25 * ds);
-    if (aKind > 1.5 && aKind < 2.5) {
-      p = out_(p);
-      // hair parts at the face: it falls beside it, never across
-      float open_ = smoothstep(0.35, 0.9, p.z) * smoothstep(3.0, 2.6, p.y);
-      p.x = sd * max(abs(p.x), 1.42 * open_ * smoothstep(0.6, 1.6, len.z));
-    }
-    if (i == 0 && u < 0.5 / float(${SEG})) { prev = r; break; }
-  }
-  vec3 tip = p;
-  vec3 at = u < 0.5 / float(${SEG}) ? r : prev;
-  vec3 tan_ = u < 0.5 / float(${SEG}) ? normalize(p - r + 1e-5) : d;
-  at.xz += u * u * uSway * L * 0.05 * vec2(sin(uT * 1.3 + lock.x * 4.0), cos(uT * 1.1 + lock.y * 4.0));
-  vec4 w = modelMatrix * vec4(at, 1.0);
-  vec3 T = normalize(mat3(modelMatrix) * tan_);
-  vec3 side = normalize(cross(T, normalize(cameraPosition - w.xyz)));
-  bool gone = L < 0.03 || aRnd.x > thin;
-  float wide = uWide * (0.75 + 0.5 * aRnd.z) * (1.0 - 0.75 * u * u) * (aKind > 2.5 ? 0.8 : 1.0) * mix(0.72, 1.0, smoothstep(0.1, 0.5, L));
-  #ifdef DEPTH
-    vec4 lp = uLight * vec4(at, 1.0);
-    vec2 ld = normalize((uLight * vec4(tan_, 0.0)).xy + 1e-5);
-    lp.xy += vec2(-ld.y, ld.x) * position.y * 0.0045;
-    gl_Position = gone ? vec4(2.0, 2.0, 2.0, 1.0) : lp;
-  #else
-    w.xyz += side * position.y * wide * length(modelMatrix[0].xyz);
-    gl_Position = gone ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w;
-  #endif
-  vT = T;
-  vW = w.xyz;
-  vS = (uLight * vec4(at, 1.0)).xyz * 0.5 + 0.5;
-  vHue = hue.rgb * (0.7 + 0.6 * aRnd.z);
-  vBase = at;
-  vA = position.y;
-  vU = u;
-  vKind = aKind;
-}`;
-
-const HAIR_FS = /* glsl */ `
-varying vec3 vT, vW, vS, vHue, vBase;
-varying float vA, vU, vKind;
-uniform float uHeat;
-${LIGHT}
-${COMMON}
-vec3 V;
-vec3 strand(vec3 L, vec3 col) {
-  float tl = dot(vT, L), tv = dot(vT, V);
-  float sl = sqrt(max(0.0, 1.0 - tl * tl)), sv = sqrt(max(0.0, 1.0 - tv * tv));
-  float c = sl * sv - tl * tv;
-  float s1 = pow(max(0.0, c + 0.04 * tl), 70.0), s2 = pow(max(0.0, c - 0.12 * tl), 14.0);
-  return col * (vHue * sl * 0.3 + vec3(0.05) * s1 + sqrt(vHue) * vHue * s2 * 0.5);
-}
-void main() {
-  V = normalize(cameraPosition - vW);
-  float s = shadow(vS - vec3(0.0, 0.0, 0.004), 0.007);
-  float deep = mix(vKind > 2.5 ? 0.8 : 0.4, 1.0, smoothstep(0.0, 0.45, vU)); // dark at the roots
-  vec3 col = strand(uKeyDir, uKeyCol) * (0.12 + 0.88 * s);
-  col += strand(normalize(RIM_L), uRimCol) * 0.4 * smoothstep(-0.7, -1.9, vBase.x) + strand(normalize(RIM_R), uRimCol) * 0.4 * smoothstep(0.7, 1.9, vBase.x);
-  col += strand(normalize(BOLT), BOLT_COL * uFlash);
-  col += vHue * uAmb * 0.7;
-  col *= deep * (0.8 + 0.2 * (1.0 - vA * vA));
-  float band = uOn * exp(-pow((vBase.y - uWave) / 0.32, 2.0));
-  col = mix(col, thermal(0.3 + 0.2 * uHeat), band * 0.6);
   gl_FragColor = vec4(col * uGlow, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -372,96 +245,9 @@ export function createHead(THREE, src, { start } = {}) {
   };
   const maps = [tex(src.skin), tex(src.normal), tex(src.spec), tex(src.mask)];
 
-  // roots: scattered over the scan by area where the mask says hair grows
-  const pix = (im, size) => {
-    const c = document.createElement("canvas");
-    c.width = c.height = size;
-    const g = c.getContext("2d", { willReadFrequently: true });
-    g.drawImage(im, 0, 0, size, size);
-    return g.getImageData(0, 0, size, size).data;
-  };
-  const mask = pix(src.mask, 512);
-  const skin = pix(src.skin, 1024);
-  const at = (d, size, u, v) => (Math.min(size - 1, Math.max(0, Math.floor((1 - v) * size))) * size + Math.min(size - 1, Math.max(0, Math.floor(u * size)))) * 4;
-  const grows = [
-    (u, v) => mask[at(mask, 512, u, v)] / 255,
-    (u, v) => mask[at(mask, 512, u, v) + 1] / 255,
-    (u, v) => mask[at(mask, 512, u, v) + 2] / 255,
-    (u, v) => {
-      const x = Math.abs(u * 1024 - 512), y = (1 - v) * 1024;
-      if (x < 16 || x > 132 || y < 246 || y > 290 - Math.max(0, 60 - x) * 0.1) return 0; // never the lashes
-      const i = at(skin, 1024, u, v);
-      return Math.max(0, Math.min(1, (118 - (skin[i] + skin[i + 1] + skin[i + 2]) / 3) / 50));
-    },
-  ];
-  const total = COUNT.beard + COUNT.mou + COUNT.scalp + COUNT.brow;
-  const root = new Float32Array(total * 3), rootN = new Float32Array(total * 3), rnd = new Float32Array(total * 4), kind = new Float32Array(total);
-  let seed = 7;
-  const R = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  const area = new Float32Array(ni / 3);
-  let sum = 0;
-  for (let t = 0; t < ni / 3; t += 1) {
-    const [a, b, c] = [idx[t * 3] * 3, idx[t * 3 + 1] * 3, idx[t * 3 + 2] * 3];
-    const u1 = pos0[b] - pos0[a], u2 = pos0[b + 1] - pos0[a + 1], u3 = pos0[b + 2] - pos0[a + 2];
-    const v1 = pos0[c] - pos0[a], v2 = pos0[c + 1] - pos0[a + 1], v3 = pos0[c + 2] - pos0[a + 2];
-    sum += Math.hypot(u2 * v3 - u3 * v2, u3 * v1 - u1 * v3, u1 * v2 - u2 * v1);
-    area[t] = sum;
-  }
-  // which triangles each kind can grow on, so the rejection sampling stays quick
-  const left = [COUNT.beard, COUNT.mou, COUNT.scalp, COUNT.brow];
-  const cum = left.map((_, k) => {
-    const list = [];
-    let s = 0;
-    for (let t = 0; t < ni / 3; t += 1) {
-      let g = 0;
-      for (const [wa, wb] of [[1 / 3, 1 / 3], [0.7, 0.15], [0.15, 0.7], [0.15, 0.15]]) {
-        const wc = 1 - wa - wb;
-        g += grows[k](uv[idx[t * 3] * 2] * wa + uv[idx[t * 3 + 1] * 2] * wb + uv[idx[t * 3 + 2] * 2] * wc, uv[idx[t * 3] * 2 + 1] * wa + uv[idx[t * 3 + 1] * 2 + 1] * wb + uv[idx[t * 3 + 2] * 2 + 1] * wc) / 4;
-      }
-      if (g < 0.02) continue;
-      s += (area[t] - (t ? area[t - 1] : 0)) * g;
-      list.push([s, t]);
-    }
-    return list;
-  });
-  const order = [];
-  left.forEach((n, k) => { for (let i = 0; i < n; i += 1) order.push(k); });
-  for (let i = order.length - 1; i > 0; i -= 1) { // mixed, so the shadow can draw only the first part
-    const j = Math.floor(R() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  for (let i = 0; i < total; i += 1) {
-    const k = order[i];
-    const list = cum[k];
-    const want = R() * list[list.length - 1][0];
-    let lo = 0, hi = list.length - 1;
-    while (lo < hi) {
-      const m = (lo + hi) >> 1;
-      if (list[m][0] < want) lo = m + 1;
-      else hi = m;
-    }
-    const t = list[lo][1];
-    let wa, wb, wc;
-    for (let tries = 0; tries < 12; tries += 1) {
-      const s = Math.sqrt(R()), q = R();
-      wa = 1 - s; wb = s * (1 - q); wc = s * q;
-      const [a, b, c] = [idx[t * 3] * 2, idx[t * 3 + 1] * 2, idx[t * 3 + 2] * 2];
-      if (R() < grows[k](uv[a] * wa + uv[b] * wb + uv[c] * wc, uv[a + 1] * wa + uv[b + 1] * wb + uv[c + 1] * wc)) break;
-    }
-    for (let x = 0; x < 3; x += 1) {
-      root[i * 3 + x] = pos0[idx[t * 3] * 3 + x] * wa + pos0[idx[t * 3 + 1] * 3 + x] * wb + pos0[idx[t * 3 + 2] * 3 + x] * wc;
-      rootN[i * 3 + x] = nor0[idx[t * 3] * 3 + x] * wa + nor0[idx[t * 3 + 1] * 3 + x] * wb + nor0[idx[t * 3 + 2] * 3 + x] * wc;
-    }
-    rnd.set([R(), R(), R(), R()], i * 4);
-    kind[i] = k;
-  }
-
-  // one man's bones: the scan's points, normals and roots moved to his
+  // one man's bones: the scan's points and normals moved to his
   function* build(m) {
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), Q = new Float32Array(total * 3);
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
     const p = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0];
     for (let i = 0; i < nv; i += 1) {
       if (i % 1500 === 1499) yield;
@@ -484,13 +270,7 @@ export function createHead(THREE, src, { start } = {}) {
       const c = 1 / (Math.hypot(cx, cy, cz) || 1);
       N[j] = cx * c; N[j + 1] = cy * c; N[j + 2] = cz * c;
     }
-    for (let i = 0; i < total; i += 1) {
-      if (i % 4000 === 3999) yield;
-      p[0] = root[i * 3]; p[1] = root[i * 3 + 1]; p[2] = root[i * 3 + 2];
-      shape(p, m);
-      Q[i * 3] = p[0]; Q[i * 3 + 1] = p[1]; Q[i * 3 + 2] = p[2];
-    }
-    return { P, N, Q };
+    return { P, N };
   }
   const built = (m) => {
     const g = build(m);
@@ -500,7 +280,7 @@ export function createHead(THREE, src, { start } = {}) {
   };
 
   const geo = new THREE.BufferGeometry();
-  const dyn = (n, inst) => new (inst ? THREE.InstancedBufferAttribute : THREE.BufferAttribute)(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const dyn = (n) => new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute("position", dyn(nv));
   geo.setAttribute("normal", dyn(nv));
   geo.setAttribute("posB", dyn(nv));
@@ -508,64 +288,31 @@ export function createHead(THREE, src, { start } = {}) {
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   geo.setAttribute("ao", new THREE.BufferAttribute(ao, 1, true));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  const strip = new Float32Array((SEG + 1) * 6);
-  const si = [];
-  for (let i = 0; i <= SEG; i += 1) {
-    strip.set([i / SEG, -1, 0, i / SEG, 1, 0], i * 6);
-    if (i < SEG) si.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  }
-  const hairGeo = (count) => {
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(strip, 3));
-    g.setIndex(si);
-    g.instanceCount = count;
-    return g;
-  };
-  const hg = hairGeo(total);
-  const hs = hairGeo(Math.floor(total * 0.3)); // the shadow makes do with fewer, wider strands
-  const inst = {
-    rootO: new THREE.InstancedBufferAttribute(root, 3),
-    rootA: dyn(total, true),
-    rootB: dyn(total, true),
-    rootN: new THREE.InstancedBufferAttribute(rootN, 3),
-    aRnd: new THREE.InstancedBufferAttribute(rnd, 4),
-    aKind: new THREE.InstancedBufferAttribute(kind, 1),
-  };
-  for (const g of [hg, hs]) for (const k in inst) g.setAttribute(k, inst[k]);
-
+  const pal = () => [0, 1, 2, 3].map(() => new THREE.Vector3());
   const v4 = () => ({ value: new THREE.Vector4() });
   const rt = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: true });
   rt.depthTexture = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType);
   const U = {
     uSkin: { value: maps[0] }, uNormal: { value: maps[1] }, uSpec: { value: maps[2] }, uMask: { value: maps[3] }, uShadow: { value: rt.depthTexture },
     uWave: { value: 0 }, uOn: { value: 0 }, uLight: { value: new THREE.Matrix4() },
-    uManA: v4(), uManB: v4(), uHueA: v4(), uHueB: v4(), uLenA: v4(), uLenB: v4(), uThinA: { value: 1 }, uThinB: { value: 1 }, uSeedA: { value: 0 }, uSeedB: { value: 0 },
+    uManA: v4(), uManB: v4(), uSeedA: { value: 0 }, uSeedB: { value: 0 },
     uKeyDir: { value: new THREE.Vector3(-0.55, 0.62, 0.72).normalize() }, uKeyCol: { value: new THREE.Vector3(5.0, 4.5, 4.0) },
     uRimCol: { value: new THREE.Vector3(1, 2, 5) }, uAmb: { value: new THREE.Vector3(0.1, 0.11, 0.16) },
-    uFlash: { value: 0 }, uHeat: { value: 0.5 }, uGlow: { value: 1 }, uSway: { value: 1 }, uT: { value: 0 }, uWide: { value: 0.0066 },
+    uFlash: { value: 0 }, uHeat: { value: 0.5 }, uGlow: { value: 1 }, uFlow: { value: 0 }, uStir: { value: 0 }, uPalA: { value: pal() }, uPalB: { value: pal() },
   };
   const mk = (vs, fs, extra = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: U, ...extra });
-  const skinMat = mk(SKIN_VS, SKIN_FS, { defines: { TAPS: 16 } });
-  const hairMat = mk(HAIR_VS, HAIR_FS, { side: THREE.DoubleSide, defines: { TAPS: 5 } });
+  const skinMat = mk(SKIN_VS, SKIN_FS);
   const depthMat = mk(DEPTH_VS, DEPTH_FS, { side: THREE.DoubleSide });
-  const hairDepth = mk(HAIR_VS, DEPTH_FS, { side: THREE.DoubleSide, defines: { DEPTH: 1 } });
   const mesh = new THREE.Group();
   const body = new THREE.Mesh(geo, skinMat);
-  const hair = new THREE.Mesh(hg, hairMat);
-  mesh.add(body, hair);
+  mesh.add(body);
   const shadowScene = new THREE.Scene();
-  shadowScene.add(new THREE.Mesh(geo, depthMat), new THREE.Mesh(hs, hairDepth));
-  for (const m of [body, hair, ...shadowScene.children]) m.frustumCulled = false;
+  shadowScene.add(new THREE.Mesh(geo, depthMat));
+  for (const m of [body, ...shadowScene.children]) m.frustumCulled = false;
 
   const sun = new THREE.OrthographicCamera(-3.4, 3.4, 3.4, -3.4, 0.1, 14);
   const dir = new THREE.Vector3(), qt = new THREE.Quaternion(), clear = new THREE.Color();
 
-  const color = (m) => {
-    // hair from black through brown to white, never quite pure
-    const base = m.tone > 0.35 || m.red < 0.2 ? [0.02, 0.013, 0.009] : [0.09, 0.045, 0.02];
-    const g = Math.pow(m.grey, 1.4);
-    return base.map((c, i) => c + ([0.36, 0.345, 0.32][i] - c) * g);
-  };
   let cur = start ?? Math.floor(Math.random() * FACE_COUNT);
   let k = 0;
   let rate = 0;
@@ -574,15 +321,12 @@ export function createHead(THREE, src, { start } = {}) {
   const wear = (i, S, b) => {
     const m = men[i];
     U[`uMan${S}`].value.set(m.tone, m.red, m.age, m.mark);
-    U[`uHue${S}`].value.set(...color(m), m.age * 0.8);
-    U[`uLen${S}`].value.set(m.beard, m.mou, m.hair, m.wild);
-    U[`uThin${S}`].value = m.thin;
+    m.pal.forEach((c, j) => U[`uPal${S}`].value[j].set(...c));
     U[`uSeed${S}`].value = m.seed;
-    const [p, n, q] = S === "A" ? ["position", "normal", "rootA"] : ["posB", "norB", "rootB"];
+    const [p, n] = S === "A" ? ["position", "normal"] : ["posB", "norB"];
     geo.attributes[p].array.set(b.P);
     geo.attributes[n].array.set(b.N);
-    inst[q].array.set(b.Q);
-    geo.attributes[p].needsUpdate = geo.attributes[n].needsUpdate = inst[q].needsUpdate = true;
+    geo.attributes[p].needsUpdate = geo.attributes[n].needsUpdate = true;
   };
   const set = (ready) => {
     wear(cur, "A", ready || built(men[cur]));
@@ -631,7 +375,6 @@ export function createHead(THREE, src, { start } = {}) {
       set();
     },
     update(sec) {
-      U.uT.value += sec;
       if (making) {
         const s = making.next();
         if (s.done) {
@@ -648,12 +391,16 @@ export function createHead(THREE, src, { start } = {}) {
           set(next);
         }
       }
+      // the colours drift slowly, and run while the men change
       const e = k * k * (3 - 2 * k);
+      const stir = rate > 0 ? Math.sin(Math.PI * k) : 0;
+      U.uStir.value = stir;
+      U.uFlow.value += sec * (0.12 + 0.9 * stir);
       U.uOn.value = rate > 0 ? 1 : 0;
       U.uWave.value = -3.2 + e * 8;
     },
     dispose() {
-      for (const x of [geo, hg, hs, skinMat, hairMat, depthMat, hairDepth, rt, rt.depthTexture, ...maps]) x.dispose();
+      for (const x of [geo, skinMat, depthMat, rt, rt.depthTexture, ...maps]) x.dispose();
     },
   };
 }

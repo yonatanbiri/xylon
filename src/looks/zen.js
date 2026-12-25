@@ -6,10 +6,10 @@
 // The music, all eased so nothing flashes: the bass lifts the swell (the path widens and breaks into
 // streaks), the kicks push the crests on, the hats sparkle in the path, the pads breathe the halo, a
 // breakdown calms the sea to a mirror and a drop brings the moonlight up over a second or two. The view
-// drifts a little with the phrases. Its clip is the whole of track 18: from black, the moon rises warm and
-// large out of the sea to its place, whitening as it climbs; then, as the track goes on, it sinks slowly
-// back toward the water, warming and swelling as it nears it, its path growing long, and sets into the sea
-// as the track ends. If Zen plays on after it, the moon rises again.
+// drifts a little with the phrases. Its clip is the whole of track 18: the moon
+// stands high from the first moment and, as the track goes on, sinks slowly toward the water, warming and
+// swelling as it nears it, its path growing long, and sets into the sea as the track ends. It never rises
+// out of the sea: if Zen plays on, the scene dips to black and comes back with the moon high.
 import { threeStage, createBeat, freeScene } from "../gfx/three-stage.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
@@ -19,9 +19,8 @@ import { clipProgress } from "../core/clips.js";
 const MOON = [-0.02, 1.25]; // the moon above the horizon, in screen units (half the height = 1)
 const MOON_R = 0.062;
 const CLIP_LEN = 163; // track 18, Goa Generator: the clip is the whole track
-const RISE_END = 26; // the moonrise: the first 26 s
-const SET_FROM = 40; // the moonset: from here to the end of the track
-const RERISE = 24; // after the clip, the moon rises again over this many seconds
+const OPEN = 3; // the scene fades up from black over this many seconds
+const DIP = 2.5; // after the moonset: this long to black, then twice as long back, the moon high again
 
 const VS = /* glsl */ `
 varying vec2 vUv;
@@ -231,7 +230,7 @@ export function createZen(app) {
   let lightS = 1;
   let dropS = 0;
   let afterY = MOON[1]; // where the moon was when the clip ended (below the sea after the set)
-  let riseT = 999;
+  let afterT = 999;
   const sm = {};
   const ease = (k, v, rate, sec) => (sm[k] = sm[k] == null ? v : sm[k] + (v - sm[k]) * Math.min(1, sec * rate));
 
@@ -317,27 +316,27 @@ export function createZen(app) {
     U.uPitch.value = 0.012 * Math.sin((clock / 32) * Math.PI * 2) * drift;
     U.uRoll.value = 0.0035 * Math.sin((clock / 16) * Math.PI * 2 + 1.0) * drift;
 
-    // the clip, over the whole track: the moon rises out of the sea, then sinks back into it as the
-    // track goes on. After it, the moon rises again from where it set
+    // the clip, over the whole track: the moon starts high and sinks into the sea by its end
     const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
-    const low0 = -MOON_R * 0.35; // the moon's centre at the first light of the rise
+    const low0 = -MOON_R * 0.35; // the moon's centre as its last light goes
     const setY = -MOON_R * 1.6; // set: wholly under the sea
     const cp = clipProgress(app, "zen", "moon");
     let from = 1;
     let y;
     if (cp !== null) {
       const at = cp * CLIP_LEN;
-      from = smooth(at / (0.18 * RISE_END));
-      const rise = smooth((at - 0.04 * RISE_END) / (0.86 * RISE_END));
-      y = low0 + (MOON[1] - low0) * rise;
-      y += (setY - MOON[1]) * smooth((at - SET_FROM) / (CLIP_LEN - 4 - SET_FROM));
+      from = smooth(at / OPEN);
+      const down = Math.min(1, at / (CLIP_LEN - 4)); // moving from the start, a little slower at both ends
+      y = MOON[1] + (setY - MOON[1]) * (0.85 * down + 0.15 * smooth(down));
       afterY = y;
-      riseT = 0;
+      afterT = 0;
     } else {
-      riseT += sec;
-      y = afterY + (MOON[1] - afterY) * smooth(riseT / RERISE);
+      afterT += sec;
+      const dark = afterT >= DIP;
+      y = dark ? MOON[1] : afterY;
+      from = dark ? smooth((afterT - DIP) / (2 * DIP)) : 1 - smooth(afterT / DIP);
     }
-    // how high it stands (0 at the first light, 1 at its place): low down it is larger and warmer
+    // how high it stands (0 at the sea, 1 at its place): low down it is larger and warmer
     const h = Math.max(0, Math.min(1, (y - low0) / (MOON[1] - low0)));
     const r = MOON_R * (1.28 - 0.28 * h);
     const up = smooth((y + r) / (2 * r)); // how much of the disc is above the sea

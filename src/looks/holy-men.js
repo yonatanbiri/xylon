@@ -449,7 +449,6 @@ export function createHolyMen(app) {
     head.turn.rotation.y = Math.sin(clock * 0.3) * 0.2 * (0.4 + 0.6 * live);
     headU.uHeat.value = 0.35 + 0.5 * (L.lead || 0) * live + 0.3 * th;
     headU.uGlow.value = (0.8 + 0.2 * live + 0.12 * th) * glow;
-    headU.uSway.value = 0.4 + 1.6 * bass;
 
     // the arch: light runs up it from the feet on every kick
     if (L.beat && live > 0.5) pulseAge = 0;

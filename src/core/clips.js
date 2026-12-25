@@ -4,9 +4,8 @@
 // uses a sleeve picture: each scene is drawn from scratch by its look.
 //   Electric Universe, One Love: the sleeve's world (a red glowing disc with a dark swirling X on a mottled
 //   violet field) melting over about twenty seconds into Ember.
-//   Infinite Zen, Goa Generator: the whole track. From black, the full moon rises warm out of Zen's night
-//   sea to its place over the first 26 s, then sinks slowly back toward the water as the track goes on and
-//   sets into it at the end.
+//   Infinite Zen, Goa Generator: the whole track. The full moon stands high over Zen's night sea and
+//   sinks slowly toward the water as the track goes on, setting into it at the end.
 //   Holymen, Desert Storm: the whole track in Holy Men, the look made after their sleeve.
 //   Beyond Third Spring, No Escape: the whole track in Relic. Charm, Spiritual Chaos: the whole track in Portal.
 //   Future Prophecy, Vertigo: the whole track in Canopy, its sky opening in the sleeve's colours.
