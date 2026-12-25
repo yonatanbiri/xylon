@@ -4,17 +4,17 @@ import { spectrum } from "../../core/spectrum.js";
 // Corridor (Virtuart, "Tetragrammaton"): running down the pillared hall of a temple with no end, seen through the
 // runner's eyes. The pillars are Indian temple pillars (plinth, carved block, shafts, vase, cushion, brackets),
 // no two pairs alike and each pair the same on both sides; gods stand in their niches; sometimes they crowd
-// together, sometimes they open out. The first half of the track is night: a moon, and candles in paper bags along the
-// floor, never seen themselves; toward dawn the bags are fewer, then there are none, and the sun comes up in the
-// middle of the track and climbs through the second half, in between the pillars and across the floor.
+// together, sometimes they open out. The first half of the track is night, lit by a
+// moon and by the strings of light in the stone; the sun comes up in the middle of the track and climbs through the
+// second half, in between the pillars and across the floor.
 // The gods are a museum's sculptures turned into relief (Cleveland Museum of Art, CC0: analysis/temple-bake.py).
 // The run is a glide at one speed, whatever the music does. The music is in the lights: each kick lays a fine grid
 // of light over the pillars and the ceiling that runs away down the hall; thin strings of light set into the stone,
-// round the gods' bodies and through the coffers overhead, are lit pillar by pillar by the 24 channels, and so is
-// each paper bag.
+// round the gods' bodies and through the coffers overhead, are lit pillar by pillar by the 24 channels, and
+// warm the stone about them.
 const TAU = Math.PI * 2, H = 8, ROW = 3.1, OUTER = 6.9, TYPES = 12, AHEAD = 30, NEAR = 5;
 const GAP = 4.3, W1 = 0.098, A1 = 11.6, W2 = 0.27, A2 = 2.2; // the pillars' spacing swells and closes: 2.6 to 6 m
-const SPEED = 7.2, LONG = 232, BAGS = 32; // metres a second; the track's length; how many pairs of bags are kept track of
+const SPEED = 7.2, LONG = 232, KEPT = 32; // metres a second; the track's length; how many pairs of pillars' lights are kept
 const place = (n) => GAP * n + A1 * Math.sin(W1 * n) + A2 * Math.sin(W2 * n + 1.3);
 const which = (d) => { let n = d / GAP; for (let i = 0; i < 9; i += 1) n -= (place(n) - d) / (GAP + A1 * W1 * Math.cos(W1 * n) + A2 * W2 * Math.cos(W2 * n + 1.3)); return n; };
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -82,9 +82,9 @@ function box(g, x0, x1, y0, y1, z0, z1, along, kind, tile) {
 const empty = () => ({ P: [], N: [], O: [], W: [], X: [] });
 
 const COMMON = /* glsl */ `
-uniform float uGone, uExp, uNight, uEar[24], uWave[4], uFrom[4], uBag[${BAGS}]; uniform vec3 uEye, uSun, uSunC, uMoon, uHi, uLo; uniform mat3 uCam;
-float bag(float id) { return uBag[int(mod(id + 0.5, ${BAGS.toFixed(1)}))]; }
-vec4 clip(vec3 at) { vec3 v = (at - uEye) * uCam; float s = 1.36 * uZoom * min(uRes.x, uRes.y), w = -v.z; return vec4(v.x * s / uRes.x, v.y * s / uRes.y, 1.0011 * w - 0.2001, w); }
+uniform float uFlip, uGone, uExp, uNight, uEar[24], uWave[4], uFrom[4], uGlow[${KEPT}]; uniform vec3 uEye, uSun, uSunC, uMoon, uHi, uLo; uniform mat3 uCam;
+float glow(float id) { return uGlow[int(mod(id + 0.5, ${KEPT.toFixed(1)}))]; }
+vec4 clip(vec3 at) { at.y *= uFlip; vec3 v = (at - uEye) * uCam; float s = 1.36 * uZoom * min(uRes.x, uRes.y), w = -v.z; return vec4(v.x * s / uRes.x, v.y * s / uRes.y, 1.0011 * w - 0.2001, w); }
 float place(float n) { return ${GAP.toFixed(3)} * n + ${A1.toFixed(3)} * sin(${W1.toFixed(4)} * n) + ${A2.toFixed(3)} * sin(${W2.toFixed(4)} * n + 1.3); }
 float which(float d) { float n = d / ${GAP.toFixed(3)}; for (int i = 0; i < 5; i++) n -= (place(n) - d) / (${GAP.toFixed(3)} + ${(A1 * W1).toFixed(4)} * cos(${W1.toFixed(4)} * n) + ${(A2 * W2).toFixed(4)} * cos(${W2.toFixed(4)} * n + 1.3)); return n; }
 // the sky, its low light, a far line of hills
@@ -107,7 +107,7 @@ float girth(float y) { return 0.62 + 0.34 * smoothstep(1.0, 0.5, y) + 0.14 * smo
 float between(vec3 p, vec3 s) {
   float o = 1.0, side = sign(s.x);
   for (int i = 0; i < 3; i++) {
-    float x = i == 0 ? ${ROW} * side : i == 1 ? ${OUTER} * side : -${ROW} * side, t = (x - p.x) / s.x; if (t < 0.9) continue;
+    float x = i == 0 ? ${ROW} * side : i == 1 ? ${OUTER} * side : -${ROW} * side, t = (x - p.x) / s.x; if (t < 0.9 || (uFlip < 0.0 && i == 2)) continue;
     vec3 c = p + s * t; float n = which(uGone - c.z), d = abs(uGone - c.z - place(floor(n + 0.5))), r = i == 1 ? 0.44 : girth(c.y), soft = 0.012 + 0.012 * t;
     o *= smoothstep(r - soft, r + soft, d) * smoothstep(soft, -soft, c.y - (i == 1 ? 6.55 : 7.75)) * (i == 1 ? smoothstep(-soft, soft, c.y - 1.0) : 1.0);
     if (o < 0.004) return 0.0;
@@ -121,13 +121,11 @@ vec3 lit(vec3 base, vec3 p, vec3 n, vec3 g, float ao, float gloss) {
   vec3 air = mix(uLo, uHi, 0.45); c += air * ao * (open * (0.30 + 0.5 * abs(n.x)) + 0.12 * max(n.y, 0.0)) * 0.85;
   if (uSun.y > -0.02) { float nl = max(dot(n, uSun), 0.0) * smoothstep(-0.02, 0.2, dot(g, uSun)); vec3 l = uSunC; if (nl > 0.0) { float s = between(p, uSun); vec3 h = normalize(uSun + V); c += l * nl * s * mix(0.55, 1.0, ao); c += l * s * gloss * pow(max(dot(n, h), 0.0), 40.0); }
     c += l * vec3(0.95, 0.72, 0.5) * uSun.y * ao * (0.10 + 0.13 * max(-n.y, 0.0) + 0.10 * max(-n.x * sign(uSun.x) * -1.0, 0.0)) * smoothstep(9.0, 0.0, p.y * 0.6); } // sun off the floor, back up
-  if (uNight > 0.01) { vec3 m = normalize(uMoon); float nl = max(dot(n, m), 0.0) * smoothstep(-0.02, 0.2, dot(g, m)); if (nl > 0.0) { float s = between(p, m); c += vec3(0.27, 0.36, 0.52) * uNight * nl * s; c += vec3(0.27, 0.36, 0.52) * uNight * s * gloss * pow(max(dot(n, normalize(m + V)), 0.0), 40.0); } }
-  // the candles in their paper bags, one before every pillar: a soft low light
-  float k = floor(which(uGone - p.z));
-  for (int i = 0; i < 4; i++) {
-    float id = k + float(i / 2), sd = i % 2 == 0 ? 1.0 : -1.0; vec3 l = vec3(sd * 1.86, 0.24, uGone - place(id)) - p; float d2 = dot(l, l), on = bag(id); if (on <= 0.0) continue; l /= sqrt(d2);
-vec3 e = vec3(1.0, 0.46, 0.15) * 0.72 * on / (0.30 + d2 * (1.0 + 0.06 * d2)); c += e * (max(dot(n, l), 0.0) * smoothstep(-0.05, 0.2, dot(g, l)) * mix(0.5, 1.0, ao) + 0.05 * ao); c += e * gloss * 0.5 * pow(max(dot(n, normalize(l + V)), 0.0), 40.0);
-  }
+  if (uNight > 0.01) { vec3 m = normalize(uMoon); float nl = max(dot(n, m), 0.0) * smoothstep(-0.02, 0.2, dot(g, m)); if (nl > 0.0) { float s = between(p, m); c += vec3(0.36, 0.47, 0.66) * uNight * nl * s; c += vec3(0.27, 0.36, 0.52) * uNight * s * gloss * pow(max(dot(n, normalize(m + V)), 0.0), 40.0); } }
+  // the strings' own light on the stone round them, brighter and dimmer with the pillar it comes from
+  float nn = which(uGone - p.z), k = floor(nn), near_ = nn - k, warm = mix(glow(k), glow(k + 1.0), smoothstep(0.0, 1.0, near_)); vec3 l = vec3(sign(p.x) * ${ROW} - p.x, 2.6 - p.y, 0.0); float d2 = dot(l, l); l /= sqrt(d2 + 1e-4);
+  float by = abs(p.x) < 2.3 || p.y > 7.9 ? 0.35 + 0.65 * max(dot(n, l), 0.0) : 0.55 + 0.45 * max(-n.x * sign(p.x), 0.0); // the floor and ceiling are lit from the pillars, the pillars from each other
+  c += vec3(1.0, 0.50, 0.17) * warm * uNight * by * mix(0.25, 1.0, ao * ao) * 0.062 / (1.0 + 0.045 * d2);
   return base * c;
 }
 vec3 haze(vec3 c, vec3 p) { float d = length(p - uEye), f = 1.0 - exp(-pow(d / 78.0, 1.7)); return mix(c, mix(uLo, uHi, 0.35) * 0.62 + uSunC * 0.012, f); }
@@ -176,7 +174,7 @@ vec2 carve(int kind, vec2 uv, vec2 w, float seed) {
 }
 void main() {
   int kind = int(vI.z + 0.5); vec3 g = normalize(vN); if (dot(g, uEye - vP) < 0.0) g = -g; float seed = vI.x; vec2 uv = vO.xy; uv = vO.yz;
-  float dist = length(vP - uEye), px = max(dist * 1.15 / min(uRes.x, uRes.y), 1e-4), far = smoothstep(70.0, 30.0, dist), d = uGone - vP.z;
+  float dist = length(vP - uEye), px = max(dist * 1.15 / min(uRes.x, uRes.y), 1e-4), far = smoothstep(70.0, 30.0, uFlip < 0.0 ? dist * 1.8 : dist), d = uGone - vP.z;
   vec3 T = normalize(abs(g.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), g)), B = cross(g, T); if (dot(dFdx(vP), T) * dFdx(vO.y) + dot(dFdy(vP), T) * dFdy(vO.y) < 0.0) T = -T; if (B.y < 0.0) B = -B;
   vec2 h = carve(kind, uv, vW, seed); vec3 n = g; float ao = 1.0, tone = 1.0; float e = max(0.004, px), fig = 0.0, body = 0.0;
   if (far > 0.0) { float hx = carve(kind, uv + vec2(e / vW.x, 0.0), vW, seed).x, hy = carve(kind, uv + vec2(0.0, e / vW.y), vW, seed).x; vec2 s = clamp(vec2(hx - h.x, hy - h.x) / e, -2.0, 2.0) * far; n = normalize(g - T * s.x - B * s.y); ao = mix(1.0, 0.62 + 12.0 * clamp(h.x, 0.0, 0.032), far * (kind == 0 ? 0.0 : 1.0)); }
@@ -221,27 +219,29 @@ void main() {
   gl_FragColor = vec4(show(haze(col, vP)), 1.0);
 }`;
 const FLOOR_FS = /* glsl */ `
-varying vec3 vP;
-void main() {
-  float d = uGone - vP.z, dist = length(vP - uEye), px = dist * 1.15 / min(uRes.x, uRes.y); vec3 V = normalize(vP - uEye); px /= max(0.12, -V.y);
-  // flagstones, laid in rows of uneven stones; a dark band along each row of pillars
-  vec2 q = vec2(vP.x + 40.0, d); float row = floor(q.y / 0.92), r0 = hash11(row * 1.7 + 0.3), wd = 0.9 + 0.7 * r0, x = q.x / wd + r0 * 5.0, col_ = floor(x), jx = min(fract(x), 1.0 - fract(x)) * wd, jy = min(fract(q.y / 0.92), 1.0 - fract(q.y / 0.92)) * 0.92;
-  float wob = (noise2(q * 5.0) - 0.5) * 0.02, joint = min(jx, jy) + wob, id = hash21(vec2(col_, row)), crack = smoothstep(0.0, 0.012 + px * 0.6, joint - 0.004);
-  vec2 st = vec2(vP.x, -mod(d, 64.0)) * 0.55 + id * 3.0; vec3 tex = texture2D(uStone, st).rgb, tn = texture2D(uStoneN, st).rgb * 2.0 - 1.0; float near = smoothstep(26.0, 6.0, dist);
-  vec3 n = normalize(vec3(tn.x * 0.30 * near + (id - 0.5) * 0.02, 1.0, tn.y * 0.30 * near + (hash11(id * 77.0) - 0.5) * 0.02));
-  float band = smoothstep(0.02 + px, 0.0, abs(abs(vP.x) - 1.55) - 0.09);
-  tex = mix(tex, vec3(dot(tex, vec3(0.33))), 0.5); vec3 base = tex * tex * vec3(2.2, 2.05, 1.85) * (0.62 + 0.6 * id) * mix(0.35, 1.0, crack); base = mix(base, base * vec3(0.30, 0.28, 0.30), band * 0.85);
-  float nn = which(d), foot = length(vec2(abs(abs(vP.x) - ${ROW}), d - place(floor(nn + 0.5)))), ao = 0.4 + 0.6 * smoothstep(0.9, 2.1, foot);
-  vec3 c = lit(base, vP, n, vec3(0.0, 1.0, 0.0), ao, 0.0);
-  // worn smooth by feet: it gives back the pillars, their lamps, the grid of light and the sky between them
-  vec3 R = reflect(V, normalize(vec3(n.x * 0.25, 1.0, n.z * 0.35))); float fres = 0.05 + 0.75 * pow(1.0 - max(R.y, 0.0), 5.0), side = R.x < 0.0 ? -1.0 : 1.0, t = max(0.0, (${ROW} * side - 0.6 * side - vP.x) / (side * max(abs(R.x), 0.012))); vec3 back;
-  vec3 hit = vP + R * min(t, 150.0); float hd = uGone - hit.z, k = floor(which(hd) + 0.5), off_ = abs(hd - place(k)), blur = 0.03 + 0.02 * t;
-  vec3 out_ = R.y * (t * 2.2) > 6.5 ? uLo * 0.05 : mix(uLo, uHi, 0.3) * 0.75; float on = smoothstep(blur, -blur, off_ - girth(hit.y)) * step(hit.y, 8.0); float ed, w = wave(hd, ed);
-  vec3 lampc = vec3(1.0, 0.45, 0.13) * 0.55 * exp(-abs(hit.y - 0.5) * 1.3) * bag(k); vec3 stone = vec3(0.20, 0.17, 0.13) * (mix(uLo, uHi, 0.4) * 0.6 + lampc * 1.8 + uSunC * 0.05 * smoothstep(0.0, 0.3, uSun.y)) + mix(AMBER, GOLD, 0.5) * (0.10 * w + 0.16 * ed) / uExp * smoothstep(8.0, 6.0, hit.y);
-  back = mix(out_, stone, on); back = mix(back, mix(uLo, uHi, 0.35) * 0.5, 1.0 - exp(-pow((dist + t) / 78.0, 1.7)));
-  float shine = fres * mix(0.55, 1.0, smoothstep(0.35, 0.7, noise2(q * 0.9))) * crack * (0.45 + 0.55 * smoothstep(3.2, 1.2, abs(vP.x)));
-  c = mix(c, back, sat(shine));
-  gl_FragColor = vec4(show(haze(c, vP)), 1.0);
+varying vec3 vP; uniform sampler2D uMirror;
+float vein(vec2 p, float w) { float n = fbm2(p) - 0.5; return smoothstep(w, 0.0, abs(n)); }
+void main() { // one unbroken sheet of dark marble, polished until it is a mirror
+  float d = uGone - vP.z, dist = length(vP - uEye), px = dist * 1.15 / min(uRes.x, uRes.y); vec3 V = normalize(vP - uEye); float py = px / max(0.05, -V.y);
+  vec2 q = vec2(vP.x, d), g_ = mat2(0.82, 0.57, -0.57, 0.82) * q, bend = vec2(noise2(q * 0.3 + 3.0), noise2(q * 0.3 + 9.0)) * 0.9; /* veins that all run one way, as they do in a slab */ float calm = smoothstep(30.0, 8.0, dist);
+  float cloud = fbm2(q * 0.45 + bend), v1 = vein(g_ * vec2(0.85, 0.13) + bend, 0.012 + py * 0.3), v2 = vein(g_ * vec2(2.3, 0.42) + bend * 1.6 + 20.0, 0.010 + py * 0.8) * calm;
+  vec3 base = mix(vec3(0.050, 0.046, 0.050), vec3(0.150, 0.132, 0.120), cloud * cloud * 1.5) + vec3(0.34, 0.30, 0.25) * (0.26 * v1 * (0.3 + cloud) + 0.08 * v2);
+  float nn = which(d), foot = length(vec2(abs(abs(vP.x) - ${ROW}), d - place(floor(nn + 0.5)))), ao = 0.35 + 0.65 * smoothstep(0.9, 2.2, foot);
+  vec3 c = lit(base, vP, vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), ao, 0.0);
+  // the grid laid on it: even lines, and lights that stream along them, each line with a channel of its own
+  float edge, w = wave(d, edge), cell = 0.44, lane = floor(vP.x / cell + 0.5), row = floor(d / cell + 0.5), lx = abs(vP.x - lane * cell), lz = abs(d - row * cell);
+  float ex = uEar[int(mod(abs(lane) * 5.0 + 1.0, 24.0))], ez = uEar[int(mod(row * 7.0 + 3.0, 24.0))], h1 = hash11(lane * 3.7 + 0.5), h2 = hash11(row * 1.3 + 0.7), away = h1 > 0.35 ? 1.0 : -1.0;
+  float f1 = fract(away * d / (9.0 + 8.0 * h1) - uTime * (1.1 + 0.8 * h1) + h1 * 7.0), f2 = fract((h2 > 0.5 ? 1.0 : -1.0) * vP.x / 7.0 - uTime * (0.45 + 0.4 * h2) + h2 * 9.0);
+  float s1 = pow(f1, 7.0) * smoothstep(1.0, 0.985, f1), s2 = pow(f2, 9.0) * smoothstep(1.0, 0.975, f2) * step(0.62, h2);
+  float g1 = line(lx, 0.0030, px), g2 = line(lz, 0.0030, py) * smoothstep(0.30, 0.08, py), halo1 = exp(-lx * lx / 0.0011), halo2 = exp(-lz * lz / 0.0011) * smoothstep(0.12, 0.03, py), fade = smoothstep(120.0, 25.0, dist), live = 0.25 + 0.75 * uLive;
+  float fine = max(line(abs(fract(vP.x / 0.11 + 0.5) - 0.5) * 0.11, 0.0011, px), line(abs(fract(d / 0.11 + 0.5) - 0.5) * 0.11, 0.0011, py)) * smoothstep(12.0, 4.0, dist);
+  float p1 = s1 * (0.30 + 1.5 * ex), p2 = s2 * (0.20 + 1.1 * ez), still_ = 0.045 + 0.16 * w + 0.60 * edge;
+  vec3 hot = vec3(1.0, 0.86, 0.55), lum = mix(AMBER, GOLD, 0.6) * max(g1, g2) * still_ + mix(GOLD, hot, sat(s1)) * (g1 + 0.10 * halo1) * p1 * 1.25 + mix(GOLD, hot, 0.4) * (g2 + 0.10 * halo2) * p2 + AMBER * fine * 0.16 * w;
+  c += lum * live * fade / uExp * 1.5;
+  // what it gives back
+  vec2 at = gl_FragCoord.xy / uRes + (vec2(noise2(q * 1.1), noise2(q * 1.1 + 31.0)) - 0.5) * 0.0015 * calm; float fres = pow(1.0 - max(-V.y, 0.0), 4.0), k = mix(0.46, 0.90, fres) * (0.90 + 0.10 * cloud);
+  vec3 back = pow(textureLod(uMirror, at, 0.2).rgb, vec3(2.2)) * 0.88 + pow(textureLod(uMirror, at, 2.4).rgb, vec3(2.2)) * 0.20, own_ = pow(show(haze(c, vP)), vec3(2.2));
+  gl_FragColor = vec4(pow(own_ * (1.0 - 0.72 * k) + back * k, vec3(0.4545)), 1.0);
 }`;
 const ROOF_FS = /* glsl */ `
 varying vec3 vP;
@@ -264,27 +264,6 @@ void main() { // coffers, a lotus in each
   col += lum * live / uExp * 1.5;
   gl_FragColor = vec4(show(haze(col, vP)), 1.0);
 }`;
-// a paper bag, open at the top, folded flat once: the candle in it is only a warmth in the paper
-const BAG_VS = /* glsl */ `
-attribute vec4 aAt; attribute vec2 aQ; varying vec3 vP, vL; varying vec2 vQ; flat varying float vS, vOn;
-void main() { float a = (aAt.z - 0.5) * 0.9 * aAt.y, c = cos(a), s = sin(a), k = 0.92 + 0.16 * fract(aAt.z * 7.3); vL = position; vec3 p = position * k; p.xz = mat2(c, -s, s, c) * p.xz; vP = p + vec3(aAt.y * 1.86, 0.004, aAt.x); vQ = aQ; vS = aAt.z + aAt.y; vOn = aAt.w; gl_Position = clip(vP); }`;
-const BAG_FS = /* glsl */ `
-varying vec3 vP, vL; varying vec2 vQ; flat varying float vS, vOn;
-void main() {
-  float side = floor(vQ.x), u = fract(vQ.x) - 0.5, y = vQ.y, teeth = 0.985 - 0.018 * abs(fract(vQ.x * 11.0) - 0.5) * 2.0; if (y > teeth) discard;
-  vec3 d = vL - vec3(0.0, 0.085, 0.0); float r2 = dot(d, d), glow = 0.030 / (0.016 + r2); // how near the paper is to the flame behind it
-  float fibre = 0.86 + 0.20 * noise2(vec2(vQ.x * 26.0, y * 34.0) + vS * 9.0) + 0.12 * (noise2(vec2(vQ.x * 90.0, y * 12.0)) - 0.5), wrinkle = noise2(vec2(vQ.x * 3.0 + vS * 5.0, y * 4.0));
-  float crease = smoothstep(0.018, 0.0, abs(abs(u) - 0.5)) * 0.35 + (mod(side, 2.0) > 0.5 ? smoothstep(0.02, 0.0, abs(u)) * 0.22 : 0.0) + smoothstep(0.008, 0.0, abs(y - 0.30)) * 0.18 + smoothstep(0.006, 0.0, abs(y - 0.66)) * 0.10, foot = smoothstep(0.0, 0.10, y);
-  float t = glow * fibre * (0.80 + 0.35 * wrinkle) * (1.0 - crease) * mix(0.45, 1.0, foot), inside = gl_FrontFacing ? 1.0 : 1.35;
-  vec3 c = mix(vec3(0.62, 0.17, 0.025), vec3(1.0, 0.60, 0.24), smoothstep(0.15, 1.15, t)) * t * 0.62 * inside * vOn;
-  c += vec3(0.42, 0.30, 0.19) * mix(uLo, uHi, 0.4) * 0.5 * (1.0 - 0.5 * crease);
-  gl_FragColor = vec4(show(haze(c, vP)), 1.0);
-}`;
-function paperBag() { // four sides, the two narrow ones folded in a little; bowed by the air in it
-  const P = [], Q = [], X = [], W = 0.12, D = 0.075, HH = 0.34, C = 6, R = 8, side = [[-W, D, W, D], [W, D, W, -D], [W, -D, -W, -D], [-W, -D, -W, D]];
-  side.forEach(([x0, z0, x1, z1], k) => { const n0 = P.length / 3; for (let j = 0; j <= R; j += 1) for (let i = 0; i <= C; i += 1) { const u = i / C, t = j / R, b = Math.sin(Math.PI * u) * (k % 2 ? -0.016 * t : 0.010 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.1))), nx = (z0 - z1) / Math.hypot(x1 - x0, z1 - z0), nz = (x1 - x0) / Math.hypot(x1 - x0, z1 - z0), l = 1 + 0.03 * t; P.push((mix(x0, x1, u) - nx * b) * l, t * HH + 0.004 * Math.sin(u * 9 + k * 2) * t, (mix(z0, z1, u) + nz * b) * l); Q.push(k + Math.min(0.9999, u), t); if (i < C && j < R) { const q = n0 + j * (C + 1) + i; X.push(q, q + 1, q + C + 1, q + 1, q + C + 2, q + C + 1); } } });
-  return { P, Q, X };
-}
 
 // the sky by the sun's height (degrees): overhead, low, the sun's own light, how wide the eye is open
 const DAY = [
@@ -301,36 +280,33 @@ export default {
   build(THREE, scene, U, state) {
     const at = (f) => new URL(`../../../data/temple/${f}`, import.meta.url).href;
     const pic = (f, wrap) => new THREE.TextureLoader().loadAsync(at(f)).then((t) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = 8; return t; });
-    const v3 = () => ({ value: new THREE.Vector3() }), own = { uGone: { value: 0 }, uExp: { value: 1 }, uNight: { value: 1 }, uEar: { value: new Array(24).fill(0) }, uWave: { value: [9, 9, 9, 9] }, uFrom: { value: [0, 0, 0, 0] }, uBag: { value: new Array(BAGS).fill(0) }, uEye: v3(), uSun: v3(), uSunC: v3(), uMoon: v3(), uHi: v3(), uLo: v3(), uCam: { value: new THREE.Matrix3() }, uStone: { value: null }, uStoneN: { value: null }, uGods: { value: null }, uDeep: { value: null } };
+    const v3 = () => ({ value: new THREE.Vector3() }), own = { uFlip: { value: 1 }, uMirror: { value: null }, uGone: { value: 0 }, uExp: { value: 1 }, uNight: { value: 1 }, uEar: { value: new Array(24).fill(0) }, uWave: { value: [9, 9, 9, 9] }, uFrom: { value: [0, 0, 0, 0] }, uGlow: { value: new Array(KEPT).fill(0) }, uEye: v3(), uSun: v3(), uSunC: v3(), uMoon: v3(), uHi: v3(), uLo: v3(), uCam: { value: new THREE.Matrix3() }, uStone: { value: null }, uStoneN: { value: null }, uGods: { value: null }, uDeep: { value: null } };
     own.uMoon.value.set(-0.72, 0.42, -0.62).normalize();
-    Object.assign(state, { own, hi: new Float32Array(24).fill(0.3), lo: new Float32Array(24), m: new THREE.Matrix4(), e: new THREE.Euler(0, 0, 0, "YXZ"), sets: [] });
+    Object.assign(state, { own, hi: new Float32Array(24).fill(0.3), lo: new Float32Array(24), scene, eye: new THREE.Camera() });
     const pause = () => new Promise((r) => setTimeout(r, 0)), uniforms = { ...U, ...own }, HEAD = PRELUDE.replace("varying vec2 vUv;", "");
     const attr = (g, d) => { for (const [k, a, n] of [["position", d.P, 3], ["normal", d.N, 3], ["aO", d.O, 4], ["aW", d.W, 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(d.X), 1)); return g; };
     const mat = (x, fs, vs = VERT, def = {}) => new THREE.ShaderMaterial({ uniforms: { ...uniforms, uRowX: { value: x } }, defines: def, vertexShader: `${HEAD}${COMMON}uniform float uRowX;\n${vs}`, fragmentShader: `${HEAD}${COMMON}${FRAG}${fs}`, side: THREE.DoubleSide });
     const put = (g, m, order = 1) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; scene.add(o); return o; };
-    const many = (data, m, max) => { const g = attr(new THREE.InstancedBufferGeometry(), data), a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aAt", a); g.instanceCount = 0; put(g, m); return { g, a, n: 0 }; };
+    const many = (data, m, max, order = 1) => { const g = attr(new THREE.InstancedBufferGeometry(), data), a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aAt", a); g.instanceCount = 0; put(g, m, order); return { g, a, n: 0 }; };
     (async () => {
       const pics = Promise.all([pic("stone.jpg", 1), pic("stone-n.jpg", 1), pic("relief.jpg"), pic("depth.jpg")]);
       const inner = mat(ROW, STONE_FS, VERT, { STRINGS: 1 }), outer = mat(OUTER, STONE_FS), mid = mat(0, STONE_FS, VERT, { STRINGS: 1, BEAM: 1 });
       state.near = []; state.far = [];
-      for (let k = 0; k < TYPES; k += 1) { const c = courses(k); state.near.push(many(lathe(c, 96, 1), inner, NEAR * 2 + 4)); await pause(); state.far.push(many(lathe(c, 32, 0.5), inner, AHEAD * 2)); await pause(); }
-      state.outer = many(lathe(plain(), 32, 0.6), outer, AHEAD * 2 + 8);
+      for (let k = 0; k < TYPES; k += 1) { const c = courses(k); state.near.push(many(lathe(c, 96, 1), inner, NEAR * 2 + 4)); await pause(); state.far.push(many(lathe(c, 32, 0.5), inner, AHEAD * 2, 2)); await pause(); }
+      state.outer = many(lathe(plain(), 32, 0.6), outer, AHEAD * 2 + 8, 4);
       const cross = empty(); box(cross, -7.2, 7.2, H, H + 0.34, -0.42, 0.42, false, 7, 0.72); box(cross, -7.2, 7.2, H + 0.34, H + 0.52, -0.5, 0.5, false, 3, 0.18); box(cross, -7.2, 7.2, H + 0.52, H + 0.95, -0.46, 0.46, false, 4, 0.5);
-      state.cross = many(cross, mid, AHEAD + 4);
+      state.cross = many(cross, mid, AHEAD + 4, 3);
       const long = empty(); for (const s of [-1, 1]) { const x = s * ROW; box(long, x - 0.42, x + 0.42, H, H + 0.34, -165, 12, true, 7, 0.75); box(long, x - 0.5, x + 0.5, H + 0.34, H + 0.52, -165, 12, true, 3, 0.1875); box(long, x - 0.46, x + 0.46, H + 0.52, H + 0.95, -165, 12, true, 4, 0.5); const y = s * OUTER; box(long, y - 0.35, y + 0.35, 6.6, 7.2, -165, 12, true, 7, 0.75); box(long, y - 0.45, y + 0.45, 7.2, H + 0.95, -165, 12, true, 4, 0.5); box(long, y - 0.3, y + 0.3, 0, 0.88, -165, 12, true, 6, 1); box(long, y - 0.38, y + 0.38, 0.88, 1.0, -165, 12, true, 3, 0.125); }
-      const l = many(long, mid, 1); l.a.setXYZW(0, 0, 1, 0.37, 1); l.g.instanceCount = 1; l.a.needsUpdate = true;
+      const l = many(long, mid, 1, 3); l.a.setXYZW(0, 0, 1, 0.37, 1); l.g.instanceCount = 1; l.a.needsUpdate = true;
       const flatVS = "varying vec3 vP; void main() { vP = position; gl_Position = clip(position); }", plane = (y, w) => { const g = new THREE.PlaneGeometry(w, 177, 1, 60); g.rotateX(-Math.PI / 2); g.translate(0, y, -76.5); return g; };
-      put(plane(0, 14), mat(0, FLOOR_FS, flatVS)); put(plane(H + 0.95, 14.6), mat(0, ROOF_FS, flatVS));
-      const skyM = mat(0, "varying vec2 vS; void main() { vec3 d = normalize(uCam * vec3(vS, -1.0)), c = sky(d); if (d.z < 0.0) { vec3 q = uEye - d / d.z * 120.0; if (abs(q.x) < 7.5 && q.y < 9.5) c = haze(c, q - vec3(0.0, 0.0, 200.0)); } gl_FragColor = vec4(show(c), 1.0); }", "varying vec2 vS; void main() { vS = position.xy * uRes / (1.36 * uZoom * min(uRes.x, uRes.y)); gl_Position = vec4(position.xy, 0.0, 1.0); }"); skyM.depthTest = skyM.depthWrite = false; put(new THREE.PlaneGeometry(2, 2), skyM, 0.5);
-      { // the paper bags
-        const g = new THREE.InstancedBufferGeometry(), b = paperBag(), a = new THREE.InstancedBufferAttribute(new Float32Array((AHEAD * 2 + 4) * 4), 4); a.setUsage(THREE.DynamicDrawUsage);
-        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(b.P), 3)); g.setAttribute("aQ", new THREE.BufferAttribute(new Float32Array(b.Q), 2)); g.setIndex(b.X); g.setAttribute("aAt", a); g.instanceCount = 0; put(g, mat(0, BAG_FS, BAG_VS)); state.bags = { g, a, n: 0 };
-      }
+      state.floor = put(plane(0, 14), mat(0, FLOOR_FS, flatVS), 5);
+      state.mirror = new THREE.WebGLRenderTarget(4, 4, { samples: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); put(plane(H + 0.95, 14.6), mat(0, ROOF_FS, flatVS), 5);
+      const skyM = mat(0, "varying vec2 vS; void main() { vec3 d = normalize(uCam * vec3(vS, -1.0)); d.y *= uFlip; vec3 c = sky(d); if (d.z < 0.0) { vec3 q = uEye - d / d.z * 120.0; if (abs(q.x) < 7.5 && q.y < 9.5) c = haze(c, q - vec3(0.0, 0.0, 200.0)); } gl_FragColor = vec4(show(c), 1.0); }", "varying vec2 vS; void main() { vS = position.xy * uRes / (1.36 * uZoom * min(uRes.x, uRes.y)); gl_Position = vec4(position.xy, 0.999999, 1.0); }"); skyM.depthWrite = false; put(new THREE.PlaneGeometry(2, 2), skyM, 6);
       [own.uStone.value, own.uStoneN.value, own.uGods.value, own.uDeep.value] = await pics;
       state.ready = true;
     })().catch((e) => console.error("corridor", e));
   },
-  frame(_, U, L, sec, state) {
+  frame(_, U, L, sec, state, renderer) {
     const own = state.own; if (!own || !state.ready) return;
     const live = U.uLive.value, prog = U.uProg.value, ear = own.uEar.value;
     for (let b = 0; b < 24; b += 1) { // each channel against its own last few seconds
@@ -340,33 +316,34 @@ export default {
       ear[b] += (goal - ear[b]) * (1 - Math.exp(-sec / (goal > ear[b] ? 0.06 : 0.25)));
     }
     // the run: one speed, on its own clock; the music never touches it
-    if (state.last === undefined || Math.abs(prog - state.last) > 0.01) { state.gone = 90 + prog * LONG * SPEED; own.uWave.value.fill(9); const at = (p) => which(90 + p * LONG * SPEED); state.dawn = [at(0.34), at(0.462)]; }
+    if (state.last === undefined || Math.abs(prog - state.last) > 0.01) { state.gone = 90 + prog * LONG * SPEED; own.uWave.value.fill(9); }
     state.last = prog; state.gone += Math.min(sec, 0.1) * SPEED * live; state.go = (state.go || 0) + Math.min(sec, 0.1) * (0.25 + 0.75 * live);
     const gone = state.gone, n = which(gone), t = state.go; own.uGone.value = gone;
     const w = own.uWave.value; for (let i = 0; i < 4; i += 1) w[i] += sec;
     if (L.beat && live > 0.5) { state.next = ((state.next ?? -1) + 1) % 4; w[state.next] = 0; own.uFrom.value[state.next] = gone; }
-    own.uEye.value.set(0.22 * Math.sin((t * TAU) / 19), 1.78 + 0.025 * Math.sin((t * TAU) / 7.3), 0);
-    state.e.set(0.13 + 0.035 * Math.sin((t * TAU) / 23), 0.05 * Math.sin((t * TAU) / 29), 0.012 * Math.sin((t * TAU) / 13)); own.uCam.value.setFromMatrix4(state.m.makeRotationFromEuler(state.e));
+    own.uEye.value.set(0, 1.78 + 0.015 * Math.sin((t * TAU) / 7.3), 0); own.uCam.value.identity(); // straight ahead, at the far end of the hall
     // the hour: night for half the track, the sun on the horizon at its middle, then up
     const el = prog < 0.5 ? -16 * clamp((0.5 - prog) / 0.19) : 46 * ((prog - 0.5) / 0.5) ** 1.12, i = Math.max(0, Math.min(DAY.length - 2, DAY.findIndex((d) => d[0] > el) - 1)), A = DAY[i], B = DAY[i + 1], f = clamp((el - A[0]) / (B[0] - A[0])), a = (el * Math.PI) / 180;
     own.uHi.value.set(...A[1].map((v, k) => mix(v, B[1][k], f))); own.uLo.value.set(...A[2].map((v, k) => mix(v, B[2][k], f))); own.uSunC.value.set(...A[3].map((v, k) => mix(v, B[3][k], f))); own.uExp.value = mix(A[4], B[4], f);
     own.uSun.value.set(Math.cos(a) * 0.80, Math.sin(a), -Math.cos(a) * 0.60); own.uNight.value = 1 - ss(-9, 1, el);
     // which pillars stand where
-    for (const s of [...state.near, ...state.far, state.outer, state.cross, state.bags]) s.n = 0;
+    for (const s of [...state.near, ...state.far, state.outer, state.cross]) s.n = 0;
     const first = Math.floor(n) - 1;
-    for (let k = first + AHEAD; k >= first; k -= 1) {
+    for (let k = first; k <= first + AHEAD; k += 1) { // the nearest first, so what they hide is never worked out
       const z = gone - place(k); let ty = Math.floor(rnd(k, 1) * TYPES); if (ty === Math.floor(rnd(k - 1, 1) * TYPES)) ty = (ty + 5) % TYPES;
       const set = (k - first < NEAR ? state.near : state.far)[ty], seed = rnd(k, 2), size = 0.9 + 0.2 * rnd(k, 3);
-      // its bag: there or not (fewer and fewer toward dawn), and how bright, by its own channel and the kick's light going by
-      let glow = 0; if (rnd(k, 9) > (k - state.dawn[0]) / (state.dawn[1] - state.dawn[0])) {
-        const ch = ear[(((k * 5) % 24) + 24) % 24]; let pass = 0; for (let i = 0; i < 4; i += 1) { const o = place(k) - own.uFrom.value[i] - 3 - w[i] * 34; pass += Math.exp((-o * o) / 14) * Math.exp(-w[i] * 0.6) * ss(0, 0.2, w[i]); }
-        const f = 1 + 0.05 * Math.sin(U.uTime.value * 5.1 + k * 2.3) * Math.sin(U.uTime.value * 3.3 + k * 5.1); glow = f * (0.62 + live * (0.75 * ch * ch + 0.5 * Math.min(1, pass)));
-      }
-      own.uBag.value[((k % BAGS) + BAGS) % BAGS] = glow;
-      for (const s of [-1, 1]) { set.a.setXYZW(set.n++, z, s, seed, size); state.outer.a.setXYZW(state.outer.n++, z, s, seed, 1); if (glow > 0) state.bags.a.setXYZW(state.bags.n++, z, s, seed, glow); }
+      // how much light its strings give: its own channel, and the kick's light going by
+      const ch = ear[(((k * 5) % 24) + 24) % 24]; let pass = 0; for (let i = 0; i < 4; i += 1) { const o = place(k) - own.uFrom.value[i] - 3 - w[i] * 34; pass += Math.exp((-o * o) / 14) * Math.exp(-w[i] * 0.6) * ss(0, 0.2, w[i]); }
+      own.uGlow.value[((k % KEPT) + KEPT) % KEPT] = 0.35 + live * (0.9 * ch * ch + 1.3 * Math.min(1, pass));
+      for (const s of [-1, 1]) { set.a.setXYZW(set.n++, z, s, seed, size); state.outer.a.setXYZW(state.outer.n++, z, s, seed, 1); }
       state.cross.a.setXYZW(state.cross.n++, z, 1, seed, 1);
     }
-    for (const s of [...state.near, ...state.far, state.outer, state.cross, state.bags]) { s.g.instanceCount = s.n; if (s.n) s.a.needsUpdate = true; }
+    for (const s of [...state.near, ...state.far, state.outer, state.cross]) { s.g.instanceCount = s.n; if (s.n) s.a.needsUpdate = true; }
+    // the hall upside down, for the polished floor to give back (half size; the eye is level, so it lands where it should)
+    const R = U.uRes.value, full = [R.x, R.y], mw = Math.max(2, Math.round(R.x / 2)), mh = Math.max(2, Math.round(R.y / 2)), was = renderer.getRenderTarget(), auto = renderer.autoClear;
+    if (state.mirror.width !== mw || state.mirror.height !== mh) { state.mirror.setSize(mw, mh); state.mirror.scissorTest = true; state.mirror.scissor.set(0, 0, mw, Math.ceil(mh / 2) + 4); } // only what lies under the horizon is ever seen
+    own.uMirror.value = null; state.floor.visible = false; own.uFlip.value = -1; R.set(mw, mh); renderer.autoClear = true; renderer.setRenderTarget(state.mirror); renderer.render(state.scene, state.eye);
+    renderer.setRenderTarget(was); renderer.autoClear = auto; R.set(...full); own.uFlip.value = 1; state.floor.visible = true; own.uMirror.value = state.mirror.texture;
   },
   fs: /* glsl */ `vec3 scene(vec2 p) { return vec3(0.0); }`,
 };
