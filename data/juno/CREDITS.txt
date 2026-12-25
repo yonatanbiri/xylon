@@ -1,0 +1,4 @@
+Juno's faces are made from the 3D scan "Head of Buddha" (1998.22), Fralin Museum of Art Asian Collection,
+University of Virginia: https://doi.org/10.18130/V3/NCPOAE, released as CC0 1.0 (public domain).
+Changed here: unwrapped, the undamaged side mirrored, scratches smoothed, a neck added, brows, lids and lips
+painted (analysis/juno-unwrap.mjs, analysis/juno-bake.mjs).

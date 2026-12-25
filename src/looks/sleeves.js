@@ -188,7 +188,7 @@ export function createSleeves(app) {
     st = stage;
     const { THREE } = stage;
     U.uRes.value = new THREE.Vector2(1, 1);
-    const opts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false };
+    const opts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, generateMipmaps: false };
     const rtA = new THREE.WebGLRenderTarget(4, 4, opts);
     const rtB = new THREE.WebGLRenderTarget(4, 4, opts);
     const CU = { uA: { value: rtA.texture }, uB: { value: rtB.texture }, uMix: { value: 1 }, uGlow: { value: 1 }, uColor: { value: 1 }, uFade: { value: 0 } };
@@ -197,7 +197,7 @@ export function createSleeves(app) {
     cq.frustumCulled = false;
     compose.add(cq);
     world = { THREE, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), rtA, rtB, CU, compose, U, mats };
-    if (window.xylon) window.xylon.sleeves = Object.assign(world, { show: (id) => want(id), ids: SCENE_IDS, get cur() { return cur && cur.id; } });
+    if (window.xylon) window.xylon.sleeves = Object.defineProperty(Object.assign(world, { show: (id) => want(id), ids: SCENE_IDS }), "cur", { get: () => cur && cur.id });
     for (const id of Object.keys(mods)) if (mods[id]) material(id);
     resize();
     st.show(true);
@@ -215,6 +215,8 @@ export function createSleeves(app) {
     const k = Math.min(1, (entry.mod.scale || 1.25) / Math.max(1, v.dpr)) * v.dpr;
     const w = Math.max(2, Math.round(v.width * k));
     const h = Math.max(2, Math.round(v.height * k));
+    const samples = entry.mod.samples || 0; // smooth edges for a scene built of meshes
+    if (rt.samples !== samples) { rt.dispose(); rt.samples = samples; }
     if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
     return rt;
   }
@@ -222,7 +224,11 @@ export function createSleeves(app) {
   function draw(entry, rt, L, sec) {
     sizeFor(entry, rt);
     U.uRes.value.set(rt.width, rt.height);
-    if (entry.mod.frame) entry.mod.frame(entry.own, U, L, sec, entry.state);
+    // a still scene (still: how far out it is seen from) keeps its zoom and pace: only the sliders move them
+    const still = entry.mod.still, user = app.lookUser || {};
+    U.uZoom.value = still ? still * Math.max(0.6, Math.min(1.5, user.zoom || 1)) : Math.max(0.6, Math.min(1.5, look.zoom || 1));
+    U.uMotion.value = Math.max(0.2, Math.min(2, (still ? user.motion : look.motion) || 1));
+    if (entry.mod.frame) entry.mod.frame(entry.own, U, L, sec, entry.state, st.renderer);
     st.renderer.setRenderTarget(rt);
     st.renderer.render(entry.scene, world.camera);
   }
@@ -273,8 +279,6 @@ export function createSleeves(app) {
     U.uBuild.value = sm.build;
     U.uDrop.value = dropS * dropS * (3 - 2 * dropS);
     U.uLive.value = live;
-    U.uMotion.value = motion;
-    U.uZoom.value = Math.max(0.6, Math.min(1.5, look.zoom || 1));
     const tl = app.tracks;
     const tr = tl.list[tl.current];
     U.uProg.value = tr && tr.duration ? Math.max(0, Math.min(1, (app.audio.position() - tr.start) / tr.duration)) : 0;
@@ -303,7 +307,8 @@ export function createSleeves(app) {
     // the Glow slider only: the scenes answer the music themselves, and a whole frame brightening on the
     // kick reads as a flash (and clips a bright scene to white)
     world.CU.uGlow.value = Math.min(1.6, Math.max(0.3, (app.lookUser && app.lookUser.glow) || 1));
-    world.CU.uColor.value = Math.max(0, Math.min(1.8, look.color ?? 1));
+    const tone = (e) => (e && e.mod.still ? (app.lookUser && app.lookUser.color) ?? 1 : look.color ?? 1); // a still scene's colours never swell with the music
+    world.CU.uColor.value = Math.max(0, Math.min(1.8, fading ? tone(prev) + (tone(cur) - tone(prev)) * m : tone(cur)));
     world.CU.uFade.value = appear * appear * (3 - 2 * appear);
     r.setClearColor(0x000000, 1);
     r.render(world.compose, world.camera);

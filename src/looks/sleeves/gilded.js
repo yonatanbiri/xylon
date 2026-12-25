@@ -1,125 +1,243 @@
-// Gilded (Zig Zag, "Juno Transportation"; the sleeve's golden Buddha): a gilt bronze head of the Buddha
-// in a dark shrine, eyes lowered, the cranial knot and its rows of snail-shell curls, the long lobes, a
-// warm oil lamp moving round it and incense drifting through. The lamp travels a little each bar, the
-// kick sets the gold glinting, the bass warms the lamp, the hats stir the smoke, the drop lights the
-// shrine behind; a breakdown leaves the head almost in darkness, lit only from below.
-export default {
-  name: "Gilded",
-  scale: 0.75,
-  fs: /* glsl */ `
-float ellB(vec3 p, vec3 r) { return (length(p / r) - 1.0) * min(r.x, min(r.y, r.z)); }
-float ell(vec3 p, vec3 r) { float k0 = length(p / r); float k1 = length(p / (r * r)); return k0 * (k0 - 1.0) / max(k1, 1e-5); }
-float cap(vec3 p, vec3 a, vec3 b, float r) { vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - r; }
-float gHair;
-float head(vec3 p) {
-  vec3 q = p;
-  q.x = abs(q.x);
-  float neck = cap(p, vec3(0.0, -0.4, 0.08), vec3(0.0, -3.0, 0.12), 0.21);
-  float bnd = ellB(p - vec3(0.0, 0.0, 0.05), vec3(0.62, 1.15, 0.7));
-  if (bnd > 0.1) { gHair = 0.0; return min(bnd, neck); }
-  float d = ellB(p - vec3(0.0, 0.12, 0.06), vec3(0.4, 0.46, 0.44)); // the cranium
-  d = smin(d, ell(p - vec3(0.0, -0.12, -0.05), vec3(0.31, 0.42, 0.35)), 0.14); // the face's oval
-  d = smin(d, ell(q - vec3(0.15, -0.1, -0.2), vec3(0.14, 0.13, 0.12)), 0.08); // full cheeks
-  d = smin(d, ell(p - vec3(0.0, -0.42, -0.19), vec3(0.11, 0.08, 0.1)), 0.08); // the chin
-  // the brow arches flowing into the nose
-  vec3 b = q - vec3(0.13, 0.13 - 0.25 * (q.x - 0.13) * (q.x - 0.13), -0.31);
-  d = smin(d, ell(b, vec3(0.14, 0.035, 0.05)), 0.05);
-  d = smin(d, cap(p, vec3(0.0, 0.08, -0.35), vec3(0.0, -0.11, -0.43), 0.03), 0.05); // the bridge
-  d = smin(d, ell(p - vec3(0.0, -0.13, -0.425), vec3(0.055, 0.04, 0.045)), 0.03); // the tip
-  d = smin(d, ell(q - vec3(0.04, -0.15, -0.395), vec3(0.035, 0.025, 0.03)), 0.02); // the wings
-  // the eyes: the socket eased in, the heavy upper lid, the long downcast slit
-  d = smax(d, -ell(q - vec3(0.135, 0.035, -0.37), vec3(0.085, 0.035, 0.04)), 0.03);
-  d = smin(d, ell(q - vec3(0.135, 0.04, -0.335), vec3(0.082, 0.03, 0.04)), 0.02);
-  float slit = q.y - (0.022 - 1.4 * (q.x - 0.135) * (q.x - 0.135));
-  d = smax(d, -max(abs(slit) - 0.003, ell(q - vec3(0.135, 0.022, -0.36), vec3(0.075, 0.02, 0.05))), 0.006);
-  // the lips: a small full mouth with the faintest smile
-  d = smin(d, ell(p - vec3(0.0, -0.235, -0.37), vec3(0.075, 0.022, 0.03)), 0.02);
-  d = smin(d, ell(p - vec3(0.0, -0.275, -0.36), vec3(0.06, 0.024, 0.03)), 0.02);
-  float mouth = p.y + 0.256 - 0.9 * p.x * p.x;
-  d = smax(d, -max(abs(mouth) - 0.003, ell(p - vec3(0.0, -0.256, -0.38), vec3(0.085, 0.02, 0.05))), 0.006);
-  d = smax(d, -ell(p - vec3(0.0, -0.325, -0.335), vec3(0.04, 0.01, 0.025)), 0.025); // the hollow under the lip
-  // the ears, their long lobes
-  d = smin(d, ell(q - vec3(0.4, -0.02, 0.03), vec3(0.04, 0.2, 0.09)), 0.03);
-  d = smin(d, ell(q - vec3(0.4, -0.3, 0.01), vec3(0.04, 0.12, 0.065)), 0.04);
-  d = smin(d, neck, 0.12); // the neck
-  // the urna between the brows
-  d = smin(d, length(p - vec3(0.0, 0.155, -0.39)) - 0.016, 0.006);
-  // the knot of the crown
-  float u = ellB(p - vec3(0.0, 0.55, 0.1), vec3(0.22, 0.17, 0.22));
-  d = smin(d, u, 0.08);
-  float hl = q.y - (0.25 - 0.35 * q.x * q.x) - 0.25 * smoothstep(-0.25, 0.2, p.z);
-  gHair = smoothstep(-0.01, 0.02, hl);
-  d -= 0.012 * gHair; // the curls stand proud of the skin
-  return d;
+import { PRELUDE } from "../sleeves.js";
+
+// Juno (Zig Zag, "Juno Transportation"; the sleeve's lacquered Buddha): a head in the middle of the dark, a
+// saint's halo behind it like the sleeve's glossy orange disc, amber light coming in from the sides of an
+// olive dark that goes to black. The head is faces all the way round: it begins as one, turns, and more
+// come up out of it, four, then eight, until every eye belongs to two faces at once.
+// The faces are a real sculpture's: a museum's scan of a Gandharan head (CC0, data/juno/CREDITS.txt),
+// unwrapped into a relief round the head's axis, so any number of them can be laid round it and flow together.
+// On the music: it sets how fast the head turns, eased over seconds; the melody carries the lamp round and
+// slides its gloss over the lacquer; the bass warms the amber at the sides. Nothing jumps and nothing flashes.
+const FACES = 8;
+const ease = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * k * (k * (k * 6 - 15) + 10); };
+const FIELD = /* glsl */ `
+uniform sampler2D uRelief, uSlope, uPaint;
+uniform vec2 uFace[${FACES}]; // where round the head each face looks, and how far it has come out
+uniform vec4 uPose;           // turned, tipped, how large, how far up
+uniform vec3 uLamp;
+uniform float uGaze;           // where the irises stand
+const float SPAN = 2.61799, TOP = 1.570796, TALL = 2.96706, MELT = 1.3; // the maps: 150 degrees across, 90 to -80 down; how softly faces meet (mm)
+vec3 toward(float th, float ph) { return vec3(sin(th) * cos(ph), sin(ph), cos(th) * cos(ph)); }
+float off(float th, int k) { return mod(th - uFace[k].x + PI, TAU) - PI; }
+float faceR(float d, float ph, float out_, float lod) {
+  float r = textureLod(uRelief, vec2(clamp(d / SPAN + 0.5, 0.004, 0.996), (TOP - ph) / TALL), lod).r;
+  return r * mix(0.86, 1.0, out_) * (1.0 - 0.05 * smoothstep(1.2, 2.6, abs(d)));
 }
-float hmap(vec3 p) {
-  float a = 0.25 * sin(uT * 0.03) + 0.1 * uCalm;
-  p.xz = rot(a) * p.xz;
-  p.yz = rot(0.08) * p.yz;
-  return head(p);
+// the head's radius that way: every face laid round it, the highest showing, softly joined
+#ifdef JOIN
+float headR(float th, float ph) {
+  float top_ = 0.0, s = 0.0; float r[${FACES}];
+  for (int k = 0; k < ${FACES}; k++) { r[k] = uFace[k].y > 0.001 ? faceR(off(th, k), ph, uFace[k].y, 0.0) : 0.0; top_ = max(top_, r[k]); }
+  for (int k = 0; k < ${FACES}; k++) s += exp((r[k] - top_) / MELT);
+  return top_ + MELT * log(max(s, 1.0));
 }
-vec3 env(vec3 r, vec3 L) {
-  vec3 c = mix(vec3(0.03, 0.015, 0.01), vec3(0.18, 0.09, 0.04), sat(r.y * 0.5 + 0.5));
-  c += vec3(1.0, 0.7, 0.4) * pow(max(dot(r, L), 0.0), 18.0) * 3.0;
+#else
+uniform sampler2D uJoined; // worked out beforehand, and again only while a face is coming out
+float headR(float th, float ph, float lod) { return textureLod(uJoined, vec2(th / TAU + 0.5, (TOP - ph) / TALL), lod).r; }
+#endif
+vec3 pose(vec3 v) { v.xz = mat2(cos(uPose.x), -sin(uPose.x), sin(uPose.x), cos(uPose.x)) * v.xz; v.yz = mat2(cos(uPose.y), sin(uPose.y), -sin(uPose.y), cos(uPose.y)) * v.yz; return v; }
+`;
+const EYE = 620; // mm from the head to the eye that sees it
+// the room it reflects: tall windows, warm walls, dark above and below
+const ROOM = /* glsl */ `
+vec3 room(vec3 d, float rough) {
+  float a = atan(d.x, d.z), up = d.y, s = 0.05 + rough * 0.6;
+  vec3 c = vec3(0.012, 0.009, 0.006) + vec3(0.9, 0.42, 0.08) * 0.5 * smoothstep(0.5 - s, 0.95 + s * 0.4, abs(d.x)) * smoothstep(0.95, 0.2, abs(up)) * (0.7 + 0.5 * uBass); // the amber at the sides
+  float la = atan(uLamp.x, uLamp.z), da = mod(a - la + PI, TAU) - PI;
+  // the lamp: a window of six panes
+  float w = smoothstep(0.34 + s, 0.34 - s * 0.5, abs(da)) * smoothstep(0.24 + s, 0.24 - s * 0.5, abs(up - 0.52));
+  float bars = 1.0 - 0.85 * (1.0 - smoothstep(0.0, 0.03 + s * 0.2, abs(abs(da) - 0.115))) * (1.0 - smoothstep(0.02, 0.3, rough)) - 0.8 * (1.0 - smoothstep(0.0, 0.03 + s * 0.2, abs(up - 0.52))) * (1.0 - smoothstep(0.02, 0.3, rough));
+  c += vec3(1.0, 0.86, 0.62) * w * max(bars, 0.05) * 3.4;
+  float w2 = smoothstep(0.1 + s, 0.1 - s * 0.5, abs(mod(a + 1.5 + PI, TAU) - PI)) * smoothstep(0.7 + s, 0.7 - s, abs(up - 0.1));
+  c += vec3(1.0, 0.72, 0.4) * w2 * 0.9;
+  c += vec3(0.35, 0.12, 0.03) * smoothstep(0.1, -0.9, up) * 0.5; // the robe's glow from below
   return c;
 }
+`;
+
+export default {
+  name: "Juno",
+  scale: 1.45,
+  samples: 2,
+  still: 1,
+  uniforms: { uLamp: (THREE) => new THREE.Vector3(-0.5, 0.6, 0.7), uPose: (THREE) => new THREE.Vector4(0, 0, 1, 0) },
+  build(THREE, scene, U, state) {
+    const at = (f) => new URL(`../../../data/juno/${f}`, import.meta.url).href;
+    const pic = (f) => new THREE.TextureLoader().loadAsync(at(f)).then((t) => { t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; });
+    const own = { uFace: { value: Array.from({ length: FACES }, () => new THREE.Vector2()) }, uRelief: { value: null }, uSlope: { value: null }, uPaint: { value: null }, uGaze: { value: 0.335 }, uJoined: { value: null } };
+    state.own = own;
+    state.make = (shared) => { // once the maps are here
+      const rt = new THREE.WebGLRenderTarget(1536, 768, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping });
+      own.uJoined.value = rt.texture;
+      const flat = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ defines: { JOIN: 1 }, uniforms: { ...U, ...shared, uFace: own.uFace, uRelief: own.uRelief, uSlope: own.uSlope, uPaint: own.uPaint, uGaze: own.uGaze }, depthTest: false, depthWrite: false, toneMapped: false,
+        vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+        fragmentShader: `${PRELUDE}${FIELD}\nvoid main() { gl_FragColor = vec4(headR((vUv.x - 0.5) * TAU, TOP - vUv.y * TALL), 0.0, 0.0, 1.0); }` }));
+      quad.frustumCulled = false;
+      flat.add(quad);
+      let was = "";
+      state.join = (renderer) => {
+        const now = own.uFace.value.map((f) => f.y.toFixed(5)).join();
+        if (now === was) return;
+        was = now;
+        renderer.setRenderTarget(rt);
+        renderer.render(flat, cam);
+      };
+      const COLS = 540, ROWS = 300, geo = new THREE.BufferGeometry(), P = new Float32Array((COLS + 1) * (ROWS + 1) * 3), I = new Uint32Array(COLS * ROWS * 6);
+      let n = 0;
+      for (let y = 0; y <= ROWS; y += 1) for (let x = 0; x <= COLS; x += 1) { P[n++] = (x / COLS) * Math.PI * 2 - Math.PI; P[n++] = Math.PI / 2 - (y / ROWS) * 2.96; P[n++] = 0; }
+      n = 0;
+      for (let y = 0; y < ROWS; y += 1) for (let x = 0; x < COLS; x += 1) { const a = y * (COLS + 1) + x, b = a + COLS + 1; I[n++] = a; I[n++] = b; I[n++] = a + 1; I[n++] = a + 1; I[n++] = b; I[n++] = b + 1; }
+      geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
+      geo.setIndex(new THREE.BufferAttribute(I, 1));
+      const mat = new THREE.ShaderMaterial({ uniforms: { ...U, ...own, ...shared }, vertexShader: `${PRELUDE.replace("varying vec2 vUv;", "")}${FIELD}
+varying vec2 vAt; varying vec3 vPos;
+void main() {
+  vAt = position.xy;
+  float r = headR(vAt.x, vAt.y, 0.0);
+  vec3 v = pose(toward(vAt.x, vAt.y) * r);
+  vPos = v;
+  float w = ${EYE}.0 - v.z, s = uPose.z * uZoom * 2.0 * min(uRes.x, uRes.y);
+  gl_Position = vec4((v.x * s) / uRes.x, ((v.y + uPose.w) * s) / uRes.y, w * ((w - 300.0) / 700.0 * 2.0 - 1.0), w);
+}`, fragmentShader: `${PRELUDE.replace("varying vec2 vUv;", "")}${FIELD}${ROOM}
+varying vec2 vAt; varying vec3 vPos;
+void main() {
+  float th = vAt.x, ph = vAt.y;
+  float lod = max(0.0, log2(max(fwidth(ph) / TALL * 1536.0, 1e-4)) - 0.4);
+  float r[${FACES}]; float top_ = 0.0;
+  for (int k = 0; k < ${FACES}; k++) { float d = off(th, k); r[k] = uFace[k].y > 0.001 && (abs(d) < 0.9 || uFace[2].y < 1.0) ? faceR(d, ph, uFace[k].y, 0.0) : 0.0; top_ = max(top_, r[k]); }
+  vec2 slope = vec2(0.0); float hollow = 0.0, sum = 0.0, most = 0.0; vec3 paint = vec3(0.0); float eyeAt = 9.0, gem = 0.0;
+  for (int k = 0; k < ${FACES}; k++) {
+    if (r[k] < top_ - 7.0) continue;
+    float w = exp((r[k] - top_) / MELT), d = off(th, k);
+    vec2 uv = vec2(clamp(d / SPAN + 0.5, 0.004, 0.996), (TOP - ph) / TALL);
+    vec3 t = textureLod(uSlope, uv, lod).rgb;
+    vec2 e = t.rg * 2.0 - 1.0; e = sign(e) * e * e; e = e / max(1.0 - abs(e), 0.03);
+    slope += e * w; hollow += t.b * w; paint += textureLod(uPaint, uv, lod).rgb * w;
+    eyeAt = min(eyeAt, abs(abs(d) - uGaze)); gem += smoothstep(0.075, 0.066, length(vec2(d * 0.95, ph - 0.319))) * w; sum += w; most = max(most, w);
+  }
+  slope /= sum; hollow /= sum; paint /= sum; gem /= sum;
+  vec3 dir = toward(th, ph), eT = vec3(cos(th), 0.0, -sin(th)), eP = vec3(-sin(th) * sin(ph), cos(ph), -cos(th) * sin(ph));
+  vec3 N = normalize(pose(normalize(dir - eT * slope.x - eP * slope.y)));
+  vec3 V = normalize(vec3(0.0, 0.0, ${EYE}.0) - vPos), L = normalize(uLamp);
+  if (dot(N, V) < 0.02) N = normalize(N + V * (0.02 - dot(N, V)));
+  // the lamp's shadow, felt out over the relief; and the wide hollows
+  vec3 back = vec3(L.x, L.y * cos(uPose.y) + L.z * sin(uPose.y), 0.0); back.z = L.z * cos(uPose.y) - L.y * sin(uPose.y);
+  vec3 l = vec3(cos(uPose.x) * back.x + sin(uPose.x) * back.z, back.y, 0.0); l.z = -sin(uPose.x) * back.x + cos(uPose.x) * back.z;
+  vec3 p0 = dir * top_; float shade = 1.0;
+  for (int i = 1; i <= 7 && shade > 0.02; i++) {
+    float t = 1.8 * float(i) * (1.0 + 0.32 * float(i)); vec3 q = p0 + l * t; float rq = length(q);
+    float h = rq - headR(atan(q.x, q.z), asin(clamp(q.y / rq, -1.0, 1.0)), 0.0);
+    shade = min(shade, smoothstep(-0.14 * t - 0.8, 0.08 * t + 0.1, h));
+  }
+  shade = mix(0.1, 1.0, shade);
+  float wide = headR(th, ph, 4.5), ao = smoothstep(-0.62, 0.12, (top_ - wide) / 9.0) * smoothstep(0.02, 0.5, hollow);
+  ao *= mix(0.72, 1.0, smoothstep(0.5, 0.95, most / sum)); // where two faces meet
+  // lacquer: the sleeve's orange, deeper where it is thick; black hair; painted brows, lids and lips
+  float hair = paint.r, eye = paint.g * step(-0.12, ph), lip = paint.g * step(ph, -0.12);
+  vec3 skin = mix(vec3(0.42, 0.045, 0.008), vec3(0.72, 0.135, 0.018), smoothstep(0.2, 0.75, hollow));
+  skin = mix(skin, vec3(0.2, 0.012, 0.012), lip * 0.85);
+  skin = mix(skin, vec3(0.9, 0.5, 0.12), gem);
+  float iris = length(vec2(eyeAt, ph - 0.045)) / mix(0.066, 0.05, sat((uGaze - 0.335) / 0.057));
+  vec3 ball = mix(vec3(0.62, 0.5, 0.33), vec3(0.07, 0.022, 0.006), smoothstep(1.05, 0.9, iris)); ball = mix(ball, vec3(0.004), smoothstep(0.5, 0.4, iris));
+  skin = mix(skin, ball, smoothstep(0.35, 0.65, eye));
+  skin = mix(skin, vec3(0.006, 0.004, 0.004), smoothstep(0.2, 0.75, paint.b));
+  vec3 base = mix(skin, vec3(0.006, 0.006, 0.010) + vec3(0.02, 0.009, 0.006) * smoothstep(0.5, 0.8, hollow), hair);
+  float nl = max(dot(N, L), 0.0);
+  vec3 light = vec3(1.0, 0.86, 0.68) * 1.45 * nl * shade
+    + vec3(1.0, 0.45, 0.09) * (0.42 + 0.3 * uBass) * pow(max(abs(N.x) * 0.9 + 0.1 * N.z, 0.0), 1.6) * ao // amber from both sides
+    + vec3(0.6, 0.2, 0.06) * 0.34 * max(-N.y * 0.7 + 0.3, 0.0) * ao + vec3(0.2, 0.17, 0.12) * (0.35 + 0.65 * ao);
+  vec3 col = base * light;
+  col += base * vec3(1.0, 0.25, 0.05) * 0.22 * smoothstep(0.0, 0.5, dot(N, L) + 0.35) * (1.0 - nl) * ao; // light that has been inside it
+  vec3 R = reflect(-V, N); float nv = max(dot(N, V), 0.0), F = 0.045 + 0.955 * pow(1.0 - nv, 5.0);
+  float dullish = mix(0.06, 0.22, hair);
+  col += room(R, dullish) * F * mix(1.0, 0.8, hair) * smoothstep(0.05, 0.6, ao) * mix(0.35, 1.0, shade);       // the clear coat
+  col += room(R, 0.55) * 0.05 * mix(base * 3.0, vec3(0.5, 0.42, 0.4), hair) * ao;                             // the broad sheen under it
+  vec3 Hv = normalize(L + V); float nh = max(dot(N, Hv), 0.0);
+  col += vec3(1.0, 0.8, 0.52) * (pow(nh, 700.0) * 2.2 + pow(nh, 60.0) * 0.12 * (1.0 + hair)) * shade * nl * 1.4;
+  gl_FragColor = vec4(pow(aces(col * 1.05), vec3(0.4545)) * smoothstep(-215.0, -95.0, vPos.y), 1.0);
+}`, toneMapped: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 1;
+      scene.add(mesh);
+    };
+    Promise.all([pic("relief.jpg"), pic("paint.jpg"), fetch(at("relief.bin")).then((r) => r.arrayBuffer())]).then(([slope, paint, bin]) => {
+      const src = new Uint16Array(bin), half = new Uint16Array(src.length);
+      for (let i = 0; i < src.length; i += 1) half[i] = THREE.DataUtils.toHalfFloat(src[i] / 256);
+      const full = new Float32Array(src.length);
+      for (let i = 0; i < src.length; i += 1) full[i] = src[i] / 256;
+      const float = state.floats, tex = new THREE.DataTexture(float ? full : half, 256, 384, THREE.RedFormat, float ? THREE.FloatType : THREE.HalfFloatType);
+      tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+      own.uRelief.value = tex; own.uSlope.value = slope; own.uPaint.value = paint;
+      state.ready = true;
+    }).catch(() => { state.failed = true; });
+  },
+  frame(own, U, L, sec, state, renderer) {
+    if (state.ready && !state.made) { state.made = true; state.make({ uLamp: own.uLamp, uPose: own.uPose }); }
+    const T = U.uProg.value, live = U.uLive.value;
+    state.pace = (state.pace ?? 0.4) + ((0.25 + 0.75 * U.uHeat.value + 0.4 * U.uDrive.value) * live - (state.pace ?? 0.4)) * Math.min(1, sec / 2.5);
+    state.lamp = (state.lamp ?? 0) + sec * (0.1 + 0.5 * U.uLead.value * live);
+    state.sway = (state.sway ?? 0) + sec * (0.2 + 0.5 * state.pace);
+    if (state.turn === undefined || Math.abs(T - state.last) > 0.01) state.turn = Math.max(0, T - 0.07) * 24; // a seek lands where the head would be
+    state.last = T;
+    // one face to begin with, only swaying; then it turns, and the others come up out of it
+    const go = ease(0.05, 0.16, T);
+    state.turn += sec * state.pace * 0.17 * go * U.uMotion.value;
+    const four = [ease(0.06, 0.15, T), ease(0.1, 0.2, T), ease(0.07, 0.17, T)], f = state.own.uFace.value;
+    for (let k = 0; k < FACES; k += 1) {
+      const out = k === 0 ? 1 : k % 2 === 0 ? four[k / 2 - 1] : ease(0.34 + 0.02 * k, 0.5 + 0.02 * k, T);
+      f[k].set((k * Math.PI) / 4, out);
+    }
+    state.own.uGaze.value = 0.335 + 0.057 * ease(0.36, 0.6, T);
+    own.uPose.value.set(state.turn + 0.16 * Math.sin(state.sway * 0.6) * (1 - 0.6 * go), -0.1 + 0.025 * Math.sin(state.sway * 0.43), 2.35, -12);
+    const a = -0.42 + 0.42 * Math.sin(state.lamp * 0.45);
+    if (state.join) state.join(renderer);
+    own.uLamp.value.set(Math.sin(a) * 0.8, 0.62 + 0.08 * Math.sin(state.lamp * 0.31), Math.cos(a) * 0.8).normalize();
+  },
+  fs: /* glsl */ `
+uniform vec3 uLamp;
+uniform vec4 uPose;
+${ROOM}
 vec3 scene(vec2 p) {
-  vec3 ro = vec3(0.0, 0.02, -3.2 / uZoom);
-  vec3 rd = normalize(vec3(p.x, p.y, 2.0));
-  float t = 1.2, d = 1.0, dMin = 9.0, tMin = 0.0;
-  bool hit = false;
-  for (int i = 0; i < 110; i++) {
-    d = hmap(ro + rd * t);
-    if (!(d < 1e5)) d = 0.004;
-    if (d < dMin) { dMin = d; tMin = t; }
-    if (d < 0.0008) { hit = true; break; }
-    if (t > 5.0) break;
-    t += d * 0.85;
+  p /= uZoom;
+  // the dark: olive in the middle going to black above and below, amber coming in from the sides
+  vec2 wide = p * vec2(min(uRes.x, uRes.y) / uRes.x, min(uRes.x, uRes.y) / uRes.y) * 2.0;
+  float haze = fbm2(p * 1.7 + vec2(uT * 0.03, -uT * 0.02)) - 0.47;
+  float side = abs(wide.x) + haze * 0.1;
+  float amber = smoothstep(0.52, 1.22, side + 0.22 * wide.y * wide.y - 0.04 + 0.05 * uBass);
+  vec3 col = vec3(0.036, 0.034, 0.02) * (1.0 + 0.8 * haze) * smoothstep(1.35, 0.25, abs(wide.y));
+  col = mix(col, vec3(0.78, 0.31, 0.03) * (0.8 + 0.25 * uBass), amber * amber * smoothstep(1.5, 0.35, abs(wide.y)));
+  // the halo: the sleeve's lacquered disc, dished, with a rolled rim
+  vec2 c = p - vec2(0.0, (uPose.w + 22.0) * uPose.z / 640.0);
+  float R = 0.405, r = length(c), px = 1.0 / min(uRes.x, uRes.y) / uZoom;
+  float a = atan(c.x, c.y);
+  col *= 1.0 - 0.55 * smoothstep(R + 0.12, R, r); // its shade on the wall
+  if (r < R + 2.0 * px) {
+    float rim = smoothstep(R - 0.052, R - 0.044, r), t = (r - (R - 0.024)) / 0.024;
+    // cut into its face: a wreath of long petals, very shallow
+    float n = 32.0, pa = (fract(a / TAU * n + 0.5) - 0.5) * 2.0, pr = (r - 0.235) / 0.11;
+    float petal = abs(pa) - sqrt(max(0.0, 1.0 - pr * pr)) * (0.96 - 0.25 * pr);
+    float line = exp(-petal * petal / 0.006) * step(abs(pr), 1.0) + 0.7 * exp(-pow((r - 0.351) / 0.0016, 2.0));
+    float vein = exp(-pa * pa / 0.004) * smoothstep(1.0, 0.2, abs(pr + 0.1));
+    float slope = mix(-0.55 * r / R, 0.95 * t, rim) + (1.0 - rim) * 0.1 * line * sign(pr + 0.001);
+    vec2 out_ = c / max(r, 1e-4), round_ = vec2(-out_.y, out_.x);
+    vec3 N = normalize(vec3(out_ * slope + round_ * (1.0 - rim) * (0.14 * line * sign(pa) - 0.05 * vein * sign(pa)), 1.0));
+    vec3 L = normalize(uLamp), V = normalize(vec3(-p * 0.9, 1.0));
+    vec3 base = mix(vec3(0.62, 0.155, 0.03), vec3(0.5, 0.06, 0.01), rim);
+    base = mix(base, vec3(0.8, 0.33, 0.07), 0.45 * (line + vein * 0.6) * (1.0 - rim));
+    // the head's shadow lies on it, away from the lamp
+    vec2 h = (c - vec2(-L.x, -L.y * 0.4) * 0.075) * vec2(1.0, 0.72);
+    float dark = smoothstep(0.13, 0.36, length(h));
+    vec3 lit = base * (vec3(1.0, 0.84, 0.62) * 1.25 * max(dot(N, L), 0.0) * mix(0.16, 1.0, dark) + vec3(0.32, 0.17, 0.07) * mix(0.5, 1.0, dark));
+    vec3 Q = reflect(-V, N); float F = 0.05 + 0.95 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+    lit += (room(Q, 0.05) * F * 1.4 + room(Q, 0.5) * 0.06 * base * 2.0) * mix(0.3, 1.0, dark);
+    // a light that travels round the rim with the melody
+    float run = mod(a - uT * 0.35 + PI, TAU) - PI;
+    lit += vec3(1.0, 0.6, 0.2) * rim * exp(-run * run * 5.0) * (0.12 + 0.6 * uLead) * smoothstep(1.0, 0.0, abs(t)) * 0.5;
+    col = mix(col, lit, smoothstep(R + px, R - px, r));
   }
-  if (!hit && dMin < 0.003) { hit = true; t = tMin; }
-  // the lamp: travels round the head a step each bar; low and warm in a breakdown
-  float la = -0.9 + 0.5 * sin(uBeats / 16.0 * 0.8) + 0.15 * sin(uT * 0.1);
-  vec3 L = normalize(vec3(sin(la), mix(0.55, -0.45, uCalm), -cos(la)));
-  vec3 smoke = vec3(0.0);
-  // incense drifting across the shrine
-  float sm = fbm2(p * 3.0 + vec2(uT * 0.05, -uT * 0.12) + vec2(fbm2(p * 5.0 - uT * 0.1), 0.0) * (0.6 + uHats));
-  smoke = vec3(0.35, 0.25, 0.18) * smoothstep(0.5, 0.85, sm) * 0.18;
-  vec3 col = vec3(0.012, 0.007, 0.005) + vec3(0.6, 0.3, 0.1) * exp(-dot(p - vec2(0.0, 0.1), p - vec2(0.0, 0.1)) * 3.0) * (0.06 + 0.35 * uDrop + 0.06 * uPad);
-  if (hit) {
-    vec3 pos = ro + rd * t;
-    vec2 e = vec2(0.0012, 0.0);
-    vec3 n = normalize(vec3(hmap(pos + e.xyy) - hmap(pos - e.xyy), hmap(pos + e.yxy) - hmap(pos - e.yxy), hmap(pos + e.yyx) - hmap(pos - e.yyx)));
-    hmap(pos);
-    float hair = gHair;
-    // the curls: rows of small domes in the hair, in shading only
-    vec3 hp = pos * 34.0;
-    vec3 cf = fract(hp) - 0.5;
-    vec3 ci = floor(hp);
-    cf += (vec3(hash31(ci), hash31(ci + 3.0), hash31(ci + 7.0)) - 0.5) * 0.25;
-    float cr = length(cf);
-    n = normalize(n + hair * cf * 1.4 * smoothstep(0.5, 0.2, cr));
-    float crev = hair * smoothstep(0.3, 0.5, cr);
-    float ao = 0.0;
-    for (int k = 1; k <= 4; k++) { float h = 0.03 * float(k); ao += (h - hmap(pos + n * h)) / h; }
-    ao = sat(1.0 - ao * 0.3);
-    vec3 gold = vec3(1.0, 0.72, 0.3);
-    vec3 V = -rd;
-    vec3 R = reflect(rd, n);
-    float ndv = max(dot(n, V), 0.0);
-    vec3 F = gold + (1.0 - gold) * pow(1.0 - ndv, 5.0);
-    float dif = max(dot(n, L), 0.0);
-    vec3 H = normalize(L + V);
-    float glint = 1.0 + 0.8 * uKick + 0.4 * uDrop;
-    float spec = pow(max(dot(n, H), 0.0), 70.0) * 2.5 * glint + pow(max(dot(n, H), 0.0), 12.0) * 0.4;
-    vec3 lamp = vec3(1.0, 0.66, 0.32) * (1.0 + 0.4 * uBass) * (0.92 + 0.08 * noise2(vec2(uTime * 7.0, 1.0)));
-    col = F * (env(R, L) * 0.6 + lamp * (dif * 0.6 + spec)) * ao;
-    // patina darkening the hollows and between the curls
-    col *= mix(1.0, 0.35, sat((1.0 - ao) * 1.5 + crev * 0.7));
-    col += vec3(0.05, 0.03, 0.02) * gold * ao * 0.4;
-    col *= smoothstep(-1.5, -0.55, pos.y); // the lamp does not reach far down the neck
-  }
-  col += smoke * (1.0 - 0.6 * float(hit));
-  return aces(col * 1.2);
+  return pow(aces(col * 1.05), vec3(0.4545));
 }
 `,
 };

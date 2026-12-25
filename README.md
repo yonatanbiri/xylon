@@ -141,6 +141,9 @@ Holy Men's head is made from "Infinite, 3D Head Scan" by Lee Perry-Smith (Infini
 under CC BY 3.0, based on a work at www.triplegangers.com; changed here (see `data/holy/CREDITS.txt`), baked by
 `analysis/holy-bake.py`. The chrome man's body comes from MakeHuman's base mesh (CC0), baked by
 `analysis/holy-man-bake.mjs`; the studio he reflects is "Studio Small 09" from Poly Haven (CC0).
+Juno's head of faces is made from the 3D scan "Head of Buddha" (1998.22), Fralin Museum of Art, University of
+Virginia (CC0, https://doi.org/10.18130/V3/NCPOAE), unwrapped and baked by `analysis/juno-unwrap.mjs` and
+`analysis/juno-bake.mjs` (see `data/juno/CREDITS.txt`).
 
 ## Hosting (xylon.live)
 

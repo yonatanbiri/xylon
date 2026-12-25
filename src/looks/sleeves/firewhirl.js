@@ -3,8 +3,12 @@
 // It grows straight out of the sand; the fire holds to every branch and streams up off it in threads and
 // tongues, gold at the wood and red at the tips, with a trace of blue where the stems leave the ground (as
 // in photographs of wood fires); a warm glow stands round it and lies on the flat grainy sand. Embers fly up out of it as from a real fire: thrown, carried on the hot air, cooling red.
-// On the music: the flames climb with the heat and the bass, surge up on each kick, grow taller in a
-// build and bloom on a drop; a breakdown burns low and steady; the hats throw embers.
+// It is seen as an eye sees it, used to the firelight: a star shows only if it outshines the fire's glare
+// from where it stands, so close round the fire there are hardly any, farther off the bright ones, and when
+// the fire burns low the eye slowly opens and more come out.
+// On the music: slowly. The flames stand taller as a passage heats up and lower in a breakdown, eased over
+// seconds; they burn at a real fire's pace, on a clock of their own; the hats let a few more embers go.
+// Nothing here jumps on the kick.
 // The bush is drawn once in the browser (branches, twigs and thorns on a canvas, with the hot
 // gas standing off them); the shader waves and tears that gas, smooth at any resolution.
 
@@ -159,42 +163,53 @@ function throwEmbers(own, U, sec, state) {
   const A = own.uEmA.value, B = own.uEmB.value;
   const list = state.list || (state.list = Array.from({ length: EMBERS }, () => ({ age: 9, life: 1 })));
   const live = U.uLive.value, t = U.uTime.value;
-  state.due = (state.due || 0) + sec * live * (5 + 13 * U.uHeat.value + 16 * U.uHats.value + 22 * U.uDrop.value) + (U.uPunch.value > (state.last || 0) + 0.2 ? 3 : 0);
-  state.last = U.uPunch.value;
+  state.due = (state.due || 0) + sec * live * (3 + 6 * U.uHeat.value + 6 * U.uHats.value);
   list.forEach((e, i) => {
     e.age += sec;
     if (e.age >= e.life && state.due >= 1) {
       state.due -= 1;
       const r = Math.random;
-      Object.assign(e, { age: 0, life: 1.1 + 2.4 * r() ** 1.5, x: (r() - 0.5) * 0.3, y: -0.2 + 0.2 * r(), vx: (r() - 0.5) * 0.12, vy: 0.1 + 0.16 * r(), size: 0.35 + 0.65 * r() ** 2, ph: r() * 40 });
+      Object.assign(e, { age: 0, life: 1.8 + 3.2 * r() ** 1.5, x: (r() - 0.5) * 0.3, y: -0.2 + 0.2 * r(), vx: (r() - 0.5) * 0.12, vy: 0.05 + 0.09 * r(), size: 0.35 + 0.65 * r() ** 2, ph: r() * 40 });
     }
     if (e.age >= e.life) { B[i].set(0, 0, 0, 0); return; }
-    const lift = 0.62 * Math.exp(-Math.max(0, e.y + 0.05) * 3.4) * Math.exp(-Math.abs(e.x) * 3) + 0.05;
-    const ax = 1.5 * Math.sin(e.y * 23 + t * 2.1 + e.ph) + 1.1 * Math.sin(e.y * 51 - t * 3.7 + e.ph * 2) - e.x * 0.6 + 0.12;
-    e.vx += (ax * 0.55 - e.vx * 2.2) * sec;
-    e.vy += (lift * (1 + 0.5 * U.uPunch.value) - e.vy) * 2.4 * sec;
+    const lift = 0.36 * Math.exp(-Math.max(0, e.y + 0.05) * 3.4) * Math.exp(-Math.abs(e.x) * 3) + 0.05;
+    const ax = 1.5 * Math.sin(e.y * 23 + t * 1.2 + e.ph) + 1.1 * Math.sin(e.y * 51 - t * 2 + e.ph * 2) - e.x * 0.6 + 0.12;
+    e.vx += (ax * 0.3 - e.vx * 1.8) * sec;
+    e.vy += (lift - e.vy) * 1.8 * sec;
     e.x += e.vx * sec;
     e.y += e.vy * sec;
     const k = e.age / e.life;
     A[i].set(e.x, e.y, e.x - e.vx * 0.007, e.y - e.vy * 0.007);
-    B[i].set(e.size * (1 - 0.5 * k), 1 - k, Math.min(1, e.age * 12) * (1 - k) ** 0.7 * (0.7 + 0.3 * Math.sin(t * (11 + (e.ph % 9)) + e.ph)), 1);
+    B[i].set(e.size * (1 - 0.5 * k), 1 - k, Math.min(1, e.age * 12) * (1 - k) ** 0.7 * (0.7 + 0.3 * Math.sin(t * (4 + (e.ph % 4)) + e.ph)), 1);
   });
 }
 
 export default {
   name: "Burning Bush",
-  scale: 1.35,
+  scale: 1.5,
+  still: 1.18,
   uniforms: {
+    uHigh: 1, uFlow: 3, uEye: 1,
     uBush: (THREE) => makeBush(THREE),
     uSand: (THREE) => makeSand(THREE),
     uEmA: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
     uEmB: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
   },
   frame(own, U, L, sec, state) {
+    // how high it burns, eased over seconds, and the fire's own clock, so its pace never lurches
+    const goal = (0.9 + 0.3 * U.uHeat.value + 0.12 * U.uBuild.value + 0.12 * U.uDrop.value) * (1 - 0.22 * U.uCalm.value) * (0.72 + 0.28 * U.uLive.value);
+    state.goal = (state.goal ?? goal) + (goal - (state.goal ?? goal)) * Math.min(1, sec / 1.5);
+    state.high = (state.high ?? goal) + (state.goal - (state.high ?? goal)) * Math.min(1, sec / 2);
+    own.uHigh.value = state.high;
+    own.uFlow.value += sec * (0.5 + 0.18 * state.high) * U.uMotion.value;
+    // the eye opens in the dark slowly, and closes sooner
+    const eye = own.uEye.value || 1, want = 0.25 + 0.85 * Math.max(0, state.high - 0.55) / 0.6;
+    own.uEye.value = eye + (want - eye) * Math.min(1, sec / (want < eye ? 9 : 4));
     throwEmbers(own, U, sec, state);
   },
   fs: /* glsl */ `
 uniform sampler2D uBush, uSand;
+uniform float uHigh, uFlow, uEye; // how high it burns; the fire's clock; how far the firelight has closed the eye
 uniform vec4 uEmA[${EMBERS}], uEmB[${EMBERS}];
 const vec2 S = vec2(0.42, 0.33);     // the bush's square, in screen units
 const vec2 BASE = vec2(0.0, -0.225); // where it stands
@@ -202,9 +217,9 @@ const float HZ = -0.075;             // the horizon
 const float EYE = 0.16;              // the eye's height over the sand
 vec3 blackbody(float t) {
   t = clamp(t, 0.0, 2.0);
-  vec3 c = vec3(0.9, 0.12, 0.01) * smoothstep(0.0, 0.3, t);
-  c = mix(c, vec3(1.0, 0.42, 0.06), smoothstep(0.25, 0.7, t));
-  c = mix(c, vec3(1.0, 0.78, 0.3), smoothstep(0.65, 1.2, t));
+  vec3 c = vec3(0.86, 0.17, 0.02) * smoothstep(0.0, 0.34, t);
+  c = mix(c, vec3(1.0, 0.44, 0.08), smoothstep(0.2, 0.62, t));
+  c = mix(c, vec3(1.0, 0.76, 0.32), smoothstep(0.58, 1.15, t));
   c = mix(c, vec3(1.0, 0.95, 0.82), smoothstep(1.15, 1.8, t));
   return c;
 }
@@ -219,74 +234,104 @@ vec2 plume(vec2 uv) {
   vec2 m = vec2(smoothstep(0.0, 0.03, uv.x) * smoothstep(1.0, 0.97, uv.x));
   return texture2D(uBush, vec2(uv.x, clamp(uv.y, 0.004, 0.985))).gb * m * exp(-over / vec2(0.07, 0.24));
 }
-// one size of stars: a point in some of the cells, few bright and many faint, twinkling a little
-vec3 starField(vec2 p, float cells, float share, float px, float gain) {
+// stars, few bright and ever more faint ones (as the real sky's counts go); each shows only by as much as it
+// outshines what the eye can no longer see there
+vec3 starField(vec2 p, float cells, float share, float faint, float bright, float px, float blind, float low) {
   vec2 g = p * cells, id = floor(g);
   if (hash21(id + 9.1) > share) return vec3(0.0);
-  vec2 pos = (id + 0.2 + 0.6 * hash22(id)) / cells;
-  float lum = 0.1 + pow(hash21(id + 3.7), 7.0);
-  float d = length(p - pos) / px, r = 0.62 + 0.55 * lum;
-  float tw = 0.85 + 0.15 * sin(uTime * (1.0 + 2.0 * hash21(id + 1.3)) + 40.0 * hash21(id));
-  return mix(vec3(1.0, 0.8, 0.62), vec3(0.72, 0.83, 1.0), hash21(id + 5.5)) * lum * gain * tw * exp(-d * d / (2.0 * r * r));
+  float flux = faint + (bright - faint) * pow(hash21(id + 3.7), 3.0);
+  float seen = flux * smoothstep(blind, blind * 2.4 + 0.004, flux);
+  if (seen < 0.002) return vec3(0.0);
+  vec2 pos = (id + 0.15 + 0.7 * hash22(id)) / cells;
+  float d = length(p - pos) / px, r = 0.52 + 0.5 * sqrt(seen);
+  float ph = 40.0 * hash21(id), tw = 1.0 + mix(0.1, 0.34, low) * (sin(uTime * (1.7 + 1.6 * hash21(id + 1.3)) + ph) * 0.6 + sin(uTime * 4.1 + ph * 2.0) * 0.4); // unsteadier near the ground, where the air is deep
+  float warmth = hash21(id + 5.5);
+  vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(0.8, 0.88, 1.0), smoothstep(0.1, 0.6, warmth));
+  return tint * seen * tw * (exp(-d * d / (2.0 * r * r)) + 0.05 * seen * exp(-d / 3.2));
 }
 float dune(float x, float seed) { return noise2(vec2(x + seed, seed)) * 0.7 + noise2(vec2(x * 2.3 + seed, 4.0)) * 0.25; }
 vec3 scene(vec2 p) {
   p /= uZoom;
-  float tm = uTime;
-  float H = (0.85 + 0.32 * uHeat + 0.3 * uBass + 0.25 * uBuild + 0.4 * uDrop) * (1.0 - 0.25 * uCalm) * (0.7 + 0.3 * uLive);
-  float surge = uPunch;
-  float flick = 0.84 + 0.1 * noise2(vec2(tm * 7.0, 1.0)) + 0.07 * noise2(vec2(tm * 17.0, 4.0)) + 0.13 * surge;
+  float tm = uTime, H = uHigh;
+  // a fire this wide breathes about once a second, and shivers a little faster: gentle, never a flash
+  float flick = 0.93 + 0.075 * (noise2(vec2(uFlow * 2.2, 1.0)) - 0.5) * 2.0 + 0.035 * (noise2(vec2(uFlow * 6.0, 4.0)) - 0.5) * 2.0;
   float px = 1.0 / min(uRes.x, uRes.y) / uZoom;
   vec2 heart = BASE + vec2(0.0, 0.13);
   float fd = length((p - heart) * vec2(1.0, 0.85));
 
-  // the desert night: near black, a breath paler low down, a few stars of very different brightness, drowned
-  // by the haze near the ground and by the fire's glare
-  float up = max(p.y - HZ, 0.0);
-  vec3 col = mix(vec3(0.0125, 0.0135, 0.023), vec3(0.0022, 0.0028, 0.0068), 1.0 - exp(-up * 6.0));
+  // the night: deep blue overhead, paler and greyer toward the ground where one looks through more air
+  float up = max(p.y - HZ, 0.0), air = exp(-up * 5.5);
+  vec3 col = mix(vec3(0.0085, 0.0115, 0.0250), vec3(0.0400, 0.0410, 0.0530), air * air * 0.75 + 0.25 * air);
+  col *= 0.9 + 0.2 * noise2(p * vec2(1.6, 3.0) + 7.0);
   if (p.y > HZ) {
-    vec3 st = starField(p, 15.0, 0.42, px * 1.2, 1.5) + starField(p + 3.3, 40.0, 0.3, px * 1.05, 0.8);
-    col += st * smoothstep(0.03, 0.3, up) * (1.0 - 0.95 * exp(-fd * fd * 7.0));
+    // what the fire's glare hides, from here: nearly all close to it, only the faint ones far off
+    float blind = uEye * (0.055 + 1.15 * exp(-fd * 5.2) + 0.3 * exp(-fd * 1.9)) * flick + 0.25 * air * air;
+    float low = air, dim = 1.0 - 0.75 * air * air;
+    vec3 st = starField(p, 6.0, 0.4, 0.35, 1.5, px * 1.25, blind, low) + starField(p + 3.3, 17.0, 0.4, 0.09, 0.42, px * 1.1, blind, low)
+            + starField(rot(0.5) * p + 8.1, 44.0, 0.42, 0.02, 0.13, px, blind, low) + starField(rot(1.1) * p + 5.7, 80.0, 0.45, 0.008, 0.05, px, blind, low);
+    col += st * dim;
+    // and when the eye has opened, the Milky Way, barely there
+    float way = dot(p - vec2(-0.45, 0.2), vec2(0.62, 0.78)), dust = fbm2(p * 5.0 + 3.0);
+    col += vec3(0.020, 0.021, 0.027) * exp(-way * way * 38.0) * smoothstep(0.25, 0.75, dust) * smoothstep(0.75, 0.3, uEye) * smoothstep(0.25, 0.7, fd) * (1.0 - air);
   }
-  // the fire's light in the air round it
-  float aura = (0.5 * exp(-fd * 11.0) + 0.075 * exp(-fd * 4.6)) * H * flick;
-  vec3 warm = vec3(1.0, 0.4, 0.1);
-  col += warm * aura * 0.85;
+  // clean desert air scatters little: only a close warm breath round the flames, and the eye's own veil
+  float aura = (0.3 * exp(-fd * 12.0) + 0.04 * exp(-fd * 4.2)) * H * flick;
+  vec3 warm = vec3(1.0, 0.5, 0.19);
+  col += warm * aura * 0.8;
 
-  // dunes: far ones only outlines against the stars, a nearer one catching the fire
-  vec3 near = vec3(0.0);
-  if (abs(p.y - HZ) < 0.1) {
-  float d1 = HZ + 0.002 + 0.03 * pow(dune(p.x * 2.0, 3.0), 1.5), d2 = HZ - 0.004;
-  col = mix(col, vec3(0.0075, 0.0075, 0.012) + warm * 0.012 * H * flick * exp(-abs(p.x) * 2.4), sat((d1 - p.y) / 0.004 + 0.5) * 0.8);
-  near = vec3(0.009, 0.0085, 0.012) + warm * aura * 0.5 + warm * 0.035 * H * flick * exp(-abs(p.x) * 2.6);
-  col = mix(col, near, sat((d2 - p.y) / px + 0.5));
+  // the desert's edge: long low dunes, one behind another, darker than the sky; the nearest just touched by the fire
+  float edge = HZ - 0.004;
+  if (p.y < HZ + 0.06) {
+    float d1 = HZ + 0.004 + 0.034 * pow(dune(p.x * 1.1, 3.0), 1.8), d2 = HZ - 0.002 + 0.019 * pow(dune(p.x * 1.7 + 4.0, 8.0), 1.6);
+    vec3 far_ = vec3(0.0118, 0.0118, 0.0155), mid = vec3(0.0092, 0.0088, 0.0108) + warm * 0.010 * H * flick * exp(-abs(p.x) * 1.6) * smoothstep(edge - 0.01, d2, p.y);
+    col = mix(col, far_ + warm * aura * 0.5, sat((d1 - p.y) / (px * 1.6) + 0.5));
+    col = mix(col, mid + warm * aura * 0.5, sat((d2 - p.y) / (px * 1.4) + 0.5));
   }
+  vec3 near = col;
 
   // the sand
-  float edge = HZ - 0.004;
   if (p.y < edge) {
     float z = EYE / (HZ - p.y), zb = EYE / (HZ - BASE.y);
     vec2 g = vec2(p.x * z, z);
     vec4 sd = mix(texture2D(uSand, g * 3.1 / ${TILE.toFixed(2)}), texture2D(uSand, rot(0.7) * g * 1.3 / ${TILE.toFixed(2)}), 0.4); // fine grains among coarser
-    vec3 n = normalize(vec3((1.0 - 2.0 * sd.r + 0.004) * 0.8, 1.0, (1.0 - 2.0 * sd.g + 0.004) * 0.8));
+    // the ground's own slow swells, old footprints of the wind, seen by how they catch the low light
+    float e = 0.03; vec2 gs = g * vec2(3.2, 4.6);
+    float h0 = noise2(gs) + 0.5 * noise2(gs * 2.3 + 4.0), hx = noise2(gs + vec2(e, 0.0)) + 0.5 * noise2((gs + vec2(e, 0.0)) * 2.3 + 4.0), hy = noise2(gs + vec2(0.0, e)) + 0.5 * noise2((gs + vec2(0.0, e)) * 2.3 + 4.0);
+    vec2 swell = vec2(hx - h0, hy - h0) / e * 0.075;
+    vec3 n = normalize(vec3((1.0 - 2.0 * sd.r + 0.004) * 0.75 - swell.x, 1.0, (1.0 - 2.0 * sd.g + 0.004) * 0.75 - swell.y));
     // fire a little above the sand, wavering; what its light reaches falls off with distance
-    vec3 L = vec3(0.03 * sin(tm * 5.0), 0.2 + 0.03 * surge, zb) - vec3(g.x, 0.0, g.y);
+    vec3 L = vec3(0.025 * sin(uFlow * 3.1) + 0.015 * sin(uFlow * 7.3), 0.21 + 0.012 * sin(uFlow * 4.3), zb) - vec3(g.x, 0.0, g.y);
     float d2f = dot(L, L);
     L *= inversesqrt(d2f);
-    float nl = max(0.0, dot(n, L));
-    float grain = (0.5 + 0.75 * sd.b) * (0.86 + 0.28 * fbm2(g * 2.3)); // and the ground's own faint patches
-    vec3 tone = vec3(0.86, 0.66, 0.46) * grain;
-    // the branches' shadows, thrown outward and swaying with the flames
+    float grain = (0.62 + 0.55 * sd.b) * (0.8 + 0.4 * fbm2(g * 2.3));
+    vec3 tone = mix(vec3(0.80, 0.63, 0.46), vec3(0.62, 0.52, 0.42), smoothstep(0.35, 0.7, noise2(g * 5.0 + 2.0))) * grain;
+    // pebbles: a few, each lit on the fire's side with its shadow thrown away from it
     vec2 away = normalize(vec2(g.x, g.y - zb) + 1e-4);
-    float rays = 0.9 + 0.1 * smoothstep(0.25, 0.7, noise2(away * 5.0 + vec2(0.3 * sin(tm * 2.7), tm * 0.3)));
-    vec3 lit = vec3(1.0, 0.53, 0.21) * nl * rays * H * flick * 0.4 / (0.1 + d2f * 1.9);
-    vec3 night = vec3(0.022, 0.025, 0.042) * (0.4 + 0.6 * max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.4)))));
+    float cover = 1.0;
+    for (int k = 0; k < 2; k++) {
+      float C = k == 0 ? 3.4 : 9.0; vec2 pg = g * C + float(k) * 7.7, id = floor(pg), hh = hash22(id + 2.0);
+      if (hash21(id + 5.0) < (k == 0 ? 0.4 : 0.3)) {
+        vec2 q = (pg - id - 0.32 - 0.36 * hh) / C; float R = (k == 0 ? 0.0095 : 0.0042) * (0.5 + 0.8 * hh.x);
+        q *= vec2(1.0, 1.0 + 0.5 * hh.y); float al = dot(q, away), sd_ = abs(dot(q, vec2(-away.y, away.x))), dd = length(q);
+        cover *= 1.0 - 0.78 * smoothstep(R * 1.05, R * 0.55, sd_ * (1.0 + al * 3.0)) * smoothstep(-R * 0.2, R * 0.5, al) * exp(-max(al, 0.0) / (R * 6.0)) * smoothstep(1.7, 0.4, sqrt(d2f));
+        float on = smoothstep(R, R * 0.82, dd);
+        if (on > 0.0) { vec2 u = q / R; n = normalize(mix(n, vec3(u.x, sqrt(max(0.05, 1.0 - dot(u, u))) * 0.9, u.y), on)); tone = mix(tone, vec3(0.42, 0.34, 0.27) * (0.6 + 0.8 * hh.y) * (0.8 + 0.4 * sd.b), on); cover = mix(cover, 1.0, on); }
+      }
+    }
+    float nl = max(0.0, dot(n, L));
+    // the branches' shadows, thrown outward and swaying with the flames
+    float far = length(vec2(g.x, g.y - zb));
+    float rays = noise2(away * 5.0 + vec2(0.3 * sin(uFlow * 1.3), 0.3 * uFlow)) * 0.6 + noise2(away * 12.0 + vec2(9.0 - 0.3 * uFlow, 0.3 * sin(uFlow * 1.7))) * 0.4;
+    rays = mix(1.0, 0.84 + 0.26 * smoothstep(0.2, 0.75, rays), smoothstep(0.03, 0.25, far) * smoothstep(1.6, 0.5, far));
+    vec3 lit = vec3(1.0, 0.57, 0.27) * nl * rays * cover * H * flick * 0.4 / (0.085 + d2f * 1.1);
+    vec3 night = vec3(0.034, 0.038, 0.058) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.4)))));
     vec3 earth = tone * (lit + night);
     float foot = length(vec2(g.x * 0.8, (g.y - zb) * 1.2));
-    earth *= 1.0 - 0.55 * exp(-foot * foot * 160.0); // it stands in the sand
-    earth += vec3(1.0, 0.25, 0.04) * step(0.93, hash21(floor(g * 85.0))) * exp(-foot * 11.0) * (0.4 + 0.6 * noise2(vec2(tm * 1.3, hash21(floor(g * 85.0)) * 90.0))) * 0.8; // fallen embers
-    col = mix(earth, near, smoothstep(edge - 0.03, edge, p.y));
-    col += warm * aura * 0.22;
+    earth *= 1.0 - 0.5 * exp(-foot * foot * 160.0); // it stands in the sand
+    float bit = hash21(floor(g * 85.0));
+    earth += vec3(1.0, 0.27, 0.05) * step(0.95, bit) * exp(-foot * 11.0) * (0.4 + 0.6 * noise2(vec2(uFlow * 0.9, bit * 90.0))) * 0.6; // fallen embers
+    col = mix(earth, near, smoothstep(edge - 0.02, edge, p.y));
+    col += warm * aura * 0.18;
   }
 
   vec2 uv = (p - BASE) / S + vec2(0.5, 0.035);
@@ -295,9 +340,8 @@ vec3 scene(vec2 p) {
   // the fire: gas burning off every branch. It holds to the wood, streams up in long threads, waves more the
   // higher it climbs, and tears into tongues where it thins
   float fire = 0.0, root = 0.0, body = 0.0;
-  if (uv.x > -0.25 && uv.x < 1.25 && uv.y > 0.0 && uv.y < 2.4) {
-    float tall = 0.55 + 0.75 * H + 0.35 * surge;
-    float rise = tm * (1.35 + 0.45 * H);
+  if (uv.x > -0.7 && uv.x < 1.7 && uv.y > 0.0 && uv.y < 2.4) {
+    float tall = 0.55 + 0.8 * H, rise = uFlow * 1.35;
     // how far over the wood this point stands (0 on it), read from the plume itself
     float d0 = sat(-log(max(plume(uv).y, 0.004)) * 0.2) + 0.35 * max(0.0, uv.y - 0.6);
     float wide = fbm2(vec2(uv.x * 2.6, uv.y * 1.5 - rise * 0.75)) - 0.5;
@@ -312,16 +356,16 @@ vec3 scene(vec2 p) {
     body = v * (1.25 - 0.95 * thread) * smoothstep(1.35, 0.25, uv.y);
     fire *= min(1.0, H) * smoothstep(0.02, 0.06, uv.y);
     // its root: a thin clear blue only where the stems leave the sand, before the flame turns yellow
-    float lick = 0.55 + 0.9 * fbm2(vec2(uv.x * 22.0, uv.y * 6.0 - tm * 2.2));
+    float lick = 0.55 + 0.9 * fbm2(vec2(uv.x * 22.0, uv.y * 6.0 - uFlow * 1.6));
     root = plume(uv).x * smoothstep(0.13 * lick, 0.035, uv.y) * smoothstep(0.02, 0.045, uv.y) * smoothstep(0.24, 0.1, abs(uv.x - 0.5)) * flick;
   }
   // the wood: charred, embers breathing in it, rimmed by the fire's light; never consumed
-  float ember = (0.25 + 0.75 * noise2(uv * 14.0 + vec2(0.0, -tm * 0.2))) * (0.7 + 0.3 * noise2(vec2(tm * 1.5, uv.x * 5.0)));
+  float ember = (0.25 + 0.75 * noise2(uv * 14.0 + vec2(0.0, -uFlow * 0.2))) * (0.7 + 0.3 * noise2(vec2(uFlow * 1.1, uv.x * 5.0)));
   vec3 wood = vec3(0.016, 0.01, 0.008) + vec3(0.9, 0.16, 0.02) * ember * 0.26 * (0.5 + 0.5 * H) * smoothstep(0.2, 0.8, b0.g);
   col = mix(col, wood, b0.r);
   vec3 flame = blackbody(fire * (0.42 + 1.15 * body)) * fire * (0.75 + 0.85 * body) * (1.0 - 0.6 * sat(root * 1.4));
-  flame += vec3(0.05, 0.2, 0.95) * root * 0.62;
-  col = mix(col, vec3(0.0), sat(fire * 1.1) * 0.9 * (1.0 - b0.r)); // the flame hides what stands behind it
+  flame += vec3(0.06, 0.2, 0.85) * root * 0.34;
+  col = mix(col, vec3(0.0), sat(fire * 1.1) * 0.6 * (1.0 - b0.r)); // the flame hides what stands behind it
   col += flame * (1.0 - 0.85 * b0.r); // the wood stays dark against its own fire
 
   // embers: each one thrown out of the fire, carried up on the hot air, wandering, cooling from gold to red
@@ -336,11 +380,11 @@ vec3 scene(vec2 p) {
       float sz = 0.0011 * e.x + px * 0.45;
       em += mix(vec3(1.0, 0.13, 0.015), vec3(1.0, 0.72, 0.3), e.y * e.y) * (exp(-d * d / (sz * sz)) * 1.9 + 0.11 * exp(-d / (sz * 3.2))) * e.z;
     }
-    col += em * (0.85 + 0.4 * surge);
+    col += em * 0.9;
   }
   // a little smoke above, lit from beneath
   if (p.y > BASE.y + S.y * 0.8 && abs(p.x) < 0.7) {
-    float sm = fbm2(vec2(p.x * 3.4, p.y * 2.2 - tm * 0.12)) * smoothstep(0.05, 0.3, p.y - BASE.y - S.y * 0.8) * exp(-abs(p.x) * 3.2);
+    float sm = fbm2(vec2(p.x * 3.4, p.y * 2.2 - uFlow * 0.14)) * smoothstep(0.05, 0.3, p.y - BASE.y - S.y * 0.8) * exp(-abs(p.x) * 3.2);
     col = mix(col, col * 0.6 + vec3(0.3, 0.12, 0.035) * 0.05 * H, smoothstep(0.5, 0.9, sm) * 0.2);
   }
   return aces(col * 1.12);
