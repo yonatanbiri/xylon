@@ -144,6 +144,9 @@ under CC BY 3.0, based on a work at www.triplegangers.com; changed here (see `da
 Juno's head of faces is made from the 3D scan "Head of Buddha" (1998.22), Fralin Museum of Art, University of
 Virginia (CC0, https://doi.org/10.18130/V3/NCPOAE), unwrapped and baked by `analysis/juno-unwrap.mjs` and
 `analysis/juno-bake.mjs` (see `data/juno/CREDITS.txt`).
+Ever Rest's cave, Tetragrammaton's temple and Four Dimensional's valley use CC0 scans from Poly Haven, CC0 silhouettes
+from PhyloPic, CC0 photographs from the Cleveland Museum of Art and public elevation data (Terrain Tiles on AWS, by
+Mapzen, from SRTM and others); each is listed in `data/cave`, `data/temple` and `data/desert` (`CREDITS.txt`).
 
 ## Hosting (xylon.live)
 

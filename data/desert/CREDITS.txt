@@ -1,0 +1,6 @@
+Four Dimensional's valley
+
+Ground: "Dry Ground Rocks" and "Aerial Ground Rock" scans, Poly Haven (polyhaven.com), CC0.
+Mountains: elevation of the southern Arava, the Eilat mountains and Edom, from the Terrain Tiles data set on AWS
+(Mapzen / Tilezen Joerd, https://registry.opendata.aws/terrain-tiles/), which is built from public data, here mainly
+SRTM (courtesy of the U.S. Geological Survey) and ETOPO1 (NOAA). Cut out and turned by analysis/desert-bake.py.

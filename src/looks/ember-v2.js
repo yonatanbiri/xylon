@@ -384,6 +384,10 @@ export function createEmberV2(app) {
     restS += (restGoal - restS) * Math.min(1, sec * (restGoal > restS ? 1.2 : 0.9));
     const rest = restS;
     const live = 1 - rest;
+    if (app.dive) { // come down to it through Goa Generator's sea (zen.js): the disc is there already
+      if (performance.now() - app.dive.at < 4000) { appear = 1; sm.on.x = 1; U.uXTurn.value = app.dive.turn; }
+      app.dive = null;
+    }
     appear = Math.min(1, appear + sec / 1.4);
     const fade = appear * appear * (3 - 2 * appear);
     beat.update(L, sec, rest);

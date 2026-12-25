@@ -178,7 +178,7 @@ vec3 skinColor() {
 }
 
 // ---------- the dancers' body ----------
-function bodyGeometries(THREE, meta, bin) {
+export function bodyGeometries(THREE, meta, bin) {
   return meta.parts.map((p) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, p.position, p.vertices * 3), 3));
@@ -254,7 +254,7 @@ export function slimBody(THREE, meta, geos) {
   });
 }
 
-function makeDancer(THREE, meta, geos, skin) {
+export function makeDancer(THREE, meta, geos, skin) {
   const root = new THREE.Group();
   const arm = new THREE.Group();
   arm.scale.setScalar(meta.armatureScale);

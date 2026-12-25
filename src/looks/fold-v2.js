@@ -376,9 +376,12 @@ void main() {
   gx += sg.x;
   gy += sg.y;
   // snake skin: the scale here, its relief on the fold's face, the shadow of the tip above it
-  vec2 mS = vec2((F.col + F.fc) * uSkin.x, P.y / uPer.x * uSkin.x);
+  // (measured along the folded leather itself, not on its shadow on the floor: a face is longer than it looks from
+  // above and its columns run aslant, so scales laid out flat came out squashed and sheared)
+  float dT_; const float LONG = 1.6, TALL = 1.7;
+  vec2 mS = vec2((F.col + F.fc) * LONG - rowShift(P.y, dT_) / (LONG * uPer.x), P.y / uPer.x * TALL) * uSkin.x;
   vec2 fwS = fwidth(mS);
-  float skinAA = smoothstep(4.0, 7.0, 1.0 / max(max(fwS.x, fwS.y), 1e-4)); // scales only where they stay crisp (px per scale)
+  float skinAA = smoothstep(3.2, 5.5, 1.0 / max(max(fwS.x, fwS.y), 1e-4)); // scales only where they stay crisp (px per scale)
   Skin S = skinAt(mS);
   float eS = 0.02;
   float h0S = scaleH(S.l);
@@ -386,7 +389,7 @@ void main() {
   float gyS = (scaleH(S.l + vec2(0.0, eS)) - h0S) / eS;
   float relief = uSkin.y * (1.0 + 0.8 * F.wv) * skinAA;
   gx += relief * gxS;
-  gy += relief * (gxS * F.dS + gyS);
+  gy += relief * (gxS * F.dS * (1.0 - 1.0 / (LONG * LONG)) + gyS);
   float lip = mix(1.0, mix(0.22, 1.0, smoothstep(0.0, 0.16, S.occ)), skinAA); // the overlapping tip's shadow
   float edgeS = mix(0.0, smoothstep(0.82, 1.0, S.f), skinAA); // the scale's own rim
   vec3 n = normalize(vec3(-gx, -gy, 1.0));
@@ -467,22 +470,21 @@ void main() {
   // the markings, one tone per scale: blotches in the body ink, a dark band round each, pale flecks along it
   // (every tone is the lit face's own colour, darker or paler, so the markings keep the light and shade)
   vec2 mk = marks(S.c / uSkin.z + vec2(0.0, uSkin.w));
-  float border = step(mk.x, 0.12);
-  float rim = step(mk.x, 0.21) * (1.0 - border);
-  float fleck = (1.0 - border) * (1.0 - rim) * step(0.94, S.rnd);
-  float core = step(0.5, mk.y) * step(0.32, mk.x);
-  vec3 scaleC = face * (0.86 + 0.24 * S.rnd);
+  // no dark bands: each blotch has its own neighbouring ink and melts into the next across a few scales
+  float seam = 1.0 - smoothstep(0.03, 0.34, mk.x + 0.10 * (S.rnd - 0.5));
+  float fleck = step(0.95, S.rnd);
+  vec3 scaleC = face * (0.88 + 0.22 * S.rnd);
   float lumC = dot(scaleC, vec3(0.299, 0.587, 0.114));
-  vec3 pale = mix(scaleC, vec3(lumC), 0.4) * 1.75;
-  scaleC = mix(scaleC, hueTurn(scaleC, 0.35) * 0.5, core * 0.75); // alternate blotches in a deeper ink
-  scaleC = mix(scaleC, pale, max(rim * 0.85, fleck * 0.6)); // a pale edge inside each dark band, a few pale flecks
-  scaleC *= mix(1.0, 0.2, border);
+  vec3 inkA = hueTurn(scaleC, (mk.y - 0.5) * 1.1);
+  vec3 inkB = hueTurn(scaleC, 0.62) * 1.12; // the ink the blotches meet in
+  scaleC = mix(inkA * (0.82 + 0.3 * mk.y), inkB, seam * 0.8);
+  scaleC = mix(scaleC, mix(scaleC, vec3(lumC), 0.35) * 1.5, fleck * 0.45);
   scaleC *= 1.0 - 0.4 * edgeS;
   face = mix(face, scaleC, skinAA);
   // the scales are iridescent: each one's gloss turns through the hues with the angle it meets the eye
   float ndv = clamp(dot(n, V), 0.0, 1.0);
   vec3 film = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + 1.6 * (1.0 - ndv) + 0.35 * S.rnd + uHueT * 0.05));
-  face += film * spec * (0.9 + 0.8 * F.band) * (0.4 + 0.9 * near) * skinAA * (1.0 - 0.8 * border);
+  face += film * spec * (0.9 + 0.8 * F.band) * (0.4 + 0.9 * near) * skinAA;
   face *= 1.0 + F.wv * 0.9 * k; // the kick wave lights the faces it passes
   // V2 colour: the kick wave turns the hue of the faces it passes, the fine pleats alternate their inks,
   // a loud column turns its own way, and the paper is iridescent, its hue turning with the angle it is seen at
@@ -758,7 +760,7 @@ export function createFoldV2(app) {
   let saddleAx = 0.6;
   let saddleAxGoal = 0.6;
   let skinSeed = 0;
-  let skinN = 5; // scales across a column, chosen each refold so a scale stays about 15 px on screen
+  let skinN = 12; // scales across a column, chosen each refold: as fine as stays crisp on this screen
   const waves = [
     { age: 9, e: 0, dir: 1 },
     { age: 9, e: 0, dir: 1 },
@@ -1163,7 +1165,7 @@ export function createFoldV2(app) {
     if (refold || Math.abs(nWant / phraseN - 1) > 0.35) {
       phraseN = Math.min(72, 2 * Math.round(nWant / 2)); // even, so both sides end on a crease
       const colPx = ((2 * playX) / phraseN) * (Math.min(view.width, view.height) / 2);
-      skinN = Math.max(3, Math.min(7, Math.round(colPx / 15)));
+      skinN = Math.max(5, Math.min(24, Math.round(colPx / (view.pxW / Math.max(1, view.width) > 1.4 ? 6.5 : 9))));
       refold = false;
     }
     // the counts: the sheet's columns (a small packet when paused), and rows to give the sheet the shape
@@ -1231,7 +1233,7 @@ export function createFoldV2(app) {
     if (U.uSaddle) {
       U.uSaddle.value.set(saddleA, Math.cos(saddleAx), Math.sin(saddleAx));
       // the scales stand up with the hats and the drive (and the kick wave lifts them as it passes)
-      U.uSkin.value.set(skinN, (0.16 + 0.14 * sm.hats + 0.1 * heat) * (1 - sceneRest * 0.5), 4.2, skinSeed);
+      U.uSkin.value.set(skinN, (0.16 + 0.14 * sm.hats + 0.1 * heat) * (1 - sceneRest * 0.5), 9, skinSeed);
     }
     const pw = Math.max(1, Math.floor(view.pxW * RENDER));
     const ph = Math.max(1, Math.floor(view.pxH * RENDER));

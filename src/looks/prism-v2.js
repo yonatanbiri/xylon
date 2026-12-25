@@ -2,6 +2,8 @@
 // places Prism's points took: pulled toward a blend of its four forms (ring = kick and bass, spiral =
 // the lead, ribbon = the pads, burst = the hats) and mirrored into a kaleidoscope. Each shard splits
 // the light into a spectrum across its facets, so the mandala glitters in rainbow edges on black.
+// Its colours are Diu's (Phushmataha; it plays on that track): see spectral() below. The full-rainbow version it was
+// before is kept, unchanged, in archive/prism-v2-rainbow.js.
 // Every radius listens to its band, so each hit pops its own ring of shards; the turn surges on each
 // kick and settles. The kaleidoscope tilts toward you on each phrase, so its depth reads. Pause: a
 // small slow cluster.
@@ -65,6 +67,7 @@ varying float vDepth;
 varying vec3 vV;
 varying float vHue;
 varying float vAcc;
+varying float vOut;
 ${COMMON}
 void main() {
   vec4 s = aSeed;
@@ -73,6 +76,7 @@ void main() {
   vec3 p1 = form(s, u + 0.004);
   float acc = bandAt(length(p0.xy) * 0.85);
   vAcc = acc;
+  vOut = length(p0.xy); // how far out it stands
   float grow = 1.0 + acc * uPop + uPump;
   vec3 c0 = kaleido(p0, aCopy) * grow;
   vec3 c1 = kaleido(p1, aCopy) * grow;
@@ -105,10 +109,18 @@ varying vec3 vN;
 varying vec3 vV;
 varying float vHue;
 varying float vAcc;
+varying float vOut;
 varying float vDepth;
 uniform float uDepthFall;
+// the colours of Diu's sleeve, measured from it, each given as much of the turn as it has of the picture: the
+// orange flower (with its red and its gold), the leaves' greens, the violets and purples of the outer petals,
+// the lilac of the lettering's edge. A fifth of the glass's own rainbow stays in the glints between them
+const vec3 INK[12] = vec3[12](vec3(1.0, 0.18, 0.004), vec3(1.0, 0.36, 0.0), vec3(1.0, 0.42, 0.0), vec3(1.0, 0.70, 0.0), vec3(0.96, 0.92, 0.08), vec3(0.36, 0.96, 0.03),
+  vec3(0.10, 0.72, 0.09), vec3(0.70, 0.66, 1.0), vec3(0.42, 0.26, 1.0), vec3(0.50, 0.14, 0.98), vec3(0.66, 0.10, 0.90), vec3(1.0, 0.14, 0.30));
 vec3 spectral(float h) {
-  return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  float x = fract(h) * 12.0; int i = int(x); float f = smoothstep(0.38, 0.62, fract(x));
+  vec3 c = mix(INK[i % 12], INK[(i + 1) % 12], f);
+  return mix(c, clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0), 0.2);
 }
 void main() {
   vec3 n = normalize(vN);
@@ -118,14 +130,24 @@ void main() {
   float facing = max(0.0, dot(n, L));
   float fres = pow(1.0 - abs(dot(n, V)), 2.0);
   // the facet splits the light: its hue turns with the angle to the light and to the eye
-  float h = uHue + vHue * uSpread + dot(reflect(-V, n), L) * 0.35 + fres * 0.25 + uHueT;
+  // and it stands where it does on the sleeve: the orange flower in the middle, the leaves round it, the violet
+  // petals outside, each shard straying from its place and the whole drifting a little
+  float place = 0.17 + 0.31 * smoothstep(0.34, 0.64, vOut) + 0.27 * smoothstep(0.64, 0.95, vOut);
+  float h = place + (vHue - 0.5) * uSpread + (dot(reflect(-V, n), L) - 0.4) * 0.3 + fres * 0.2 + 0.07 * sin(6.2832 * (uHue + uHueT * 2.0));
   vec3 c = spectral(fract(h));
   float grey = dot(c, vec3(0.299, 0.587, 0.114));
   c = mix(vec3(grey), c, uSat);
   vec3 H = normalize(L + V);
   float spec = pow(max(0.0, dot(n, H)), 60.0);
   // dark glass: the body barely shows, the light splits into a spectrum along the edges and the lit facets
-  vec3 col = c * (0.04 + 0.75 * pow(facing, 3.0) + 1.3 * fres) * (0.5 + 0.7 * vAcc) * uGlow + vec3(spec) * 1.1;
+  float body = 0.04 + 0.75 * pow(facing, 3.0) + 1.3 * fres;
+  float warmInk = smoothstep(0.1, 0.5, c.r - c.b);
+  // in the shade a warm ink turns toward red, as it does in the sleeve, and at last to the sleeve's violet: never olive or brown
+  float shade = 1.0 - smoothstep(0.12, 0.75, body);
+  c.g *= 1.0 - 0.72 * shade * warmInk * step(0.5, c.r);
+  c = mix(c, vec3(0.36, 0.10, 0.90), 0.75 * warmInk * (1.0 - smoothstep(0.05, 0.22, body)));
+  body += 0.24 * shade * warmInk;
+  vec3 col = c * body * (0.5 + 0.7 * vAcc) * uGlow + vec3(spec) * 1.1;
   // layers: glass further back is dimmer, so the kaleidoscope has depth
   col *= mix(1.0, mix(1.0, 0.3, smoothstep(-0.25, 0.5, vDepth - uDepthFall)), step(0.001, uDepthFall));
   gl_FragColor = vec4(col, 1.0);
@@ -321,7 +343,7 @@ export function createPrismV2(app) {
     U.uSpin.value = sm.spin;
     U.uHue.value = (fl.hueShift || 0) / 360;
     U.uHueT.value = sm.hueT;
-    U.uSpread.value = 0.25 + 0.2 * Math.min(2, look.color || 1);
+    U.uSpread.value = 0.3 + 0.2 * Math.min(2, look.color || 1);
     U.uSat.value = Math.min(1.1, 0.55 + 0.45 * (look.color || 1));
     U.uGlow.value = (0.7 + 0.25 * live + 0.4 * beat.thump) * Math.min(1.6, look.glow || 1);
     const la = clock * 0.25;

@@ -5,7 +5,9 @@
 //   Electric Universe, One Love: the sleeve's world (a red glowing disc with a dark swirling X on a mottled
 //   violet field) melting over about twenty seconds into Ember.
 //   Infinite Zen, Goa Generator: the whole track. The full moon stands high over Zen's night sea and
-//   sinks slowly toward the water as the track goes on, setting into it at the end.
+//   sinks slowly toward the water as the track goes on; it sets, and for the last twenty seconds we go down into
+//   the sea after it, toward One Love's red disc.
+//   Mini Spacer, Breathe: the whole track in Sunshine. Ohm Mind, both tracks: in Fold. Phushmataha, Diu: in Prism.
 //   Holymen, Desert Storm: the whole track in Holy Men, the look made after their sleeve.
 //   Beyond Third Spring, No Escape: the whole track in Relic. Charm, Spiritual Chaos: the whole track in Portal.
 //   Future Prophecy, Vertigo: the whole track in Canopy, its sky opening in the sleeve's colours.
@@ -17,19 +19,19 @@ import { LOOKS } from "../looks/index.js";
 const CLIPS = [
   { artist: "Paradise Connection", title: "Longbaceglider On Solstice", look: "sleeves", name: "liquid", length: 354 },
   { artist: "Kundalini", title: "Cow Den", look: "sleeves", name: "spores", length: 402 },
-  { artist: "Mystica", title: "Ever Rest (Mystica Mix)", look: "sleeves", name: "filigree", length: 288 },
+  { artist: "Mystica", title: "Ever Rest (Mystica Mix)", look: "sleeves", name: "cave", length: 288 },
   { artist: "Mystica", title: "Age of Innocence (Part 1)", look: "sleeves", name: "smoke", length: 222 },
-  { artist: "Mini Spacer", title: "Breathe", look: "sleeves", name: "temple", length: 295 },
+  { artist: "Mini Spacer", title: "Breathe", look: "sunshine", name: "track", length: 295 },
   { artist: "Martin Cooper", title: "Polivoks", look: "sleeves", name: "chakra", length: 239 },
-  { artist: "Virtuart", title: "Tetragrammaton", look: "sleeves", name: "helix", length: 232 },
+  { artist: "Virtuart", title: "Tetragrammaton", look: "sleeves", name: "corridor", length: 232 },
   { artist: "Zig Zag", title: "Juno Transportation", look: "sleeves", name: "gilded", length: 241 },
   { artist: "Underhead", title: "Whirlrain of Fire", look: "sleeves", name: "firewhirl", length: 245 },
   { artist: "X-Cabs", title: "Infectious (Remix)", look: "sleeves", name: "bubbles", length: 112 },
-  { artist: "Ohm Mind", title: "Ultimate State Of Consciousness", look: "sleeves", name: "fronds", length: 296 },
-  { artist: "Phushmataha", title: "Diu", look: "sleeves", name: "blossom", length: 213 },
+  { artist: "Ohm Mind", title: "Ultimate State Of Consciousness", look: "fold-v2", name: "track", length: 296 },
+  { artist: "Phushmataha", title: "Diu", look: "prism-v2", name: "track", length: 213 },
   { artist: "Space Tribe", title: "Tantra Mantra", look: "sleeves", name: "totem", length: 208 },
   { artist: "Holymen", title: "Desert Storm", look: "holy-men", name: "storm", length: 266 },
-  { artist: "Ohm Mind", title: "Doors of Imagination", look: "sleeves", name: "fronds", length: 157 },
+  { artist: "Ohm Mind", title: "Doors of Imagination", look: "fold-v2", name: "track", length: 157 },
   { artist: "Bamboo Forest", title: "Sadhu", look: "sleeves", name: "bamboo", length: 241 },
   { artist: "Infinite Zen", title: "Goa Generator (Live Mix)", look: "zen", name: "moon", length: 163 },
   { artist: "Electric Universe", title: "One Love", look: "ember-v2", name: "sleeve", length: 22 },

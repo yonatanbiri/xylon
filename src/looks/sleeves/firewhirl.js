@@ -1,3 +1,8 @@
+import { spectrum } from "../../core/spectrum.js";
+import { createFire, BOX } from "./fire-sim.js";
+
+let lib = null; // Three, handed over when the scene is made
+
 // The burning bush (Underhead, "Whirlrain of Fire"; the sleeve is a plain label, so the scene is the
 // title): far out in a sand desert at night, under a clear dark sky, a low thorn bush burns and is not consumed.
 // It grows straight out of the sand; the fire holds to every branch and streams up off it in threads and
@@ -6,9 +11,13 @@
 // It is seen as an eye sees it, used to the firelight: a star shows only if it outshines the fire's glare
 // from where it stands, so close round the fire there are hardly any, farther off the bright ones, and when
 // the fire burns low the eye slowly opens and more come out.
-// On the music: slowly. The flames stand taller as a passage heats up and lower in a breakdown, eased over
-// seconds; they burn at a real fire's pace, on a clock of their own; the hats let a few more embers go.
-// Nothing here jumps on the kick.
+// Above the branches the fire forms figures: mirrored left and right, wings, a horned mask, a lotus, a moth, a
+// crown, each melting into the next. They are made of the flame's own folded sheets: thin
+// bright yellow edges, orange bodies, deep red where they are clear (colours from photographs of fire).
+// On the music: each of the 24 channels drives its own tongues, the lows out at the sides, the highs in the
+// crown; every kick throws a pair of its tongues out and drives the figure a step into the next one, sends a swell of heat up
+// through it and a handful of sparks, and lights the sand; between kicks it hangs and burns;
+// the fire runs faster as the track drives. Zoom and Motion are the user's sliders alone.
 // The bush is drawn once in the browser (branches, twigs and thorns on a canvas, with the hot
 // gas standing off them); the shader waves and tears that gas, smooth at any resolution.
 
@@ -159,17 +168,17 @@ function makeSand(THREE) {
 // the embers: thrown up out of the crown, carried by the hot air (fast over the fire, slowing above it),
 // jostled by it, cooling as they go
 const EMBERS = 56;
-function throwEmbers(own, U, sec, state) {
+function throwEmbers(own, U, sec, state, burst) {
   const A = own.uEmA.value, B = own.uEmB.value;
   const list = state.list || (state.list = Array.from({ length: EMBERS }, () => ({ age: 9, life: 1 })));
   const live = U.uLive.value, t = U.uTime.value;
-  state.due = (state.due || 0) + sec * live * (3 + 6 * U.uHeat.value + 6 * U.uHats.value);
+  state.due = (state.due || 0) + sec * live * (3 + 6 * U.uHeat.value + 10 * U.uHats.value) + burst;
   list.forEach((e, i) => {
     e.age += sec;
     if (e.age >= e.life && state.due >= 1) {
       state.due -= 1;
       const r = Math.random;
-      Object.assign(e, { age: 0, life: 1.8 + 3.2 * r() ** 1.5, x: (r() - 0.5) * 0.3, y: -0.2 + 0.2 * r(), vx: (r() - 0.5) * 0.12, vy: 0.05 + 0.09 * r(), size: 0.35 + 0.65 * r() ** 2, ph: r() * 40 });
+      Object.assign(e, { age: 0, life: 1.8 + 3.2 * r() ** 1.5, x: (r() - 0.5) * 0.3, y: -0.2 + 0.2 * r(), vx: (r() - 0.5) * 0.12, vy: 0.08 + 0.2 * r(), size: 0.35 + 0.65 * r() ** 2, ph: r() * 40 });
     }
     if (e.age >= e.life) { B[i].set(0, 0, 0, 0); return; }
     const lift = 0.36 * Math.exp(-Math.max(0, e.y + 0.05) * 3.4) * Math.exp(-Math.abs(e.x) * 3) + 0.05;
@@ -184,33 +193,105 @@ function throwEmbers(own, U, sec, state) {
   });
 }
 
+// the figures. lobes: where a tongue or wing points (0 straight up, in radians), how wide it is, how long, how
+// far it curls; eyes: a dark hollow or a curl beside the axis: across, up, its size, how hard the fire winds round it
+const FIGURES = [
+  { // wings
+    lobes: [[0, 0.2, 0.42, 0], [0.5, 0.17, 0.46, 0.6], [0.98, 0.24, 0.7, 1], [1.4, 0.12, 0.42, 0.6]],
+    eyes: [[0.07, 0.25, 0.045, 1.1], [0.2, 0.19, 0.055, -1.2], [0.36, 0.33, 0.1, 1.3], [0.14, 0.42, 0.08, -1.1]],
+  },
+  { // a horned mask
+    lobes: [[0, 0.18, 0.4, 0], [0.42, 0.13, 0.7, -0.9], [0.86, 0.2, 0.5, 0.5], [1.32, 0.14, 0.46, -0.5]],
+    eyes: [[0.085, 0.27, 0.05, 1.6], [0.03, 0.16, 0.035, -1], [0.2, 0.42, 0.09, 1.3], [0.27, 0.2, 0.09, -1.4]],
+  },
+  { // a lotus
+    lobes: [[0, 0.15, 0.62, 0], [0.45, 0.14, 0.58, 0.2], [0.88, 0.14, 0.56, 0.3], [1.3, 0.13, 0.52, 0.4]],
+    eyes: [[0.12, 0.38, 0.04, 0.8], [0.25, 0.29, 0.04, -0.8], [0.07, 0.24, 0.08, 1.3], [0.3, 0.14, 0.07, -1.2]],
+  },
+  { // a moth
+    lobes: [[0, 0.09, 0.34, 0], [0.7, 0.26, 0.66, -0.5], [0.2, 0.06, 0.55, 1], [1.28, 0.16, 0.56, 0.8]],
+    eyes: [[0.24, 0.29, 0.06, 1.7], [0.34, 0.13, 0.045, -1.4], [0.07, 0.18, 0.05, 1.2], [0.14, 0.44, 0.07, 1.3]],
+  },
+  { // a crown
+    lobes: [[0, 0.12, 0.74, 0], [0.32, 0.1, 0.62, 0.5], [0.66, 0.12, 0.54, 0.8], [1.12, 0.2, 0.5, 1]],
+    eyes: [[0.055, 0.3, 0.04, -1.3], [0.17, 0.22, 0.045, 1.4], [0.22, 0.4, 0.07, 1.5], [0.33, 0.19, 0.08, 1.4]],
+  },
+];
+
 export default {
   name: "Burning Bush",
-  scale: 1.5,
-  still: 1.18,
+  scale: 1.3,
+  still: 0.92, // far enough back to see the whole of the fire
   uniforms: {
-    uHigh: 1, uFlow: 3, uEye: 1,
+    uHigh: 1, uFlow: 3, uEye: 1, uGust: 0, uRoar: 0,
+    uCh: () => new Float32Array(26),
+    uBurst: (THREE) => new THREE.Vector4(),
+    uWave: () => new Float32Array([9, 9, 9, 9]),
+    uLobe: (THREE) => Array.from({ length: 4 }, () => new THREE.Vector4()),
+    uEye2: (THREE) => Array.from({ length: 4 }, () => new THREE.Vector4()),
+    uGas: (THREE) => { lib = THREE; return null; },
     uBush: (THREE) => makeBush(THREE),
     uSand: (THREE) => makeSand(THREE),
     uEmA: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
     uEmB: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
   },
-  frame(own, U, L, sec, state) {
+  frame(own, U, L, sec, state, renderer) {
     // how high it burns, eased over seconds, and the fire's own clock, so its pace never lurches
     const goal = (0.9 + 0.3 * U.uHeat.value + 0.12 * U.uBuild.value + 0.12 * U.uDrop.value) * (1 - 0.22 * U.uCalm.value) * (0.72 + 0.28 * U.uLive.value);
     state.goal = (state.goal ?? goal) + (goal - (state.goal ?? goal)) * Math.min(1, sec / 1.5);
     state.high = (state.high ?? goal) + (state.goal - (state.high ?? goal)) * Math.min(1, sec / 2);
     own.uHigh.value = state.high;
-    own.uFlow.value += sec * (0.5 + 0.18 * state.high) * U.uMotion.value;
+    // each kick: a swell that climbs the figure (four at a time), and the fire drawn faster for a moment
+    const w = own.uWave.value, live = U.uLive.value, motion = U.uMotion.value;
+    for (let i = 0; i < 4; i += 1) w[i] += sec;
+    const kick = L.beat && live > 0.5;
+    if (kick) { w[3] = w[2]; w[2] = w[1]; w[1] = w[0]; w[0] = 0; }
+    own.uGust.value += ((L.sinceKick == null ? 0 : Math.exp(-L.sinceKick / 0.22)) * live - own.uGust.value) * Math.min(1, sec * 14);
+    own.uRoar.value += (U.uBass.value - own.uRoar.value) * Math.min(1, sec * 5);
+    own.uFlow.value += sec * (0.34 + live * (0.3 + 0.35 * U.uHeat.value + 0.7 * own.uGust.value)) * motion;
+    // the tongues: a channel each, quick to leap and slower to fall
+    const ch = own.uCh.value;
+    for (let b = 0; b < 24; b += 1) {
+      const v = (spectrum.values[b] || 0) * live;
+      ch[b] += (v - ch[b]) * Math.min(1, sec * (v > ch[b] ? 13 : 4.5));
+    }
+    ch[24] = ch[25] = ch[23];
+    // the kicks do the transforming: each throws another of the figure's tongues out, and drives the figure an eighth of
+    // the way into the next one, where it holds until the next kick; without a kick it only drifts
+    const B4 = own.uBurst.value, since = L.sinceKick == null ? 9 : L.sinceKick;
+    if (kick) { state.turn = (state.turn || 0) + 1; state.to = (state.to || 0) + 1 / 8; }
+    state.to = (state.to || 0) + sec * 0.012 * live;
+    state.at = (state.at || 0) + (state.to - (state.at || 0)) * Math.min(1, sec * 9);
+    for (let i = 0; i < 4; i += 1) {
+      const mine = i === [2, 0, 1, 3][(state.turn || 0) % 4] ? 1 : i === [1, 2, 3, 2][(state.turn || 0) % 4] ? 0.55 : 0.12, goal = mine * Math.exp(-since / 0.3) * live, v = B4.getComponent(i);
+      B4.setComponent(i, v + (goal - v) * Math.min(1, sec * (goal > v ? 22 : 7)));
+    }
+    const k = Math.floor(state.at), m = state.at - k;
+    const A = FIGURES[k % FIGURES.length], B = FIGURES[(k + 1) % FIGURES.length];
+    for (let i = 0; i < 4; i += 1) {
+      own.uLobe.value[i].fromArray(A.lobes[i].map((x, q) => x + (B.lobes[i][q] - x) * m));
+      own.uEye2.value[i].fromArray(A.eyes[i].map((x, q) => x + (B.eyes[i][q] - x) * m));
+    }
+// the fire itself: run on by this frame's time, never by more than it can follow at once
+    if (!state.fire) state.fire = createFire(lib, own);
+    const pace = sec * (0.55 + live * (0.12 + 0.15 * U.uHeat.value + 1.05 * own.uGust.value)) * motion, puff = own.uGust.value, stand = (0.35 + 0.65 * live) * (0.72 + 0.32 * state.high) * (1 + 0.12 * U.uDrop.value);
+    let left = state.lit ? Math.min(pace, 0.05) : 1.2; // the first time it is already burning
+    state.lit = true;
+    while (left > 1e-5) { const d = Math.min(left, 0.024); state.fire.step(renderer, d, puff, stand, 0.8 + 0.4 * own.uRoar.value); left -= d; }
+    own.uGas.value = state.fire.gas;
     // the eye opens in the dark slowly, and closes sooner
     const eye = own.uEye.value || 1, want = 0.25 + 0.85 * Math.max(0, state.high - 0.55) / 0.6;
     own.uEye.value = eye + (want - eye) * Math.min(1, sec / (want < eye ? 9 : 4));
-    throwEmbers(own, U, sec, state);
+    throwEmbers(own, U, sec, state, kick ? 1.5 + 3 * U.uHeat.value : 0);
   },
   fs: /* glsl */ `
 uniform sampler2D uBush, uSand;
 uniform float uHigh, uFlow, uEye; // how high it burns; the fire's clock; how far the firelight has closed the eye
 uniform vec4 uEmA[${EMBERS}], uEmB[${EMBERS}];
+uniform float uGust, uRoar; // the kick's draught; the bass
+uniform float uCh[26], uWave[4];
+uniform vec4 uLobe[4], uEye2[4]; // the figure standing now
+uniform sampler2D uGas; // the burning gas (fire-sim.js): two sheets of it, and its heat
 const vec2 S = vec2(0.42, 0.33);     // the bush's square, in screen units
 const vec2 BASE = vec2(0.0, -0.225); // where it stands
 const float HZ = -0.075;             // the horizon
@@ -222,6 +303,36 @@ vec3 blackbody(float t) {
   c = mix(c, vec3(1.0, 0.76, 0.32), smoothstep(0.58, 1.15, t));
   c = mix(c, vec3(1.0, 0.95, 0.82), smoothstep(1.15, 1.8, t));
   return c;
+}
+// the colours of a flame's sheet by how much burning gas one looks through: clear dark red, orange, amber, yellow
+vec3 sheetInk(float t) {
+  vec3 c = mix(vec3(0.0), vec3(0.30, 0.035, 0.004), smoothstep(0.0, 0.16, t));
+  c = mix(c, vec3(0.95, 0.20, 0.006), smoothstep(0.12, 0.42, t));
+  c = mix(c, vec3(1.55, 0.52, 0.015), smoothstep(0.42, 0.95, t));
+  c = mix(c, vec3(1.95, 1.05, 0.10), smoothstep(0.90, 1.55, t));
+  return mix(c, vec3(2.3, 1.75, 0.62), smoothstep(1.7, 2.8, t));
+}
+const vec2 ROOT = vec2(0.0, -0.215); // the figures spread out from the bush's foot
+// how burning gas looks: brightest in the thin skin where it burns, softly clear within, thinning away outside
+float skin(float z) { float a = (z - 0.27) / 0.15; return 0.62 * exp(-a * a) + 0.42 * smoothstep(0.04, 0.5, z) * (1.0 - 0.35 * smoothstep(0.5, 1.0, z)); }
+vec3 gasAt(vec2 q) { return texture2D(uGas, vec2(abs(q.x) / ${BOX[0].toFixed(3)}, (q.y - (${BOX[2].toFixed(3)})) / ${BOX[1].toFixed(3)})).rgb; }
+// the fire at p, mirrored: how brightly the gas glows there, through three depths of it (what stands nearer is a
+// little larger and flows a little apart)
+float figure(vec2 p, out float body) {
+  body = 0.0;
+  if (abs(p.x) > ${(BOX[0] * 0.98).toFixed(3)} || p.y < ${BOX[2].toFixed(3)} || p.y > ${(BOX[2] + BOX[1]).toFixed(3)}) return 0.0;
+  vec2 o = vec2(0.0, -0.2), q = p - o, m = vec2(abs(p.x), p.y), side = vec2(p.x < 0.0 ? -1.0 : 1.0, 1.0);
+  vec2 w1 = vec2(noise2(m * 13.0 + vec2(4.0, -uFlow * 1.9)), noise2(m * 13.0 + vec2(27.0, -uFlow * 1.9))) - 0.5, w2 = vec2(noise2(m * 11.0 + vec2(61.0, -uFlow * 1.4)), noise2(m * 11.0 + vec2(83.0, -uFlow * 1.4))) - 0.5;
+  float away = 0.075 * smoothstep(0.0, 0.3, length(q));
+  vec3 a = gasAt(p), b = gasAt(o + q * vec2(1.05, 0.97) + w1 * side * away), c = gasAt(o + q * vec2(0.93, 1.04) + w2 * side * away);
+  float glow = skin(a.r) * (0.12 + a.b) + 0.75 * skin(b.g) * (0.12 + b.b) + 0.55 * skin(c.r * 0.5 + c.g * 0.5) * (0.1 + c.b);
+  body = sat((a.r + b.g + 0.6 * c.r) * 0.6);
+  // each kick is a swell of heat that climbs from the wood to the tips
+  float swell = 0.0;
+  for (int i = 0; i < 4; i++) { float w = (p.y - BASE.y - 0.06 - uWave[i] * 1.05) / 0.1; swell += exp(-w * w) * smoothstep(0.0, 0.1, uWave[i]) * exp(-uWave[i] * 1.3); }
+  float side_ = smoothstep(0.785, 0.62, abs(p.x)); // out at the sides it is gone before the computed air ends
+  body *= side_;
+  return 0.74 * glow * (0.94 + 0.55 * swell) * side_;
 }
 vec4 bush(vec2 uv) {
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
@@ -305,25 +416,13 @@ vec3 scene(vec2 p) {
     L *= inversesqrt(d2f);
     float grain = (0.62 + 0.55 * sd.b) * (0.8 + 0.4 * fbm2(g * 2.3));
     vec3 tone = mix(vec3(0.80, 0.63, 0.46), vec3(0.62, 0.52, 0.42), smoothstep(0.35, 0.7, noise2(g * 5.0 + 2.0))) * grain;
-    // pebbles: a few, each lit on the fire's side with its shadow thrown away from it
     vec2 away = normalize(vec2(g.x, g.y - zb) + 1e-4);
-    float cover = 1.0;
-    for (int k = 0; k < 2; k++) {
-      float C = k == 0 ? 3.4 : 9.0; vec2 pg = g * C + float(k) * 7.7, id = floor(pg), hh = hash22(id + 2.0);
-      if (hash21(id + 5.0) < (k == 0 ? 0.4 : 0.3)) {
-        vec2 q = (pg - id - 0.32 - 0.36 * hh) / C; float R = (k == 0 ? 0.0095 : 0.0042) * (0.5 + 0.8 * hh.x);
-        q *= vec2(1.0, 1.0 + 0.5 * hh.y); float al = dot(q, away), sd_ = abs(dot(q, vec2(-away.y, away.x))), dd = length(q);
-        cover *= 1.0 - 0.78 * smoothstep(R * 1.05, R * 0.55, sd_ * (1.0 + al * 3.0)) * smoothstep(-R * 0.2, R * 0.5, al) * exp(-max(al, 0.0) / (R * 6.0)) * smoothstep(1.7, 0.4, sqrt(d2f));
-        float on = smoothstep(R, R * 0.82, dd);
-        if (on > 0.0) { vec2 u = q / R; n = normalize(mix(n, vec3(u.x, sqrt(max(0.05, 1.0 - dot(u, u))) * 0.9, u.y), on)); tone = mix(tone, vec3(0.42, 0.34, 0.27) * (0.6 + 0.8 * hh.y) * (0.8 + 0.4 * sd.b), on); cover = mix(cover, 1.0, on); }
-      }
-    }
     float nl = max(0.0, dot(n, L));
     // the branches' shadows, thrown outward and swaying with the flames
     float far = length(vec2(g.x, g.y - zb));
     float rays = noise2(away * 5.0 + vec2(0.3 * sin(uFlow * 1.3), 0.3 * uFlow)) * 0.6 + noise2(away * 12.0 + vec2(9.0 - 0.3 * uFlow, 0.3 * sin(uFlow * 1.7))) * 0.4;
     rays = mix(1.0, 0.84 + 0.26 * smoothstep(0.2, 0.75, rays), smoothstep(0.03, 0.25, far) * smoothstep(1.6, 0.5, far));
-    vec3 lit = vec3(1.0, 0.57, 0.27) * nl * rays * cover * H * flick * 0.4 / (0.085 + d2f * 1.1);
+    vec3 lit = vec3(1.0, 0.57, 0.27) * nl * rays * H * flick * (0.40 + 0.15 * uRoar + 0.14 * uGust) / (0.085 + d2f * 1.1);
     vec3 night = vec3(0.034, 0.038, 0.058) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.4)))));
     vec3 earth = tone * (lit + night);
     float foot = length(vec2(g.x * 0.8, (g.y - zb) * 1.2));
@@ -367,6 +466,11 @@ vec3 scene(vec2 p) {
   flame += vec3(0.06, 0.2, 0.85) * root * 0.34;
   col = mix(col, vec3(0.0), sat(fire * 1.1) * 0.6 * (1.0 - b0.r)); // the flame hides what stands behind it
   col += flame * (1.0 - 0.85 * b0.r); // the wood stays dark against its own fire
+
+  // the figures above the branches: seen through where they are thin, hiding the sky where they are thick
+  float mass, hot = figure(p, mass);
+  col = mix(col, vec3(0.0), sat(mass * 0.55) * (1.0 - b0.r));
+  col += sheetInk(hot * 1.12) * (1.0 - 0.9 * b0.r);
 
   // embers: each one thrown out of the fire, carried up on the hot air, wandering, cooling from gold to red
   if (p.y > BASE.y - 0.02 && abs(p.x) < 0.6) {

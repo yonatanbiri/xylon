@@ -18,15 +18,15 @@ import { SECTION } from "../core/util.js";
 // which scene each track opens (by track number); tracks with a world elsewhere (Holy Men, Zen, Ember) and
 // the intro have none, and show the next track's scene if Sleeves is picked by hand
 export const SLEEVES = {
-  2: "liquid", 3: "spores", 4: "filigree", 5: "smoke", 6: "temple", 7: "chakra", 8: "helix", 9: "gilded",
+  2: "liquid", 3: "spores", 4: "cave", 5: "smoke", 6: "temple", 7: "chakra", 8: "corridor", 9: "gilded",
   10: "firewhirl", 11: "bubbles", 12: "fronds", 13: "blossom", 14: "totem", 16: "fronds", 17: "bamboo",
   20: "cyclone", 21: "shaft", 22: "playa", 23: "cabinet", 24: "chrome", 25: "torii", 26: "membrane",
   27: "vertigo", 28: "paper", 29: "specimen",
 };
 const LOADERS = {
-  liquid: () => import("./sleeves/liquid.js"), spores: () => import("./sleeves/spores.js"), filigree: () => import("./sleeves/filigree.js"),
+  liquid: () => import("./sleeves/liquid.js"), spores: () => import("./sleeves/spores.js"), cave: () => import("./sleeves/cave.js"),
   smoke: () => import("./sleeves/smoke.js"), temple: () => import("./sleeves/temple.js"), chakra: () => import("./sleeves/chakra.js"),
-  helix: () => import("./sleeves/helix.js"), gilded: () => import("./sleeves/gilded.js"), firewhirl: () => import("./sleeves/firewhirl.js"),
+  corridor: () => import("./sleeves/corridor.js"), gilded: () => import("./sleeves/gilded.js"), firewhirl: () => import("./sleeves/firewhirl.js"),
   bubbles: () => import("./sleeves/bubbles.js"), fronds: () => import("./sleeves/fronds.js"), blossom: () => import("./sleeves/blossom.js"),
   totem: () => import("./sleeves/totem.js"), bamboo: () => import("./sleeves/bamboo.js"), cyclone: () => import("./sleeves/cyclone.js"),
   shaft: () => import("./sleeves/shaft.js"), playa: () => import("./sleeves/playa.js"), cabinet: () => import("./sleeves/cabinet.js"),
@@ -228,9 +228,14 @@ export function createSleeves(app) {
     const still = entry.mod.still, user = app.lookUser || {};
     U.uZoom.value = still ? still * Math.max(0.6, Math.min(1.5, user.zoom || 1)) : Math.max(0.6, Math.min(1.5, look.zoom || 1));
     U.uMotion.value = Math.max(0.2, Math.min(2, (still ? user.motion : look.motion) || 1));
+    // a scene on its way out stays where its own track ended, while the next one begins
+    const prog = U.uProg.value;
+    if (entry === cur || entry.prog === undefined) entry.prog = prog;
+    U.uProg.value = entry.prog;
     if (entry.mod.frame) entry.mod.frame(entry.own, U, L, sec, entry.state, st.renderer);
     st.renderer.setRenderTarget(rt);
     st.renderer.render(entry.scene, world.camera);
+    U.uProg.value = prog;
   }
 
   function frame(L) {

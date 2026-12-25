@@ -11,7 +11,8 @@
 // drifts a little with the phrases. Its clip is the whole of track 18: the moon
 // stands high from the first moment and, as the track goes on, sinks slowly toward the water, warming and
 // swelling as it nears it, its path growing long, and sets into the sea as the track ends. It never rises
-// out of the sea: if Zen plays on, the scene dips to black and comes back with the moon high.
+// out of the sea: if Zen plays on, the scene dips to black and comes back with the moon high. Before the track is
+// over we have gone down into the sea after it: twenty seconds of falling through the dark toward a far red light.
 import { threeStage, createBeat, freeScene } from "../gfx/three-stage.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
@@ -21,6 +22,7 @@ import { clipProgress } from "../core/clips.js";
 const MOON = [-0.02, 1.25]; // the moon above the horizon, in screen units (half the height = 1)
 const MOON_R = 0.062;
 const CLIP_LEN = 163; // track 18, Goa Generator: the clip is the whole track
+const DIVE = 20; // over its last seconds the moon has set, and we go down into the sea after it, toward One Love's red disc (ember-v2.js)
 const OPEN = 3; // the scene fades up from black over this many seconds
 const DIP = 2.5; // after the moonset: this long to black, then twice as long back, the moon high again
 
@@ -95,6 +97,7 @@ uniform float uT, uWave, uSwell, uChop, uCalm, uHalo, uLight, uGlow, uSat, uZoom
 uniform float uFade, uSkyLift, uMoonR, uTwinkle, uSail, uShore;
 uniform sampler2D uCoast, uRock;
 uniform vec2 uMoon;
+uniform float uEyeH, uLine, uDeep, uFall, uDiscR, uDiscY, uDiscLit, uDiscTurn; // the dive: the eye over the water, the waterline up the picture, how deep (0..1), the way fallen; the disc below
 uniform vec3 uMoonTint;
 varying vec2 vUv;
 const float HOR = -0.5;   // the horizon, a quarter up from the bottom
@@ -251,7 +254,37 @@ vec2 slope(vec2 xz, float foot, out vec2 un) {
 vec3 yaw(vec3 d) { float c = cos(uYaw), s = sin(uYaw); return vec3(c * d.x + s * d.z, d.y, -s * d.x + c * d.z); }
 vec2 toSky(vec3 d) { return vec2(d.x / d.z * FOC, d.y / d.z * FOC); }
 
+// under the sea at night: the surface's last shimmer over us, then only the dark, specks drifting up past us, and
+// far below a red disc with a dark X turning in it, the one One Love opens on
+vec3 under(vec2 p) {
+  vec2 c0 = vec2(0.0, uDiscY), d = p - c0;
+  float r = length(d) + 1e-4, a = atan(d.y, d.x), lr = log(r), day = 1.0 - uDeep;
+  vec3 c = mix(vec3(0.030, 0.045, 0.125), vec3(0.075, 0.100, 0.215), smoothstep(-0.8, 1.1, p.y)) * day * day;
+  // the water itself: soft clouds of it coming up past us from where we are going
+  float m = 0.0;
+  for (int i = 0; i < 3; i++) { float k = fract(uFall * 0.045 + float(i) / 3.0); m += fbm(d * mix(3.4, 0.7, k) + vec2(float(i) * 13.7, float(i) * 5.1)) * (0.5 - 0.5 * cos(6.2832 * k)) / 1.5; }
+  c *= 0.35 + 1.5 * smoothstep(0.25, 0.75, m);
+  float top = smoothstep(0.1, 1.15, p.y) * day * day * day; // the surface from below
+  vec2 sp = vec2(p.x, 1.0 / (1.9 - min(p.y, 1.5)) * 1.6); sp += 0.25 * (vec2(fbm(sp * 2.0 + uT * 0.11), fbm(sp * 2.0 + 9.0 - uT * 0.13)) - 0.5);
+  float sh = 1.0 - abs(2.0 * fbm(sp * vec2(2.2, 5.0) + vec2(uT * 0.10, uT * 0.17)) - 1.0) * 1.25;
+  c += vec3(0.30, 0.34, 0.52) * top * pow(max(sh, 0.0), 3.0) * 0.8;
+  // specks, near and far, each going by at its own pace
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i), k = fract(uFall * 0.055 + fi * 0.25), z = mix(5.0, 0.35, k);
+    vec2 q = d * z * 3.2 + vec2(fi * 17.3, fi * 9.1 + floor(uFall * 0.055 + fi * 0.25) * 5.7), id = floor(q), at = vec2(h21(id + 1.7), h21(id + 8.3)) * 0.7 + 0.15;
+    float e = length(fract(q) - at), big = 0.012 + 0.022 * h21(id + 4.4);
+    c += vec3(0.42, 0.46, 0.62) * step(0.72, h21(id)) * smoothstep(big, big * 0.25, e) * smoothstep(0.0, 0.3, k) * smoothstep(1.0, 0.75, k) * (0.10 + 0.30 * day);
+  }
+  // the disc and its light in the water
+  float q = r / uDiscR, px = 2.0 / uRes.y, edge = smoothstep(1.0 + px / uDiscR, 1.0 - px / uDiscR, q);
+  float arm = (1.0 - smoothstep(0.18, 0.55, abs(sin(2.0 * (atan(d.y, d.x) + uDiscTurn - 1.4 * q) + 0.785)))) * smoothstep(0.1, 0.3, q) * (1.0 - smoothstep(0.7, 0.95, q)); // as in ember-v2.js
+  vec3 face = mix(vec3(1.0, 0.33, 0.24), vec3(1.0, 0.11, 0.07), smoothstep(0.0, 0.8, q)) * (0.80 + 0.20 * sqrt(max(0.0, 1.0 - q * q)));
+  face = mix(face, vec3(0.42, 0.09, 0.26), 0.72 * arm);
+  c += (vec3(0.75, 0.07, 0.10) * exp(-max(0.0, q - 1.0) * 2.8) * 0.28 + vec3(0.13, 0.05, 0.42) * exp(-max(0.0, q - 1.0) * 0.85) * 0.75) * uDiscLit * (0.85 + 0.3 * m);
+  return mix(c, face * mix(0.5, 1.0, uDiscLit), edge * smoothstep(0.0, 0.25, uDiscLit));
+}
 void main() {
+  if (uLine > 1.6) { vec3 w = under(((vUv - 0.5) * 2.0) * vec2(uRes.x / uRes.y, 1.0)) * uGlow * uFade; w = max(vec3(0.0), mix(vec3(dot(w, vec3(0.3, 0.55, 0.15))), w, uSat)); gl_FragColor = vec4(w + (h21(gl_FragCoord.xy + fract(uT) * 91.0) - 0.5) / 255.0, 1.0); return; }
   vec2 p0 = (vUv - 0.5) * 2.0;
   p0.x *= uRes.x / uRes.y;
   float px = 2.0 / uRes.y / uZoom;
@@ -262,7 +295,7 @@ void main() {
   vec3 c;
   float ang = px / FOC;
   float dy = HOR - p.y;
-  vec3 eye = vec3(uShore, 1.0, uSail); // uShore: a narrow screen sails closer in, so the coast is still seen
+  vec3 eye = vec3(uShore, uEyeH, uSail); // uShore: a narrow screen sails closer in, so the coast is still seen
   vec3 dir = yaw(normalize(vec3(p.x, -dy, FOC)));
   float at;
   if (dy <= 0.0) {
@@ -271,7 +304,7 @@ void main() {
     float in_ = land(eye, dir, 1e4, ang, 120, at);
     if (in_ > 0.0) c = mix(c, rockAt(eye + dir * at, at, ang, heaven(s, false, px)), in_);
   } else {
-    float t = 1.0 / -dir.y;
+    float t = uEyeH / -dir.y;
     vec2 rel = dir.xz * t;
     vec2 xz = rel + vec2(0.0, uSail); // the water stands still and the boat moves over it
     float foot = length(fwidth(rel));
@@ -314,6 +347,12 @@ void main() {
     float in_ = land(eye, dir, t, ang, 100, at);
     if (in_ > 0.0) c = mix(c, rockAt(eye + dir * at, at, ang, heaven(toSky(vec3(dir.x, 0.0, dir.z)), false, px)), in_);
   }
+  if (uLine > -1.6) { // going under: the water climbs the picture, a bright thin lip along it
+    vec2 s = (vUv - 0.5) * vec2(2.0 * uRes.x / uRes.y, 2.0);
+    float w = uLine + 0.05 * sin(s.x * 2.3 + uT * 1.7) + 0.022 * sin(s.x * 6.1 - uT * 2.6) + 0.05 * (vn(vec2(s.x * 2.4, uT * 1.1)) - 0.5), e = s.y - w;
+    c = mix(c, under(s + vec2(0.0, 0.03 * sin(s.x * 5.0 + uT))), smoothstep(0.012, -0.012, e));
+    c += vec3(0.22, 0.25, 0.40) * exp(-abs(e) / 0.012) * 0.55 + vec3(0.06, 0.08, 0.17) * exp(-abs(e) / 0.07) * 0.6;
+  }
   c *= uGlow * uFade;
   float lum = dot(c, vec3(0.3, 0.55, 0.15));
   c = max(vec3(0.0), mix(vec3(lum), c, uSat));
@@ -353,7 +392,7 @@ export function createZen(app) {
     const U = {
       uRes: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uWave: { value: 0 }, uSwell: { value: 0.6 }, uChop: { value: 0.5 }, uCalm: { value: 0 },
       uHalo: { value: 1 }, uLight: { value: 1 }, uGlow: { value: 1 }, uSat: { value: 1 }, uZoom: { value: 1 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uRoll: { value: 0 },
-      uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uSail: { value: 0 }, uShore: { value: 0 }, uCoast: { value: makeCoast(THREE) }, uRock: { value: makeRock(THREE) }, uTwinkle: { value: 1 },
+      uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uSail: { value: 0 }, uShore: { value: 0 }, uEyeH: { value: 1 }, uLine: { value: -2 }, uDeep: { value: 0 }, uFall: { value: 0 }, uDiscR: { value: 0.01 }, uDiscY: { value: -0.5 }, uDiscLit: { value: 0 }, uDiscTurn: { value: 0 }, uCoast: { value: makeCoast(THREE) }, uRock: { value: makeRock(THREE) }, uTwinkle: { value: 1 },
       uMoon: { value: new THREE.Vector2(...MOON) }, uMoonTint: { value: new THREE.Vector3(1, 1, 1) },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, depthTest: false, depthWrite: false, toneMapped: false });
@@ -438,7 +477,7 @@ export function createZen(app) {
     if (cp !== null) {
       const at = cp * CLIP_LEN;
       from = smooth(at / OPEN);
-      const down = Math.min(1, at / (CLIP_LEN - 4)); // moving from the start, a little slower at both ends
+      const down = Math.min(1, at / (CLIP_LEN - DIVE + 2.6)); // moving from the start, a little slower at both ends
       y = MOON[1] + (setY - MOON[1]) * (0.85 * down + 0.15 * smooth(down));
       afterY = y;
       afterT = 0;
@@ -455,6 +494,20 @@ export function createZen(app) {
       y = dark ? MOON[1] : afterY;
       from = dark ? smooth((afterT - DIP) / (2 * DIP)) : 1 - smooth(afterT / DIP);
     }
+    // the dive: down to the water and under it, on down through the dark; the disc a spark far below, then near,
+    // and as the track ends it stands as One Love's stands when it begins
+    const dive = cp === null ? 0 : Math.max(0, cp * CLIP_LEN - (CLIP_LEN - DIVE));
+    const sink = smooth(dive / 4.2), under = smooth((dive - 1.8) / 3.4), way = smooth((dive - 4) / (DIVE - 4.2));
+    U.uEyeH.value = 1 - 0.93 * sink;
+    U.uPitch.value -= 0.75 * sink;
+    U.uLine.value = dive > 0 ? -1.62 + 3.4 * under : -2;
+    U.uDeep.value = smooth((dive - 3) / 11);
+    U.uFall.value += sec * live * (dive > 0 ? (0.8 + 1.7 * smooth(dive / 8) + 1.6 * Math.max(0, beat.thump)) * motion : 0);
+    U.uDiscR.value = 0.232 / (1 + 24 * (1 - way) ** 1.5);
+    U.uDiscY.value = -0.02 - 0.5 * (1 - smooth((dive - 4) / 9));
+    U.uDiscLit.value = smooth((dive - 5) / 11) * (0.85 + 0.3 * Math.max(0, beat.thump) * live);
+    U.uDiscTurn.value += sec * (0.35 + 0.7 * Math.max(0, beat.thump) * live);
+    app.dive = dive > DIVE - 1.5 ? { at: performance.now(), turn: U.uDiscTurn.value } : null;
     // how high it stands (0 at the sea, 1 at its place): low down it is larger and warmer
     const h = Math.max(0, Math.min(1, (y - low0) / (MOON[1] - low0)));
     const r = MOON_R * (1.5 - 0.5 * h); // and we have come nearer
@@ -498,7 +551,7 @@ export function createZen(app) {
     },
     dispose() {
       alive = false;
-      if (st) st.show(false);
+      if (st && !app.dive) st.show(false); // out of the dive the last picture stays until One Love's first
       if (world) {
         world.U.uCoast.value.dispose();
         world.U.uRock.value.dispose();

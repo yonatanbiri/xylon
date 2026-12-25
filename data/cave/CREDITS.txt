@@ -1,0 +1,22 @@
+Ever Rest's cave
+
+Rock: "Rock Pitted Mossy" scan, Poly Haven (polyhaven.com), CC0.
+Animals: silhouettes from PhyloPic (phylopic.org), all CC0 or public domain, turned into distance maps by analysis/cave-bake.py:
+  Bos bison, by Patricia Holroyd (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/d65f6782-5a32-4b77-8448-4081bf1dfa02
+  Bos bison, by Tracy Heath (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/d44d834e-1c32-4a08-a5d5-f30139de4450
+  Bos primigenius taurus, by Katy Lawler (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/ac286b37-bd95-4f39-8d81-756ec348beb9
+  Bos primigenius taurus, by T. Michael Keesey (https://creativecommons.org/publicdomain/mark/1.0/) https://www.phylopic.org/images/aae1d17f-149f-41fd-b14b-72f1c95e3f28
+  Bos primigenius taurus, by Tracy Heath (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/938008ab-0501-4c4d-88c5-fee17189ead3
+  Capra ibex, by Steven Traver (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/2b07a361-5d1b-4bb9-a61e-a7708cf57ecb
+  Cervus elaphus, by Ferran Sayol (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/cc03f5c2-933f-4c40-9c64-7f8727556fdb
+  Coelodonta antiquitatis, by Steven Traver (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/e6d3526b-9ce9-4144-96e0-b2587b4c6a74
+  Equus ferus przewalskii, by Andy Wilson (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/9f550f9e-b8df-43c4-9f00-396548507424
+  Mammuthus primigenius, by Amy Beauvois (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/6f0acd79-1f7d-402f-8679-dc3036b1a504
+  Mammuthus primigenius, by Kamil S. Jaron (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/f39f0aa9-97f1-4982-976c-07ffb78a4682
+  Panthera leo, by Margot Michaud (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/9e2e1fe6-694c-43db-bd98-a9b945724815
+  Panthera leo, by T. Michael Keesey (https://creativecommons.org/publicdomain/mark/1.0/) https://www.phylopic.org/images/e2015ba3-4f7e-4950-9bde-005e8678d77b
+  Rangifer tarandus, by Ando (https://creativecommons.org/publicdomain/mark/1.0/) https://www.phylopic.org/images/e60cd072-d9ce-4d13-a79c-aa3d8086d37a
+  Rangifer tarandus, by T. Michael Keesey (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/e6e864fd-8e3d-435f-9db3-dc6869c589f1
+  Rangifer tarandus, by TAAF (https://creativecommons.org/publicdomain/mark/1.0/) https://www.phylopic.org/images/570d32a2-0d42-4e97-9461-31b3a9b0b531
+People, hands, fish and lizard: drawn in analysis/cave-bake.py.
+The dancer who throws the shadow: data/sunshine (see README, Credits).

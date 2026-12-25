@@ -1,0 +1,16 @@
+Tetragrammaton's temple
+
+Stone: "Rock Surface" scan, Poly Haven (polyhaven.com), CC0.
+Reliefs: modelled after photographs from the Cleveland Museum of Art's open access collection (CC0), by analysis/temple-relief.mjs:
+  Nataraja, Shiva as the Lord of Dance (1930.331), https://www.clevelandart.org/art/1930.331
+  Triad (1948.459), https://www.clevelandart.org/art/1948.459
+  Vishnu Riding on Garuda (1961.46), https://www.clevelandart.org/art/1961.46
+  Dancing Ganesha (1961.93), https://www.clevelandart.org/art/1961.93
+  Shiva as Slayer of the Elephant Demon (1962.164), https://www.clevelandart.org/art/1962.164
+  Vishnu (1963.104.2), https://www.clevelandart.org/art/1963.104.2
+  A Guardian of Shiva (1964.369), https://www.clevelandart.org/art/1964.369
+  Ganesha (1970.62), https://www.clevelandart.org/art/1970.62
+  Shiva as Lord of Music (1971.117), https://www.clevelandart.org/art/1971.117
+  Standing Shiva Mahadeva (1989.369), https://www.clevelandart.org/art/1989.369
+  Durga Slaying the Buffalo Demon Mahisha (2006.204), https://www.clevelandart.org/art/2006.204
+  Brahma-Shiva (2007.155), https://www.clevelandart.org/art/2007.155
