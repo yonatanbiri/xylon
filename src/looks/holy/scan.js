@@ -211,7 +211,9 @@ void main() {
   // the ears and nostrils let the rim light through
   float thin = smoothstep(1.35, 1.6, abs(vBase.x)) * smoothstep(0.6, 0.9, vBase.y) * smoothstep(2.3, 2.0, vBase.y);
   col += thin * gAlb * vec3(1.0, 0.22, 0.12) * dot(uRimCol, vec3(0.12));
-  col *= smoothstep(-1.75, -0.75, vBase.y + 0.35 * vBase.z - 0.5); // the neck goes into the dark
+  float cut = vBase.y + 0.36 * vBase.z;
+  if (cut < -0.12) discard; // no neck, as on the sleeve: the head ends under the jaw
+  col *= smoothstep(-0.12, 0.3, cut);
   gl_FragColor = vec4(col * uGlow, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -341,7 +343,7 @@ export function createHead(THREE, src, { start } = {}) {
     get index() {
       return cur;
     },
-    jaw: (side) => new THREE.Vector3(1.3 * side, 0.75, 0.5),
+    jaw: (side) => new THREE.Vector3(1.5 * side, 1.05, 0.3),
     // the shadow: seen from the key light, in the head's own space
     prepare(renderer) {
       mesh.updateWorldMatrix(true, false);

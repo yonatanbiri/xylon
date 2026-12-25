@@ -55,7 +55,10 @@ src/
     relic/shapes.js   Relic's endless shape families
     fold-v2.js        Fold V2
     portal-v2.js      Portal V2: the geodesic dome seen from below, hanging overhead (K.U.R.O. palette)
-    holy-men.js       Holy Men: a chrome man beneath a giant scanned head worn by 200 different men, lightning
+    holy-men.js       Holy Men: the sleeve as a scene: a chrome man beneath a giant scanned head worn by 200 men
+    holy/place.js     where everything stands, in the sleeve's own pixels; the arch as mirrors and glass see it
+    holy/man.js       the chrome man (holy/relief.js: his fine modelling); holy/studio.js: the light he reflects
+    holy/arch.js      the arch's fibres; holy/glass.js: the pink spheres; holy/bolts.js: the electricity
     holy/scan.js      Holy Men's head: the scan, its skin in the sleeve's colours, the change from man to man
     holy/men.js       the 200 men as numbers, and how each reshapes the scan
     sunshine.js       Sunshine: a 3D dance floor after the California Sunshine cover (own renderer): four
@@ -136,7 +139,8 @@ The speakers work like a Funktion-One Evo 6 system (bands from Funktion-One's pu
 
 Holy Men's head is made from "Infinite, 3D Head Scan" by Lee Perry-Smith (Infinite-Realities, ir-ltd.net), licensed
 under CC BY 3.0, based on a work at www.triplegangers.com; changed here (see `data/holy/CREDITS.txt`), baked by
-`analysis/holy-bake.py`.
+`analysis/holy-bake.py`. The chrome man's body comes from MakeHuman's base mesh (CC0), baked by
+`analysis/holy-man-bake.mjs`; the studio he reflects is "Studio Small 09" from Poly Haven (CC0).
 
 ## Hosting (xylon.live)
 

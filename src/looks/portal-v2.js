@@ -6,9 +6,11 @@ import { driveLook } from "../core/drive.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { spectrum } from "../core/spectrum.js";
 import { clipProgress } from "../core/clips.js";
+import { createDeepSky } from "../gfx/deep-sky.js";
+import { createFallingStar, fallAt, handoff } from "../gfx/sky-arrival.js";
 
-// its arrival, for "Spiritual Chaos" (after Relic's crash, looking up): far off and very dim, it comes in
-// close, and opens on the phrase kick about two bars in; without a music map, two bars at the track's tempo
+// its arrival, for "Spiritual Chaos" (after Relic's crash, looking up at the stars): one star of that same
+// sky brightens, falls toward us and is the crystal; it opens on the phrase kick about two bars in; without a music map, two bars at the track's tempo
 function arrivalTimes(app, track) {
   const start = track.start;
   let open = start + 6.67;
@@ -1047,9 +1049,9 @@ export function createPortalV2(app) {
     mesh.frustumCulled = false;
     const scene = new THREE.Scene();
     scene.add(mesh);
-    const camera = new THREE.PerspectiveCamera(90, 1, 0.01, 10);
+    const camera = new THREE.PerspectiveCamera(90, 1, 0.01, 90);
     camera.up.set(0, 1, 0);
-    world = { THREE, scene, camera, mesh, geo, U, cam3 };
+    world = { THREE, scene, camera, mesh, mat, geo, U, cam3, sky: null, skyK: 0, drop: { x: 0, y: 0 } };
     if (window.xylon) window.xylon.portalV2 = world;
     const vec = (name) => U[name].value;
     const shim = {
@@ -1109,12 +1111,55 @@ export function createPortalV2(app) {
     camera.up.set(Math.sin(cam3.swayT * 0.3) * 0.25 * live, 1, 0).normalize();
     camera.lookAt(lx, ly, 0.35);
     camera.updateProjectionMatrix();
+    // arriving, it hangs off the middle of the view and comes down to it
+    camera.projectionMatrix.elements[8] -= world.drop.x;
+    camera.projectionMatrix.elements[9] -= world.drop.y;
     U.uUnit.value = Math.min(v.pxW || v.width * v.dpr, v.pxH || v.height * v.dpr) / 2;
     const r = st.renderer;
     r.toneMapping = THREE.NoToneMapping;
     r.shadowMap.enabled = false;
     r.setClearColor(0x000000, 1);
     r.render(scene, camera);
+  }
+  // the starry sky it comes down from: Relic's own, handed over (or a new one when the mix is joined here).
+  // The crystal is added over it, so the stars show between its facets; as it opens the sky goes dark
+  function arrivalSky(arriving, p, sec) {
+    const { THREE, scene, mat } = world;
+    if (arriving && !world.sky) {
+      const given = handoff.sky;
+      handoff.sky = null;
+      world.sky = given || createDeepSky(THREE, st.renderer);
+      if (!given) {
+        world.sky.next(4711);
+        Object.assign(handoff, { shiftX: 0, shiftY: 0, turn: 0, bright: 0.9 });
+      }
+      world.skyAt = { ...handoff };
+      world.skyK = 1;
+      world.fall = createFallingStar(THREE);
+      scene.add(world.sky.mesh, world.fall.mesh);
+      mat.transparent = true;
+      mat.blending = THREE.CustomBlending;
+      mat.blendSrc = mat.blendDst = THREE.OneFactor;
+      mat.needsUpdate = true;
+    }
+    if (!world.sky) return;
+    world.skyK += ((arriving ? 1 : 0) - world.skyK) * Math.min(1, sec * (arriving ? 6 : 1.1));
+    const s = world.skyAt;
+    s.shiftY -= sec * 0.0016; // the view still drifts up
+    world.sky.update({ sec, travel: sec * 3, shiftX: s.shiftX, shiftY: s.shiftY, turn: s.turn, bright: s.bright * world.skyK });
+    world.fall.update(arriving ? p : 1, app.view.width / Math.max(1, app.view.height), Math.max(0, Math.min(1, punch)), cam3.clock);
+    if (!arriving && world.skyK < 0.004) endSky();
+  }
+  function endSky() {
+    if (!world || !world.sky) return;
+    const { THREE, scene, mat } = world;
+    scene.remove(world.sky.mesh, world.fall.mesh);
+    world.sky.dispose();
+    freeScene(world.fall.mesh);
+    world.sky = world.fall = null;
+    mat.transparent = false;
+    mat.blending = THREE.NormalBlending;
+    mat.needsUpdate = true;
   }
   const flavour = createFlavour({ sat: [0.86, 0.78, 0.58], satDefault: 1 });
   const fl = flavour.cur;
@@ -1407,11 +1452,15 @@ export function createPortalV2(app) {
     // at the bottom of each swing (and through a drop's swoop) it comes right down over you, into the dome,
     // until it covers the whole screen
     cam3.lift = hold ? cam3.lift + (cam3.amp * 0.5 - cam3.lift) * Math.min(1, sec * 0.5) : (cam3.amp + NEAR) * wave * (1 - cam3.swoop) - NEAR;
+    world.drop.x = world.drop.y = 0;
     if (arriveK > 0.001) {
-      // arriving: from far off it comes in close over the two bars, then hands over to the swing
-      const e = arriveP * arriveP * (3 - 2 * arriveP);
-      cam3.lift += (5.5 - 5.2 * e - cam3.lift) * arriveK;
+      // arriving: out of the stars, closer and closer over the two bars, then it hands over to the swing
+      const at = fallAt(arriveP);
+      cam3.lift += (0.3 + at.far - cam3.lift) * arriveK;
+      world.drop.x = at.x * arriveK;
+      world.drop.y = at.y * arriveK;
     }
+    arrivalSky(arriving, arriveP, sec);
     // drop: fly through, new inks and design, flood
     if ((L.dropFlash || 0) > 0.97 && !dropLatched && !paused) {
       cam3.swoopHold = beatLenNow() * 4;
@@ -1549,7 +1598,7 @@ export function createPortalV2(app) {
     const swell = Math.min(1.08, 0.9 + sm.pop * 0.06 + sm.gallop * 0.09);
     // Dynamic dims the glow when the music rests; the paused crystal keeps the user's own glow
     const lookGlow = look.glow + (app.lookUser.glow - look.glow) * (1 - wake);
-    const arriveDim = 1 - arriveK * (1 - (0.08 + 0.55 * Math.pow(arriveP, 1.6))); // very dim far off, brighter as it comes
+    const arriveDim = 1 - arriveK * (1 - (0.75 + 0.25 * arriveP));
     const glow = (dome ? 1.04 : 1.08) * (1.02 + heat * 0.16 + sm.pop * (0.14 + heat * 0.16)) * lookGlow * (1 - sceneRest * 0.3) * (intro ? 1 + (L.pulse || 0) * 0.25 : 1) * arriveDim;
     const hot = (0.22 + sm.sub * 0.22 + sm.pop * 0.35) * (1 - sceneRest * 0.5);
     const light = (0.32 + sm.lead * 0.45 + sm.hats * 0.3 + sm.pop * 0.35) * (1 - rest * 0.75);
@@ -1707,6 +1756,7 @@ export function createPortalV2(app) {
     dispose() {
       alive = false;
       if (st) st.show(false);
+      endSky();
       if (world) freeScene(world.scene);
       world = null;
       gfx = null;

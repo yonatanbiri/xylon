@@ -344,7 +344,8 @@ export function createDeepSky(THREE, renderer) {
       ages[front] = Math.min(0.09, ages[front] + travel * 0.0004);
       if (fade >= 1) su.uScale.value.set(1 + ages[front], 1 + ages[front]);
       else su.uScale.value.y = 1 + ages[front];
-      su.uShift.value.set(shiftX, shiftY);
+      const lim = 0.5 - 0.5 / (MARGIN * Math.min(su.uScale.value.x, su.uScale.value.y)) - 0.002; // never past the picture's edge
+      su.uShift.value.set(Math.max(-lim, Math.min(lim, shiftX)), Math.max(-lim, Math.min(lim, shiftY)));
       su.uTurn.value = turn;
       fadeIn = su.uA.value ? Math.min(1, fadeIn + sec / 1.5) : 0;
       su.uBright.value = bright * fadeIn;

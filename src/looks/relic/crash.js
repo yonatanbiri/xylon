@@ -3,7 +3,7 @@
 // grazes its edge, and the relic's red fire on its face as it closes. On the next phrase the relic dives
 // into it and sinks in, its fire left glowing through the cracks of the crater, breathing with the kick,
 // a ring of dust running out over the ground. The flight stops dead; the view glides on over the crater,
-// low over the black ground, and tilts up into the dark, where the next track's Portal is waiting.
+// low over the black ground, and tilts up to the stars, one of which is the next track's Portal coming down.
 // Everything is placed from the time as heard, so a pause holds the moment and a seek lands in place.
 
 const R = 14; // the planet's radius (the relic is about half a unit across)
@@ -153,7 +153,7 @@ export function createCrash(THREE) {
   const v = new THREE.Vector3();
   const hitF = new THREE.Vector3();
   const pts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const out = { on: false, rise: 0, age: -1, sky: 1, stop: 0, core: 1, wobble: 1, pos: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3() };
+  const out = { on: false, rise: 0, age: -1, up1: 0, stop: 0, core: 1, wobble: 1, pos: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3() };
   return {
     get mesh() {
       return mesh;
@@ -164,7 +164,7 @@ export function createCrash(THREE) {
       if (!out.on) {
         if (mesh) mesh.visible = false;
         out.age = -1;
-        out.sky = 1;
+        out.up1 = 0;
         out.stop = 0;
         out.core = 1;
         out.wobble = 1;
@@ -224,12 +224,12 @@ export function createCrash(THREE) {
       u.uCoreP.value.set(0, 0, 0);
       u.uCoreC.value.copy(coreColor).multiplyScalar(1 - smooth(0, 0.25, a));
       u.uFade.value = smooth(times.appear - 0.05, times.appear + 2.5, now);
-      // what the rest of Relic does: the flight stops dead at the strike; the sky goes dark as the view
-      // tilts up, so the next look's black meets it; the core's glow goes under with it
+      // what the rest of Relic does: the flight stops dead at the strike; the near dust thins out as the
+      // view tilts up (up1), and the stars stay for the next look to come down from; the core's glow goes under with it
       out.stop = smooth(0, 0.35, a);
       out.core = 1 - smooth(-0.12, 0.06, a);
       u.uRimPow.value = 9 + 30 * out.rise;
-      out.sky = 1 - smooth(GLIDE * 0.45, GLIDE * 0.95, a);
+      out.up1 = smooth(GLIDE * 0.45, GLIDE * 0.95, a);
       return out;
     },
   };

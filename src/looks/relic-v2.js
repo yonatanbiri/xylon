@@ -26,6 +26,7 @@ import { driveLook } from "../core/drive.js";
 import { loadXBot, xbotGeometries, xbotFigure } from "../gfx/xbot.js";
 import { clipProgress } from "../core/clips.js";
 import { createCrash, crashTimes } from "./relic/crash.js";
+import { createFallingStar, handoff, FALL } from "../gfx/sky-arrival.js";
 
 const PILOT_ARM = 1.42; // how far the pilot's arms hang down from the X Bot's T-pose
 
@@ -761,10 +762,22 @@ export function createRelicV2(app) {
     const cr = world.crash.step(world.scene, heard, ending ? crashAt : null, camBase, world.crashCore, Math.max(0, Math.min(1, beat.thump)));
     crashWob = cr.wobble;
     world.coreGlow.material.opacity *= cr.core;
-    world.sky.update({ sec, travel: sec * flight, shiftX: hd.x * 0.035, shiftY: -hd.y * 0.035 - (1 - cr.sky) * 0.08, turn: turn.bank.x * 0.25, bright: (0.85 + 0.15 * glow) * cr.sky });
+    const skyNow = world.skyNow || (world.skyNow = {});
+    Object.assign(skyNow, { shiftX: hd.x * 0.035, shiftY: -hd.y * 0.035 - cr.up1 * 0.03, turn: turn.bank.x * 0.25, bright: 0.85 + 0.15 * glow });
+    world.sky.update({ sec, travel: sec * flight, ...skyNow });
+    // looking up: one of the stars begins to brighten. It is the next track's Portal, coming down
+    world.upLast = cr.up1 > 0.5;
+    if (cr.on) {
+      if (!world.fall) {
+        world.fall = createFallingStar(THREE);
+        world.scene.add(world.fall.mesh);
+        import("./portal-v2.js").catch(() => {}); // ready before the cut
+      }
+      world.fall.update((heard - crashAt.end) / FALL, camera.aspect, Math.max(0, Math.min(1, beat.thump)), clock);
+    } else if (world.fall) world.fall.mesh.visible = false;
     world.stars.u.uPx.value = app.view.dpr || 1;
-    world.stars.u.uBright.value = (0.55 + 0.25 * glow) * cr.sky;
-    world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: (0.55 + 0.25 * beat.energy) * cr.sky * (1 - 0.5 * cr.stop), nebula: (0.8 + 0.5 * live * beat.energy) * (0.6 + 0.4 * glow) * (0.5 + 0.5 * ck) * cr.sky, stretch: storm * 0.6 });
+    world.stars.u.uBright.value = (0.55 + 0.25 * glow) * (1 - cr.up1);
+    world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: (0.55 + 0.25 * beat.energy) * (1 - cr.up1) * (1 - 0.5 * cr.stop), nebula: (0.8 + 0.5 * live * beat.energy) * (0.6 + 0.4 * glow) * (0.5 + 0.5 * ck) * (1 - cr.up1), stretch: storm * 0.6 });
     // the warp: a slow drift in the calm and the breakdowns, streaming faster as it builds, every kick a
     // the warp: one even stream of light paced by the tempo, a jump on a drop (the Warp slider scales it)
     const warpK = Math.max(0, Math.min(2, user.warp ?? 1));
@@ -829,7 +842,7 @@ export function createRelicV2(app) {
     track(index, first) {
       flavour.setTrack(app.tracks.list[index], index, first);
       // a new track, a new region of the sky, crossfaded in
-      if (!first && world && world.sky.started) world.sky.next();
+      if (!first && world && world.sky.started && !world.upLast) world.sky.next();
     },
     key() {
       return null;
@@ -838,7 +851,11 @@ export function createRelicV2(app) {
       alive = false;
       if (st) st.show(false);
       if (world) {
-        world.sky.dispose();
+        if (world.upLast) { // kept for Portal, which comes next
+          world.scene.remove(world.sky.mesh);
+          if (handoff.sky) handoff.sky.dispose();
+          Object.assign(handoff, world.skyNow, { sky: world.sky });
+        } else world.sky.dispose();
         freeScene(world.scene);
         world.envRT.dispose();
       }
