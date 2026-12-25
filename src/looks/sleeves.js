@@ -82,9 +82,29 @@ const COMPOSE_FS = /* glsl */ `
 uniform sampler2D uA, uB;
 uniform float uMix, uGlow, uColor, uFade;
 varying vec2 vUv;
+// a scene drawn below the screen's resolution is laid in with a Catmull-Rom (sharp bicubic) upscale in five
+// taps, not a soft linear one; at full resolution it lands on the texel centres and is exact
+vec3 sharp(sampler2D tex, vec2 uv) {
+  vec2 size = vec2(textureSize(tex, 0));
+  vec2 sp = uv * size;
+  vec2 t1 = floor(sp - 0.5) + 0.5;
+  vec2 f = sp - t1;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 p0 = (t1 - 1.0) / size, p3 = (t1 + 2.0) / size, p12 = (t1 + w2 / w12) / size;
+  vec3 r = texture2D(tex, vec2(p12.x, p0.y)).rgb * (w12.x * w0.y)
+    + texture2D(tex, vec2(p0.x, p12.y)).rgb * (w0.x * w12.y)
+    + texture2D(tex, p12).rgb * (w12.x * w12.y)
+    + texture2D(tex, vec2(p3.x, p12.y)).rgb * (w3.x * w12.y)
+    + texture2D(tex, vec2(p12.x, p3.y)).rgb * (w12.x * w3.y);
+  return max(r / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.0);
+}
 void main() {
-  vec3 a = texture2D(uA, vUv).rgb;
-  vec3 b = texture2D(uB, vUv).rgb;
+  vec3 a = sharp(uA, vUv);
+  vec3 b = uMix < 0.999 ? sharp(uB, vUv) : a;
   vec3 c = mix(b, a, uMix) * uGlow;
   c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uColor);
   gl_FragColor = vec4(max(c, 0.0) * uFade, 1.0);
@@ -187,8 +207,8 @@ export function createSleeves(app) {
     st.size(app.view);
   }
 
-  // each scene draws at its own resolution (a ray-marched one at a little over one pixel per CSS pixel),
-  // laid in with a linear upscale
+  // each scene draws at its own resolution (scale: pixels per CSS pixel, 2 = the full resolution of a
+  // retina screen), laid in with the sharp upscale in COMPOSE_FS
   function sizeFor(entry, rt) {
     const v = app.view;
     const k = Math.min(1, (entry.mod.scale || 1.25) / Math.max(1, v.dpr)) * v.dpr;
@@ -279,7 +299,9 @@ export function createSleeves(app) {
     r.setRenderTarget(null);
     const m = mixS * mixS * (3 - 2 * mixS);
     world.CU.uMix.value = fading ? m : 1;
-    world.CU.uGlow.value = Math.min(1.6, Math.max(0.3, look.glow || 1));
+    // the Glow slider only: the scenes answer the music themselves, and a whole frame brightening on the
+    // kick reads as a flash (and clips a bright scene to white)
+    world.CU.uGlow.value = Math.min(1.6, Math.max(0.3, (app.lookUser && app.lookUser.glow) || 1));
     world.CU.uColor.value = Math.max(0, Math.min(1.8, look.color ?? 1));
     world.CU.uFade.value = appear * appear * (3 - 2 * appear);
     r.setClearColor(0x000000, 1);

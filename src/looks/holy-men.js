@@ -1,7 +1,7 @@
-// Holy Men (sketch 3): a broad fibrous gothic arch (blue as on the CD, turning red as on the sleeve, phrase
-// by phrase); the man in chrome with red veins and muscle lines, arms out, fists holding orbs of light;
-// above him a great head in thermal colours that is two hundred holy faces, one rising through the next on
-// the bar (holy/faces.js); branching lightning from the head's jaw down to his fists, striking on every
+// Holy Men: a broad fibrous gothic arch (blue as on the CD, turning red as on the sleeve, phrase by phrase);
+// the man in chrome with red veins and muscle lines, arms out, fists holding orbs of light; above him a
+// great head, a real scanned one, worn by two hundred holy men, one rising through the next on the bar
+// (holy/scan.js, holy/men.js); branching lightning from the head's jaw down to his fists, striking on every
 // kick with quick return strokes; stacks of pink glass discs at his sides, struck from his arms.
 // Holy Men (sketch): the cover of Holymen's "C4" in 3D. Under a blue arch of twisted plasma strands, a
 // chrome man stands with his arms raised, head thrown back, gripping two cords of lightning that run up to
@@ -13,7 +13,7 @@ import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js
 import { SECTION } from "../core/util.js";
 import { loadXBot, xbotGeometries, xbotFigure } from "../gfx/xbot.js";
 import { driveLook } from "../core/drive.js";
-import { createHead } from "./holy/head.js";
+import { createHead, loadScan } from "./holy/scan.js";
 
 const STRANDS = 34;
 
@@ -171,8 +171,8 @@ export function createHolyMen(app) {
   let lastFrac = 0;
   const cam = { push: { x: 0, v: 0 } };
 
-  Promise.all([threeStage(app), loadXBot()]).then(([stage, xbot]) => {
-    if (!alive || !stage || !xbot) return;
+  Promise.all([threeStage(app), loadXBot(), loadScan()]).then(([stage, xbot, scan]) => {
+    if (!alive || !stage || !xbot || !scan) return;
     st = stage;
     const { THREE } = stage;
     const scene = new THREE.Scene();
@@ -271,16 +271,19 @@ export function createHolyMen(app) {
       const m = /^(Left|Right)Hand(Index|Middle|Ring|Pinky)(\d)$/.exec(b.name);
       if (m) b.rotation.z = (m[1] === "Left" ? 1 : -1) * 1.1; // fists round the cords
     }
-    // the head: sculpted and ray-marched (holy/head.js), huge, seen as a thermal camera sees it. It wears
-    // two hundred holy faces one after another, each rising through the last from the chin on the bar.
-    const faces = createHead(THREE);
+    // the head: a scanned head (holy/scan.js), huge, worn by two hundred holy men one after another, each
+    // rising through the last from the chin on the bar; lit by the arch behind it and the lightning below
+    const faces = createHead(THREE, scan);
     const headU = faces.uniforms;
     const head = { root: new THREE.Group() };
-    head.root.position.set(0, 1.1, -1.6);
-    head.root.scale.setScalar(1.62);
-    head.root.add(faces.mesh);
-    faces.scene.add(head.root); // drawn into its own layer, laid in behind everything (faces.quad)
-    scene.add(faces.quad);
+    head.root.position.set(0, 1.42, -1.6);
+    head.root.scale.setScalar(0.46);
+    faces.mesh.position.y = -1.6; // turns about the middle of the skull
+    const turn = new THREE.Group();
+    turn.add(faces.mesh);
+    head.root.add(turn);
+    head.turn = turn;
+    scene.add(head.root);
 
     // the discs: at each side a stack of pink glass discs, fanning outward like coins on edge
     const discGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.09, 72, 1, false);
@@ -442,10 +445,11 @@ export function createHolyMen(app) {
     if (L.beat && live > 0.5 && beat.kicks % every === 0) faces.start(beatLen * (section === SECTION.break ? 4 : 2));
     faces.update(sec * (0.15 + 0.85 * live));
     // it looks down on him, turning slightly with the lead
-    faces.mesh.rotation.x = 0.18;
-    faces.mesh.rotation.y = Math.sin(clock * 0.3) * 0.12 * (0.3 + live);
+    head.turn.rotation.x = 0.06;
+    head.turn.rotation.y = Math.sin(clock * 0.3) * 0.2 * (0.4 + 0.6 * live);
     headU.uHeat.value = 0.35 + 0.5 * (L.lead || 0) * live + 0.3 * th;
-    headU.uGlow.value = (0.75 + 0.35 * live) * glow;
+    headU.uGlow.value = (0.8 + 0.2 * live + 0.12 * th) * glow;
+    headU.uSway.value = 0.4 + 1.6 * bass;
 
     // the arch: light runs up it from the feet on every kick
     if (L.beat && live > 0.5) pulseAge = 0;
@@ -502,6 +506,11 @@ export function createHolyMen(app) {
     // the arch's colour: blue as on the CD, red as on the sleeve; it turns every sixteen bars
     if (L.beat && live > 0.5 && beat.kicks % 64 === 0) world.redGoal = world.redGoal ? 0 : 1;
     archU.uRed.value += ((world.redGoal || 0) - archU.uRed.value) * Math.min(1, sec * 0.6);
+    // the arch lights the head's edges in its own colour, the lightning its underside
+    const red = archU.uRed.value;
+    const rim = (1.6 + 1.0 * live * beat.energy + 1.2 * th) * glow;
+    headU.uRimCol.value.set(rim * (0.22 + 1.1 * red), rim * (0.55 - 0.4 * red), rim * (1.5 - 1.38 * red));
+    headU.uFlash.value = 1.6 * strike * live;
     world.veinU.uVein.value = (0.55 + 0.45 * live * beat.energy + 0.5 * th) * glow;
 
     // the discs: a ripple runs out along each stack on the kick, the stack fans with the bass
@@ -528,7 +537,7 @@ export function createHolyMen(app) {
     r.toneMapping = world.THREE.NeutralToneMapping;
     r.toneMappingExposure = 1;
     r.shadowMap.enabled = false;
-    world.faces.renderLayer(r, camera);
+    world.faces.prepare(r);
     r.render(world.scene, camera);
   }
 

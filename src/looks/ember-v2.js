@@ -8,68 +8,15 @@ import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js
 import { createAccents } from "../core/accents.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
-import { createAtlas, COUNT, NAMES } from "./pagan/reliefs.js";
+import { createAtlas, COUNT, NAMES, RES } from "./pagan/reliefs.js";
 import { ORDER } from "./pagan/order.js";
 import { clipProgress } from "../core/clips.js";
 
-// the Electric Universe clip: One Love opens on its sleeve's world, drawn here from scratch (no picture):
-// a red glowing disc with a dark swirling X in it, rippled as if seen through moving glass, on a mottled
-// violet-blue field with black splotches. It breathes with the kick, its X turning on the beat; from about
-// four seconds in it melts away from the edges inward, a burning edge running ahead of the melt, and the
-// disc goes last, into Ember's own red figure on its blue field
-const SLEEVE_FS = /* glsl */ `
-varying vec2 vUv;
-uniform vec2 uAspect;
-uniform float uP, uT, uKick, uTurn;
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y);
-}
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.02 + 7.1; a *= 0.5; } return s; }
-void main() {
-  vec2 q = (vUv - 0.5) * uAspect * 2.0; // units of half the shorter side
-  float r = length(q);
-  // the field: violet-blue, mottled lighter, black splotches drifting slowly
-  vec2 fq = q * 1.6 + vec2(uT * 0.03, -uT * 0.02);
-  float m = fbm(fq);
-  vec3 col = mix(vec3(0.16, 0.12, 0.55), vec3(0.42, 0.36, 0.95), smoothstep(0.35, 0.75, m));
-  float spl = smoothstep(0.6, 0.66, fbm(q * 3.2 + 11.0 + vec2(0.0, uT * 0.015))) + smoothstep(0.72, 0.76, fbm(q * 9.0 + 3.0)) * 0.8;
-  col *= 1.0 - clamp(spl, 0.0, 1.0) * 0.92;
-  // the black band across the bottom with its jagged edge, and a darker top
-  float jag = (fbm(vec2(q.x * 6.0, 1.0)) - 0.5) * 0.18;
-  col *= smoothstep(-0.86 + jag, -0.8 + jag, q.y) * 0.85 + 0.15;
-  col *= 0.75 + 0.25 * smoothstep(1.0, 0.6, q.y);
-  // the disc: glowing red, a darker rim ring and a lit inner edge, breathing on the kick
-  float R = 0.64 * (1.0 + 0.025 * uKick);
-  float disc = smoothstep(R + 0.006, R - 0.006, r);
-  vec3 red = vec3(1.0, 0.07, 0.04) * (0.85 + 0.25 * uKick);
-  red *= 0.72 + 0.28 * smoothstep(R, R * 0.2, r);
-  red = mix(red, red * 0.45, smoothstep(R * 0.9, R * 0.97, r) * smoothstep(R, R * 0.97, r));
-  // the X: four curled arms, twisting toward the rim, turning on the beat; rippled sideways like moving glass
-  // seen through moving glass: every row of the disc is pushed sideways a little, rippling
-  vec2 g = q + vec2(sin(q.y * 46.0 + uT * 2.0) * 0.018 + (fbm(vec2(q.y * 18.0, uT * 0.4)) - 0.5) * 0.05, 0.0);
-  float gr = length(g);
-  float th = atan(g.y, g.x) + uTurn - 1.3 * gr * gr;
-  float arm = smoothstep(0.62, 0.18, abs(sin(2.0 * th + 0.5 * sin(gr * 8.0)))) * smoothstep(0.08, 0.22, gr) * smoothstep(R * 0.97, R * 0.72, gr);
-  // each arm curls back into a hook near the rim
-  float hook = smoothstep(0.6, 0.25, abs(sin(2.0 * th - 1.35))) * smoothstep(R * 0.5, R * 0.66, gr) * smoothstep(R * 0.93, R * 0.8, gr);
-  float rows = 0.6 + 0.4 * (sin(g.y * 150.0) * 0.5 + 0.5);
-  float x = clamp(arm + hook * 0.85, 0.0, 1.0) * rows;
-  red *= 0.86 + 0.14 * (sin(g.y * 150.0 + 1.0) * 0.5 + 0.5);
-  red = mix(red, vec3(0.32, 0.0, 0.03), x * 0.88);
-  col = mix(col, red, disc);
-  // its glow bleeding into the blue
-  col += vec3(0.9, 0.05, 0.15) * exp(-max(0.0, r - R) * 9.0) * (1.0 - disc) * (0.35 + 0.3 * uKick);
-  // the melt: away from the edges inward (fbm-ragged), a burning edge ahead of it, the disc last
-  float n = r * 0.62 + fbm(q * 2.5 + 40.0) * 0.38 + disc * 0.12;
-  float t = mix(1.25, -0.08, clamp((uP - 0.16) / 0.8, 0.0, 1.0));
-  float alpha = smoothstep(t + 0.05, t - 0.05, n);
-  float edge = exp(-abs(n - t) * 38.0) * step(0.18, uP);
-  col += vec3(1.0, 0.25, 0.08) * edge * 0.8;
-  gl_FragColor = vec4(col * max(alpha, edge), max(alpha, edge * 0.8));
-}`;
+// the Electric Universe clip: One Love opens on its sleeve's red disc, made here of the field's own pins: a
+// glowing red dome stands in the middle of the surface, a dark swirling X cut into it, turning on the beat.
+// On a kick a few seconds in it melts into the first figure (the same morph the figures melt by, over two
+// bars), its glow going down with it
+const SPHERE = 900; // the dome's index, past every figure in the atlas
 
 // the figures in the order that morphs most cleanly (worked out in advance, pagan/order.js); any figure
 // not in it joins at the end
@@ -83,15 +30,15 @@ const SEQ = (() => {
 // milliseconds) instead of all at once, so opening it never stalls the picture
 let ATLAS = null;
 
-const FIELD = 450; // pins a side (V2: finer than before, each ending in a point)
-const GRID = 0.015; // the pin pitch: the field still reaches ~3.4 each way
+const FIELD = 300; // pins a side, each ending in a four-sided point big enough to see
+const GRID = 0.0225; // the pin pitch: the field still reaches ~3.4 each way
 const RIPS = 6;
 
 // the field's height is worked out once per pin per frame into a texture (one texel a pin), so each
 // pin's eight faces only read it: that is what lets the field be this fine
 const HEIGHT_FS = /* glsl */ `
 uniform sampler2D uAtlas;
-uniform float uCols, uObjA, uObjB, uObjMix, uObjOn, uObjSize, uObjH, uObjTurn;
+uniform float uCols, uObjA, uObjB, uObjMix, uObjOn, uObjSize, uObjH, uObjTurn, uXTurn, uDomeGlow;
 uniform vec4 uW;
 uniform float uT, uScale, uGrid, uBass, uPop, uHats, uFormH, uSpin, uFar;
 uniform vec4 uRip[${RIPS}];
@@ -104,6 +51,17 @@ float bandAt(float t) {
 }
 // a figure's height (x) and its outline's signed distance in atlas pixels (y, negative inside)
 vec2 relief(float idx, vec2 lc) {
+  if (idx > ${SPHERE - 1}.5) {
+    // the sleeve's disc as a dome of pins, a dark X swirling in it (four arms curling toward the rim)
+    vec2 d = lc - 0.5;
+    float r = length(d);
+    const float RS = 0.2;
+    float dome = sqrt(max(0.0, 1.0 - r * r / (RS * RS)));
+    float th = atan(d.y, d.x) + uXTurn - 7.0 * r;
+    float arm = 1.0 - smoothstep(0.18, 0.55, abs(sin(2.0 * th + 0.785)));
+    arm *= smoothstep(0.02, 0.06, r) * (1.0 - smoothstep(RS * 0.7, RS * 0.95, r));
+    return vec2(dome * (0.86 - 0.3 * arm), (r - RS) * ${RES}.0);
+  }
   if (lc.x < 0.0 || lc.y < 0.0 || lc.x > 1.0 || lc.y > 1.0) return vec2(0.0, 40.0);
   vec2 cell = vec2(mod(idx, uCols), floor(idx / uCols));
   vec4 t = texture2D(uAtlas, (cell + clamp(lc, 0.003, 0.997)) / uCols);
@@ -139,11 +97,24 @@ void main() {
   vec2 A = relief(uObjA, lq);
   vec2 B = relief(uObjB, lq);
   float m = uObjMix;
-  float inside = smoothstep(0.7, -0.7, mix(A.y, B.y, m));
+  float sd = mix(A.y, B.y, m);
+  float inside = smoothstep(0.7, -0.7, sd);
   float dm = smoothstep(0.0, 1.0, m * 1.6 - lq.y * 0.6);
   float body = 0.16 * (1.0 - abs(2.0 * m - 1.0));
-  float obj = inside * max(mix(A.x, B.x, dm), body);
-  float h = mix(forms * uFormH, obj * uObjH, uObjOn);
+  // its edges rounded over, as if the surface were pressed up from below rather than cut
+  float shoulder = mix(0.5, 1.0, smoothstep(0.0, 6.0, -sd));
+  float obj = inside * max(mix(A.x, B.x, dm) * shoulder, body);
+  // the figure grows out of the field rather than standing on it: the pins round its foot rise toward it in
+  // a soft slope, and its foot shades the pins next to it
+  float out0 = max(sd, 0.0);
+  float skirt = (1.0 - inside) * (0.24 * exp(-out0 / 6.0) + 0.08 * exp(-out0 / 24.0));
+  float h = mix(forms * uFormH, (obj + skirt) * uObjH, uObjOn);
+  float ao = 1.0 - 0.5 * exp(-out0 / 9.0) * (1.0 - inside) * uObjOn;
+  // the dome glows (the sleeve's disc), the glow going down as it melts
+  float glow = 0.0;
+  if (uObjA > ${SPHERE - 1}.5) glow = inside * A.x * (1.0 - m);
+  if (uObjB > ${SPHERE - 1}.5) glow = inside * B.x * m;
+  glow *= uDomeGlow * uObjOn;
   // the field's own music: kick rings out across it, bass swells rolling over it, each distance its band
   float vib = 0.0;
   for (int i = 0; i < ${RIPS}; i++) {
@@ -156,7 +127,7 @@ void main() {
   vib *= 1.0 - 0.65 * smoothstep(0.9, 2.8, R);
   h += vib;
   // V2: the pins stand at any height, as on a real pin screen (no steps)
-  gl_FragColor = vec4(max(0.0, h), vib, 0.0, 1.0);
+  gl_FragColor = vec4(max(0.0, h), vib, ao, glow);
 }`;
 
 // each pin: four sides and a four-faceted point (normal.z = 1 marks a facet of the point, xy its heading)
@@ -172,8 +143,14 @@ varying float vFade;
 varying float vCap;
 varying float vDetail;
 varying float vLitUp;
+varying float vAO;
+varying float vGlowP;
+varying vec3 vView;
 void main() {
-  vec2 hv = texture2D(uH, (aCell + ${((FIELD - 1) / 2).toFixed(1)} + 0.5) / ${FIELD.toFixed(1)}).xy;
+  vec4 hv4 = texture2D(uH, (aCell + ${((FIELD - 1) / 2).toFixed(1)} + 0.5) / ${FIELD.toFixed(1)});
+  vec2 hv = hv4.xy;
+  vAO = hv4.z;
+  vGlowP = hv4.w;
   float h = hv.x + uGrid;
   vec2 q = aCell * uGrid;
   float R = length(q);
@@ -191,6 +168,7 @@ void main() {
   vDetail = smoothstep(4.0, 9.0, uGrid * uPxScale / max(0.05, -mv0.z));
   vec3 world = vec3(q + position.xy * uGrid * mix(1.0, 0.86, vDetail), z);
   vec4 mv = modelViewMatrix * vec4(world, 1.0);
+  vView = -mv.xyz;
   vLitUp = max(0.0, dot(normalize(normalMatrix * vec3(0.0, 0.0, 1.0)), normalize(uLight)));
   gl_Position = projectionMatrix * mv;
 }`;
@@ -205,6 +183,9 @@ varying float vFade;
 varying float vCap;
 varying float vDetail;
 varying float vLitUp;
+varying float vAO;
+varying float vGlowP;
+varying vec3 vView;
 vec3 ember(float h) {
   // the Electric Universe cover: deep ultramarine and violet, heating to its scarlet disc, hot pink-white
   vec3 c = mix(vec3(0.03, 0.01, 0.16), vec3(0.2, 0.1, 0.85), smoothstep(0.0, 0.3, h));
@@ -214,7 +195,11 @@ vec3 ember(float h) {
 }
 void main() {
   vec3 n = normalize(vN);
-  float lit = max(0.0, dot(n, normalize(uLight)));
+  vec3 Lk = normalize(uLight);
+  // the points take a low, raking light, so each of a point's four faces has its own tone: one bright,
+  // two in half light, one dark, and the ridges between them read sharp
+  vec3 Lr = normalize(vec3(Lk.xy * 2.2, Lk.z * 0.7));
+  float lit = max(0.0, dot(n, mix(Lk, Lr, vCap)));
   lit = mix(vLitUp * 0.85, lit, vDetail);
   float tipK = vCap * smoothstep(0.9, 1.5, vLocal.z); // toward the point
   float h = clamp(vHeat + uHot + 0.07 * tipK * vHeat, 0.0, 1.0);
@@ -227,11 +212,18 @@ void main() {
   } else {
     // the point's four ridges (where |x| = |y|) catch the light: the pins read as sharp
     float rd = abs(abs(vLocal.x) - abs(vLocal.y)) / max(0.05, 1.5 - vLocal.z);
-    rim = 1.0 + 0.45 * (1.0 - smoothstep(0.0, 0.18, rd)) * vDetail;
+    rim = 1.0 + 0.7 * (1.0 - smoothstep(0.0, 0.1, rd)) * vDetail;
   }
   rim = mix(0.85, rim, vDetail);
-  vec3 col = c * (0.18 + 1.05 * lit * lit) * (0.55 + 0.7 * h) * uGlow;
+  vec3 col = c * (0.14 + 1.2 * lit * lit) * (0.55 + 0.7 * h) * uGlow;
   col *= (0.4 + 0.6 * rim) * vFade;
+  // a glint where a lit face of a point turns to the eye
+  vec3 Hh = normalize(Lr + normalize(vView));
+  col += mix(c, vec3(1.0), 0.5) * pow(max(dot(n, Hh), 0.0), 60.0) * 0.55 * vCap * vDetail * vFade * uGlow;
+  // the pins round a figure's foot sit in its shade
+  col *= vAO;
+  // the dome's own glow (the sleeve's disc burning red)
+  col += vec3(1.0, 0.07, 0.05) * vGlowP * (0.35 + 0.25 * vCap) * vFade;
   col = max(mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, uColor), 0.0);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -313,6 +305,7 @@ export function createEmberV2(app) {
       uAtlas: { value: tex }, uCols: { value: atlas.cols },
       uObjA: { value: 0 }, uObjB: { value: 0 }, uObjMix: { value: 1 }, uObjOn: { value: 0 }, uObjSize: { value: 2.75 }, uObjH: { value: 0.75 }, uObjTurn: { value: 0 },
       uW: { value: new THREE.Vector4(1, 0.3, 0.3, 0.1) }, uT: { value: 0 }, uScale: { value: 1 }, uGrid: { value: GRID }, uBass: { value: 0 }, uPop: { value: 0.1 }, uHats: { value: 0 },
+      uXTurn: { value: 0 }, uDomeGlow: { value: 0 },
       uFormH: { value: 0.45 }, uSpin: { value: 0 }, uFar: { value: 3.3 }, uTip: { value: GRID * 1.3 }, uH: { value: null }, uPxScale: { value: 1000 },
       uRip: { value: Array.from({ length: RIPS }, () => new THREE.Vector4(99, 0, 0, 0)) },
       uBands: { value: new Float32Array(24) },
@@ -330,28 +323,23 @@ export function createEmberV2(app) {
     const scene = new THREE.Scene();
     scene.add(mesh);
     const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50);
-    // the clip's sleeve, over everything while it plays
-    const sleeveU = { uAspect: { value: new THREE.Vector2(1, 1) }, uP: { value: 0 }, uT: { value: 0 }, uKick: { value: 0 }, uTurn: { value: 0 } };
-    const sleeve = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-        fragmentShader: SLEEVE_FS,
-        uniforms: sleeveU,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        toneMapped: false,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-      }),
-    );
-    sleeve.frustumCulled = false;
-    sleeve.renderOrder = 100;
-    sleeve.visible = false;
-    scene.add(sleeve);
-    world = { THREE, scene, camera, mesh, U, tex, sleeve, sleeveU, heightRT, heightScene };
+    // the dome's glow round it, for the Electric Universe clip (a soft red halo, added over the field)
+    const hc = document.createElement("canvas");
+    hc.width = hc.height = 256;
+    const hg = hc.getContext("2d");
+    const grad = hg.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0, "rgba(255,40,25,0.55)");
+    grad.addColorStop(0.32, "rgba(255,25,30,0.3)");
+    grad.addColorStop(0.62, "rgba(190,10,60,0.08)");
+    grad.addColorStop(1, "rgba(120,0,80,0)");
+    hg.fillStyle = grad;
+    hg.fillRect(0, 0, 256, 256);
+    const haloTex = new THREE.CanvasTexture(hc);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }));
+    halo.renderOrder = 10;
+    halo.visible = false;
+    scene.add(halo);
+    world = { THREE, scene, camera, mesh, U, tex, halo, haloTex, heightRT, heightScene };
     if (window.xylon) window.xylon.emberV2 = Object.assign(world, { names: NAMES });
     resize();
     st.show(true);
@@ -432,11 +420,31 @@ export function createEmberV2(app) {
     // melt taking two beats; a drop or a new section melts at once, in one beat. A shuffled bag, so every
     // figure comes round before any repeats
     if (sm.objA < 0) sm.objA = sm.objB = nextObject();
+    // the Electric Universe clip: the dome stands in the middle until a kick a few seconds in (by nine
+    // seconds at the latest) melts it into the first figure over two bars, in step with the music
+    const cp = clipProgress(app, "ember-v2", "sleeve");
+    const clipT = cp !== null && app.clip ? cp * app.clip.length : null;
+    if (clipT !== null && clipT < 3.5 && sm.objB !== SPHERE) {
+      sm.objA = sm.objB = SPHERE;
+      sm.mix = 1;
+      sm.on.x = Math.max(sm.on.x, 0.6);
+    }
+    if (sm.objB === SPHERE && sm.mix >= 1 && (clipT === null || (clipT >= 4 && L.beat && beat.kicks % 8 === 0) || clipT >= 9)) {
+      sm.objA = SPHERE;
+      sm.objB = nextObject();
+      sm.mix = 0;
+      sm.melt = 8 * Math.max(0.25, L.beatLen || 0.43);
+      sm.turn = 0;
+    }
+    if (L.beat && live > 0.5) sm.xv = (sm.xv || 0) + 0.7;
+    sm.xv = (sm.xv || 0) * Math.exp(-sec * 3);
+    U.uXTurn.value += (0.35 + sm.xv) * sec;
+    U.uDomeGlow.value = (0.8 + 0.5 * beat.thump * live) * fade;
     const mk = Math.max(0.25, Math.min(2, look.morph || 1));
     const period = mk < 0.6 ? 64 : mk > 1.3 ? 8 : beat.energy > 0.55 ? 16 : 32;
     const newSection = sm.section != null && (L.section || 0) !== sm.section;
     sm.section = L.section || 0;
-    if (L.beat && live > 0.5 && (beat.kicks % period === 0 || beat.drop || newSection) && sm.mix >= 1) {
+    if (L.beat && live > 0.5 && (beat.kicks % period === 0 || beat.drop || newSection) && sm.mix >= 1 && sm.objB !== SPHERE) {
       sm.objA = sm.objB;
       sm.objB = nextObject();
       sm.mix = 0;
@@ -450,7 +458,9 @@ export function createEmberV2(app) {
     // the camera never holds a fixed frame: each phrase it either rises right above the surface or drops
     // to the lower angle, and always keeps circling, drifting over the surface and breathing with the music
     if (L.beat && live > 0.5 && beat.kicks % 32 === 0) sm.tiltGoal = Math.random() < 0.5 ? 0.1 + Math.random() * 0.15 : 0.55 + Math.random() * 0.15;
-    spring(sm.tilt, rest > 0.5 ? 0.15 : Math.min(sm.tiltGoal, 0.7), 0.5, sec);
+    // while the clip's dome stands, the camera leans over so its round side shows
+    const domeUp = sm.objB === SPHERE || (sm.objA === SPHERE && sm.mix < 1);
+    spring(sm.tilt, domeUp ? 0.55 : rest > 0.5 ? 0.15 : Math.min(sm.tiltGoal, 0.7), 0.5, sec);
     if (L.beat && live > 0.5) sm.orbitV = (sm.orbitV || 0) + (0.05 + 0.08 * beat.energy) * motion;
     sm.orbitV = (sm.orbitV || 0) * Math.exp(-sec * 1.5);
     sm.orbit += sec * (0.04 + 0.06 * live + sm.orbitV);
@@ -491,17 +501,14 @@ export function createEmberV2(app) {
     camera.position.set(fx + Math.cos(th) * Math.sin(tilt) * d, fy + Math.sin(th) * Math.sin(tilt) * d, Math.cos(tilt) * d);
     camera.up.set(-Math.cos(th) * Math.cos(tilt), -Math.sin(th) * Math.cos(tilt), Math.sin(tilt));
     camera.lookAt(fx, fy, 0.15);
-    // the Electric Universe clip, when it is playing
-    const cp = clipProgress(app, "ember-v2", "sleeve");
-    world.sleeve.visible = cp !== null;
-    if (cp !== null) {
-      const su = world.sleeveU;
-      const v = app.view;
-      su.uAspect.value.set(v.width >= v.height ? v.width / v.height : 1, v.height > v.width ? v.height / v.width : 1);
-      su.uP.value = cp;
-      su.uT.value = clock;
-      su.uKick.value = Math.max(0, beat.thump) * live;
-      su.uTurn.value += sec * 0.25 + (L.beat ? 0.06 : 0);
+    // the Electric Universe clip: the dome's glow and its X turning; the halo goes as it melts
+    const dg = sm.objB === SPHERE ? 1 : sm.objA === SPHERE ? 1 - U.uObjMix.value : 0;
+    world.halo.visible = dg > 0.01;
+    if (world.halo.visible) {
+      const hs = 0.2 * U.uObjSize.value * 4.2;
+      world.halo.scale.set(hs, hs, 1);
+      world.halo.position.set(0, 0, 0.3);
+      world.halo.material.opacity = dg * (0.55 + 0.35 * beat.thump * live) * fade;
     }
     const r = st.renderer;
     r.toneMapping = world.THREE.NoToneMapping;
@@ -532,6 +539,7 @@ export function createEmberV2(app) {
         freeScene(world.heightScene);
         world.heightRT.dispose();
         world.tex.dispose();
+        world.haloTex.dispose();
       }
       world = null;
     },

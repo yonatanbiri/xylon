@@ -16,6 +16,7 @@ import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
 import { createAccents } from "../core/accents.js";
 import { SECTION } from "../core/util.js";
+import { clipProgress } from "../core/clips.js";
 
 // the sky's moods, after the sleeves: deep, violet, magenta, fire, haze. A new one each phrase in the
 // grooves, the cool dusk in a breakdown, the ember as it builds, the full sunset on a drop
@@ -25,7 +26,12 @@ const MOODS = {
   dusk: [[0.03, 0.04, 0.22], [0.24, 0.15, 0.72], [0.66, 0.2, 0.85], [1.0, 0.32, 0.38], [0.86, 0.86, 1.0]],
   ember: [[0.12, 0.02, 0.13], [0.46, 0.08, 0.36], [0.95, 0.12, 0.32], [1.0, 0.4, 0.02], [1.0, 0.86, 0.72]],
   orchid: [[0.07, 0.03, 0.28], [0.5, 0.12, 0.72], [0.98, 0.22, 0.78], [1.0, 0.45, 0.2], [0.98, 0.88, 1.0]],
+  // Future Prophecy's own sky, measured off the sleeve (only the numbers, the sleeve stays a reference):
+  // a bright purple zenith, lilac streaks, magenta and coral flame, a near-white haze at the horizon
+  prophecy: [[0.26, 0.11, 0.42], [0.56, 0.31, 0.76], [0.72, 0.25, 0.62], [1.0, 0.44, 0.26], [0.98, 0.93, 0.92]],
 };
+// during "Vertigo" the sky opens in the sleeve's colours and comes back to them on every drop
+const GROOVE_FP = ["prophecy", "orchid", "prophecy", "rose", "prophecy", "sunset"];
 const GROOVE = ["sunset", "rose", "orchid", "sunset", "ember", "rose"];
 
 const VS = /* glsl */ `
@@ -274,6 +280,7 @@ export function createCanopyV2(app) {
   let moodN = 0;
   let mood = "sunset";
   let lastSection = -1;
+  let fpSeen = false; // the Vertigo clip was running last frame
   const sm = {}; // eased copies of the look's values
   const ease = (k, v, rate, sec) => (sm[k] = sm[k] == null ? v : sm[k] + (v - sm[k]) * Math.min(1, sec * rate));
 
@@ -371,12 +378,19 @@ export function createCanopyV2(app) {
     // its moods: a new one each phrase in the grooves, the dusk in a breakdown, the ember as it builds,
     // the sunset on a drop; each crossfades over about four seconds
     const sec2 = L.section || 0;
-    if (beat.drop) mood = "sunset";
-    else if (sec2 !== lastSection) mood = sec2 === SECTION.break ? "dusk" : sec2 === SECTION.build ? "ember" : GROOVE[(moodN += 1) % GROOVE.length];
-    else if (L.beat && live > 0.5 && (beat.kicks || 0) % 32 === 0 && sec2 !== SECTION.break && sec2 !== SECTION.build) mood = GROOVE[(moodN += 1) % GROOVE.length];
+    const fp = clipProgress(app, "canopy-v2", "vertigo");
+    const groove = fp != null ? GROOVE_FP : GROOVE;
+    const opening = fp != null && fp < 0.22; // the first minute or so holds the sleeve's sky
+    if (opening) mood = "prophecy";
+    else if (beat.drop) mood = fp != null ? "prophecy" : "sunset";
+    else if (sec2 !== lastSection) mood = sec2 === SECTION.break ? "dusk" : sec2 === SECTION.build ? "ember" : groove[(moodN += 1) % groove.length];
+    else if (L.beat && live > 0.5 && (beat.kicks || 0) % 32 === 0 && sec2 !== SECTION.break && sec2 !== SECTION.build) mood = groove[(moodN += 1) % groove.length];
     lastSection = sec2;
     const M = MOODS[mood];
-    const mk = Math.min(1, sec * 0.3);
+    // the clip's first frame starts in the sleeve's colours outright, after that every change crossfades
+    const snap = fp != null && !fpSeen;
+    fpSeen = fp != null;
+    const mk = snap ? 1 : Math.min(1, sec * 0.3);
     [U.uSkyDeep, U.uSkyViolet, U.uSkyMag, U.uSkyFire, U.uSkyHaze].forEach((u, i) => u.value.lerp(world.tmp.set(...M[i]), mk));
     U.uRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
     U.uT.value = clock;

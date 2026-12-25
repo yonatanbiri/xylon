@@ -28,7 +28,7 @@ export const CONTROLS = {
   chrome: { label: "Chrome", to: (v) => v / 50, from: (x) => x * 50 },
   warp: { label: "Warp", to: (v) => v / 50, from: (x) => x * 50 },
   facets: { label: "Facets", to: (v) => 0.5 + v / 100, from: (x) => (x - 0.5) * 100 },
-  // how often planets pass: 0 none, the middle about one a minute, the top one every few phrases
+  // how often planets pass: 0 none, the middle about one a phrase (two a minute), the top every four bars
   planets: { label: "Planets", to: (v) => v / 50, from: (x) => x * 50 },
 };
 

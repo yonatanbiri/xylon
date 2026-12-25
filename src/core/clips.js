@@ -8,6 +8,8 @@
 //   sea to its place over the first 26 s, then sinks slowly back toward the water as the track goes on and
 //   sets into it at the end.
 //   Holymen, Desert Storm: the whole track in Holy Men, the look made after their sleeve.
+//   Beyond Third Spring, No Escape: the whole track in Relic. Charm, Spiritual Chaos: the whole track in Portal.
+//   Future Prophecy, Vertigo: the whole track in Canopy, its sky opening in the sleeve's colours.
 //   Every other track with a sleeve: the whole track in Sleeves, which draws that track's own scene (see
 //   SLEEVES in looks/sleeves.js; the scene's name is given here for reference).
 
@@ -36,10 +38,10 @@ const CLIPS = [
   { artist: "Earthbound", title: "The Secret", look: "sleeves", name: "shaft", length: 241 },
   { artist: "Elixir", title: "Four Dimensional", look: "sleeves", name: "playa", length: 251 },
   { artist: "Amanite FX", title: "Alfalfa", look: "sleeves", name: "cabinet", length: 206 },
-  { artist: "Beyond Third Spring", title: "No Escape", look: "sleeves", name: "chrome", length: 184 },
-  { artist: "Charm", title: "Spiritual Chaos", look: "sleeves", name: "torii", length: 269 },
+  { artist: "Beyond Third Spring", title: "No Escape", look: "relic-v2", name: "track", length: 184 },
+  { artist: "Charm", title: "Spiritual Chaos", look: "portal-v2", name: "track", length: 269 },
   { artist: "Slinky Wizard", title: "Wizard", look: "sleeves", name: "membrane", length: 187 },
-  { artist: "Future Prophecy", title: "Vertigo", look: "sleeves", name: "vertigo", length: 295 },
+  { artist: "Future Prophecy", title: "Vertigo", look: "canopy-v2", name: "vertigo", length: 295 },
   { artist: "Man With No Name", title: "Seratonin Sunrise (MVO Mix)", look: "sleeves", name: "paper", length: 278 },
   { artist: "Xervana", title: "Specimen", look: "sleeves", name: "specimen", length: 316 },
 ];

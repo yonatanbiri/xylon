@@ -28,8 +28,9 @@ const ALL = [
   { id: "sunshine", key: "sunshine", name: "Sunshine", listen: "standard", controls: ["glow", "zoom", "motion", "color"], defaults: { dynamic: false, glow: 50, pixel: 1, zoom: 50, spin: 0, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, load: () => import("./sunshine.js").then((m) => m.createSunshine) },
   // Zen: a moonlit night sea after Infinite Zen's "Goa Generator" sleeve; its track opens on a moonrise
   { id: "zen", key: "zen", name: "Zen", listen: "standard", controls: ["glow", "zoom", "motion", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, load: () => import("./zen.js").then((m) => m.createZen) },
-  // Sleeves: a world for every track, after its sleeve (one scene per track; ./sleeves)
-  { id: "sleeves", key: "sleeves", name: "Sleeves", listen: "standard", controls: ["glow", "zoom", "motion", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, load: () => import("./sleeves.js").then((m) => m.createSleeves) },
+  // Sleeves: a world for every track, after its sleeve (one scene per track; ./sleeves). hidden: not in the
+  // menu, it plays only as the tracks' clips
+  { id: "sleeves", key: "sleeves", hidden: true, name: "Sleeves", listen: "standard", controls: ["glow", "zoom", "motion", "color"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, load: () => import("./sleeves.js").then((m) => m.createSleeves) },
   { id: "holy-men", key: "holy-men", name: "Holy Men", listen: "standard", controls: ["glow", "zoom", "motion"], defaults: { dynamic: true, glow: 50, pixel: 1, zoom: 50, spin: 50, folds: 0, trail: 0, motion: 50, morph: 50, color: 50, depth: 50 }, load: () => import("./holy-men.js").then((m) => m.createHolyMen) },
 ];
 

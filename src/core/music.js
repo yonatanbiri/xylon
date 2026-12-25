@@ -272,6 +272,10 @@ export function createMusic() {
     get ready() {
       return Boolean(map);
     },
+    // the map itself (kick times, sections, drops), for a look that plans a track ahead
+    get map() {
+      return map;
+    },
     waveShape,
     levels,
     texture,

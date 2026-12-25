@@ -5,6 +5,21 @@ import { hash01, SECTION } from "../core/util.js";
 import { driveLook } from "../core/drive.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { spectrum } from "../core/spectrum.js";
+import { clipProgress } from "../core/clips.js";
+
+// its arrival, for "Spiritual Chaos" (after Relic's crash, looking up): far off and very dim, it comes in
+// close, and opens on the phrase kick about two bars in; without a music map, two bars at the track's tempo
+function arrivalTimes(app, track) {
+  const start = track.start;
+  let open = start + 6.67;
+  const k = app.music.map && app.music.map.kickT;
+  if (k && k.length) {
+    let best = -1;
+    for (let i = 0; i < k.length; i += 1) if (Math.abs(k[i] - open) < 1.2 && (best < 0 || Math.abs(k[i] - open) < Math.abs(k[best] - open))) best = i;
+    if (best >= 0) open = k[best];
+  }
+  return { start, open };
+}
 
 const TAU = Math.PI * 2;
 const RINGS = 64; // ring table size (rings on screen at once stay well under this)
@@ -157,7 +172,7 @@ const int VF[60] = int[60](${vf.flat().join(", ")});`;
 
 import { threeStage, freeScene } from "../gfx/three-stage.js";
 
-const SPEC = [["uEye", "vec3", 0], ["uCenter", "vec2", 0], ["uUnit", "float", 0], ["uDome", "float", 0], ["uMode", "float", 0], ["uFront", "float", 0], ["uSeqA", "vec4", 0], ["uSeqB", "vec4", 0], ["uTilePulse", "float", 0], ["uOutline", "float", 0], ["uBackR", "float", 0], ["uBackTurn", "float", 0], ["uBackGlow", "float", 0], ["uBackFill", "float", 0], ["uBack2R", "float", 0], ["uBack2Turn", "float", 0], ["uBack2Glow", "float", 0], ["uSplit", "float", 0], ["uSpec", "float", 24], ["uRelief", "float", 0], ["uApex", "vec2", 0], ["uForm", "vec3", 0], ["uShape", "vec3", 0], ["uGlint", "float", 0], ["uFluid", "vec2", 0], ["uHueMix", "float", 0], ["uShadowOff", "float", 0], ["uSun", "vec3", 0], ["uBevel", "float", 0], ["uShadow", "float", 0], ["uGlass", "float", 0], ["uTrunc", "float", 0], ["uGlassDim", "float", 0], ["uOpen", "float", 0], ["uRay", "vec3", 0], ["uFocal", "float", 0], ["uCam", "float", 0], ["uK", "float", 0], ["uSeam", "float", 0], ["uShade", "float", 0], ["uKey", "vec3", 0], ["uSheen", "float", 0], ["uLat", "vec4", 0], ["uLat2", "vec4", 0], ["uGrid", "float", 0], ["uGridT", "float", 0], ["uInkNow", "float", 0], ["uArms", "float", 0], ["uSwirlDir", "float", 0], ["uWind", "float", 0], ["uCross", "float", 0], ["uPhi", "float", 0], ["uH", "float", 0], ["uRim", "float", 0], ["uRimW", "float", 0], ["uPupil", "float", 0], ["uSpin", "float", 0], ["uWarp", "vec2", 0], ["uSwell", "float", 0], ["uGlow", "float", 0], ["uDetail", "float", 0], ["uLightPos", "float", 0], ["uLight", "float", 0], ["uLamp", "float", 0], ["uHot", "float", 0], ["uSat", "float", 0], ["uRich", "float", 0], ["uLitGlass", "float", 0], ["uGrad", "vec2", 0], ["uNeon", "float", 0], ["uChev", "float", 0], ["uFlow", "float", 0], ["uRing", "vec4", 64], ["uInk", "vec3", 36]];
+const SPEC = [["uEye", "vec3", 0], ["uCenter", "vec2", 0], ["uUnit", "float", 0], ["uDome", "float", 0], ["uMode", "float", 0], ["uFront", "float", 0], ["uSeqA", "vec4", 0], ["uSeqB", "vec4", 0], ["uTilePulse", "float", 0], ["uOutline", "float", 0], ["uBackR", "float", 0], ["uBackTurn", "float", 0], ["uBackGlow", "float", 0], ["uBackFill", "float", 0], ["uBack2R", "float", 0], ["uBack2Turn", "float", 0], ["uBack2Glow", "float", 0], ["uSplit", "float", 0], ["uSpec", "float", 24], ["uRelief", "float", 0], ["uApex", "vec2", 0], ["uForm", "vec3", 0], ["uShape", "vec3", 0], ["uGlint", "float", 0], ["uFluid", "vec2", 0], ["uHueMix", "float", 0], ["uShadowOff", "float", 0], ["uSun", "vec3", 0], ["uBevel", "float", 0], ["uShadow", "float", 0], ["uGlass", "float", 0], ["uTrunc", "float", 0], ["uGlassDim", "float", 0], ["uOpen", "float", 0], ["uRay", "vec3", 0], ["uFocal", "float", 0], ["uCam", "float", 0], ["uK", "float", 0], ["uSeam", "float", 0], ["uShade", "float", 0], ["uKey", "vec3", 0], ["uSheen", "float", 0], ["uLat", "vec4", 0], ["uLat2", "vec4", 0], ["uGrid", "float", 0], ["uGridT", "float", 0], ["uInkNow", "float", 0], ["uArms", "float", 0], ["uSwirlDir", "float", 0], ["uWind", "float", 0], ["uCross", "float", 0], ["uPhi", "float", 0], ["uH", "float", 0], ["uRim", "float", 0], ["uRimW", "float", 0], ["uPupil", "float", 0], ["uSpin", "float", 0], ["uWarp", "vec2", 0], ["uSwell", "float", 0], ["uGlow", "float", 0], ["uDetail", "float", 0], ["uLightPos", "float", 0], ["uLight", "float", 0], ["uLamp", "float", 0], ["uOutside", "float", 0], ["uHot", "float", 0], ["uSat", "float", 0], ["uRich", "float", 0], ["uLitGlass", "float", 0], ["uGrad", "vec2", 0], ["uNeon", "float", 0], ["uChev", "float", 0], ["uFlow", "float", 0], ["uRing", "vec4", 64], ["uInk", "vec3", 36]];
 
 const VS3 = /* glsl */ `in vec3 position;
 uniform mat4 modelViewMatrix;
@@ -237,6 +252,7 @@ uniform float uDetail;   // hats: finer bands
 uniform float uLightPos; // flashes, one per beat
 uniform float uLight;
 uniform float uLamp;      // the lamp inside: 1 playing, 0 paused (no face lit, no edge glowing)
+uniform float uOutside;   // the light from outside when the lamp is out: 1 paused and before the first play
 uniform float uHot;      // hot core
 uniform float uSat;
 uniform float uRich;     // richer colours: 0 the original inks, 1 the dichroic print voicing
@@ -830,7 +846,7 @@ void main() {
       // three readable planes: shade, body, lit. The dark face stays a face, never a hole
       float plane = clamp((raw - 0.32) / 0.9, 0.0, 1.0);
       plane = plane * plane * (3.0 - 2.0 * plane);
-      plane *= mix(0.1, 1.0, uLamp); // lamp out: every face falls to its shade ink
+      plane *= mix(0.75, 1.0, uLamp); // lamp out: the faces shade by the outside key, matte and subdued
       if (uGrad.x > 0.0) {
         // and inside each cell the ink runs into the next one along the cell's own angle: some cells
         // blend softly, some split almost crisp, and a loud band tightens its own
@@ -862,7 +878,7 @@ void main() {
       float litMask = smoothstep(0.5 * bigC, 0.5 * bigC + 0.12, f.y);
       if (plane > 0.5) face = mix(midCol, face, litMask);
       if (f.y > top) face = mix(A, C, 0.3) * mix(0.3, 1.0, uLamp);
-      face *= mix(0.6, 1.0, uLamp);
+      face *= mix(0.5, 1.0, uLamp);
       // where this point lies across the cell toward the lamp (-1 the far side, 1 the near side)
       float gR = dot(lc.x * Q0 + lc.y * Q1 + lc.z * Q2 - cT, Lt) / max(length(Q0 - cT), 1e-4);
       if (uRich > 0.0) {
@@ -982,8 +998,15 @@ void main() {
   float peak = max(col.r, max(col.g, col.b));
   // keep the ink; only the hottest highlights burn toward white, so the shiny parts shine
   if (peak > 1.0) col = mix(col / peak, vec3(1.0), clamp((peak - 1.25) * 0.55, 0.0, 0.8));
-  // the lamp out (a pause): nothing glows; every highlight folds down so the dome is a dark sculpture
-  col *= mix(0.85 / (1.0 + 3.0 * max(col.r, max(col.g, col.b))), 1.0, uLamp);
+  // the lamp out (a pause, and before the first play): nothing glows from inside and every highlight
+  // folds down, so the dome is a dark sculpture; a soft raking key from outside picks out each facet by
+  // how it faces the light, a low fill keeps the far side readable, a faint sheen where a facet faces it
+  col *= mix(0.95 / (1.0 + 1.2 * max(col.r, max(col.g, col.b))), 1.0, uLamp) * (1.0 + 1.1 * uOutside);
+  {
+    vec3 kOut = normalize(vec3(-0.6, 0.5, -0.62));
+    float fk = max(0.0, dot(-n, kOut));
+    col += uOutside * cover * vec3(0.42, 0.44, 0.52) * (0.008 + 0.035 * fk * fk); // a faint fill, only on the tiles
+  }
   // V2 overhead: no border. The dome's own edge, the cut of the shell, is a fine clean line: the last
   // pixel or two fade out so it never steps or rings
   {
@@ -1108,7 +1131,7 @@ export function createPortalV2(app) {
 
   let rest = app.rest;
   let wake = 0; // 0 in the pause cluster, 1 once play has opened the field again
-  let lightsOut = 0; // the pause: every light in the dome goes out over a second, back on play
+  let lightsOut = audio.paused ? 1 : 0; // the pause (and before the first play): the lamp inside is out
   let idleT = 0;
   let phi = 0; // rings advanced since the start (only ever grows)
   let phiTarget = 0;
@@ -1170,6 +1193,9 @@ export function createPortalV2(app) {
   let seqBase = 0;
   let seqStep = 0;
   let introTrack = -1;
+  let arriveAt = null; // the clip's arrival: when it starts, when it opens
+  let arriveKey = "";
+  let arriveK = 0; // 1 while it arrives, easing out once it has opened
 
   const sequence = () => SEQUENCES[(seqBase + seqStep) % SEQUENCES.length];
   // 16-24 petals a ring; the Folds slider overrides
@@ -1214,14 +1240,28 @@ export function createPortalV2(app) {
     const intro = paused && !!app.intro;
     const moving = !paused || intro;
     const hold = paused && !intro; // a pause keeps the last moment
+    // the clip's arrival: the small cluster, far off and dim, coming in until the kick that opens it
+    {
+      const ti = app.tracks.current;
+      const onClip = clipProgress(app, "portal-v2", "track") != null;
+      const key = `${ti}:${onClip}:${!!app.music.map}`;
+      if (key !== arriveKey) {
+        arriveKey = key;
+        arriveAt = onClip && app.tracks.list[ti] ? arrivalTimes(app, app.tracks.list[ti]) : null;
+      }
+    }
+    const heard = app.audio.audibleTime();
+    const arriving = !!arriveAt && heard >= arriveAt.start - 1 && heard < arriveAt.open;
+    const arriveP = arriving ? Math.max(0, Math.min(1, (heard - arriveAt.start) / (arriveAt.open - arriveAt.start))) : 1;
+    arriveK += ((arriving ? 1 : 0) - arriveK) * Math.min(1, sec * (arriving ? 30 : 2.2));
     // play snaps the shared rest to 0; the field still opens back out from the pause cluster
-    const wakeGoal = hold || intro ? 0 : 1;
+    const wakeGoal = hold || intro || arriving ? 0 : 1;
     wake += (wakeGoal - wake) * Math.min(1, (wakeGoal < wake ? 0.1 : 0.038) * dt);
     rest = Math.max(app.rest, 1 - wake);
     driveLook(look, app.lookUser, L, { dynamic: app.lookDynamic, rest, punch, variant: "swarm" });
     if (!gfx) return;
     const sceneRest = intro ? rest * 0.3 : rest * 0.18;
-    lightsOut += ((hold ? 1 : 0) - lightsOut) * Math.min(1, sec * (hold ? 1.1 : 1.6));
+    lightsOut += ((paused ? 1 : 0) - lightsOut) * Math.min(1, sec * (paused ? 1.1 : 1.6));
     const lit = 1 - lightsOut * lightsOut * (3 - 2 * lightsOut); // 1 playing, 0 paused: a dark sculpture
     const pace = intro ? 1 : 0.18 + 0.82 * (1 - rest); // slow motion on pause, never frozen
 
@@ -1367,6 +1407,11 @@ export function createPortalV2(app) {
     // at the bottom of each swing (and through a drop's swoop) it comes right down over you, into the dome,
     // until it covers the whole screen
     cam3.lift = hold ? cam3.lift + (cam3.amp * 0.5 - cam3.lift) * Math.min(1, sec * 0.5) : (cam3.amp + NEAR) * wave * (1 - cam3.swoop) - NEAR;
+    if (arriveK > 0.001) {
+      // arriving: from far off it comes in close over the two bars, then hands over to the swing
+      const e = arriveP * arriveP * (3 - 2 * arriveP);
+      cam3.lift += (5.5 - 5.2 * e - cam3.lift) * arriveK;
+    }
     // drop: fly through, new inks and design, flood
     if ((L.dropFlash || 0) > 0.97 && !dropLatched && !paused) {
       cam3.swoopHold = beatLenNow() * 4;
@@ -1504,7 +1549,8 @@ export function createPortalV2(app) {
     const swell = Math.min(1.08, 0.9 + sm.pop * 0.06 + sm.gallop * 0.09);
     // Dynamic dims the glow when the music rests; the paused crystal keeps the user's own glow
     const lookGlow = look.glow + (app.lookUser.glow - look.glow) * (1 - wake);
-    const glow = (dome ? 1.04 : 1.08) * (1.02 + heat * 0.16 + sm.pop * (0.14 + heat * 0.16)) * lookGlow * (1 - sceneRest * 0.3) * (intro ? 1 + (L.pulse || 0) * 0.25 : 1);
+    const arriveDim = 1 - arriveK * (1 - (0.08 + 0.55 * Math.pow(arriveP, 1.6))); // very dim far off, brighter as it comes
+    const glow = (dome ? 1.04 : 1.08) * (1.02 + heat * 0.16 + sm.pop * (0.14 + heat * 0.16)) * lookGlow * (1 - sceneRest * 0.3) * (intro ? 1 + (L.pulse || 0) * 0.25 : 1) * arriveDim;
     const hot = (0.22 + sm.sub * 0.22 + sm.pop * 0.35) * (1 - sceneRest * 0.5);
     const light = (0.32 + sm.lead * 0.45 + sm.hats * 0.3 + sm.pop * 0.35) * (1 - rest * 0.75);
     const sat = Math.min(1.15, 0.94 + look.color * 0.1 + sm.pad * 0.05);
@@ -1591,7 +1637,10 @@ export function createPortalV2(app) {
       gl.uniform1f(u.uHueMix, hueMixT % (TAU * 20));
       gl.uniform1f(u.uShadowOff, 0.11 * sunR);
       const sunW = sunA + 0.18 * Math.sin(fluidT * 1.3) * sm.mid;   // the mids keep the light alive between cues
-      gl.uniform3f(u.uSun, sunR * Math.cos(sunW), sunR * Math.sin(sunW), -0.18);
+      // the light: the lamp inside, moving with the music; when it is out, a fixed key from outside, low
+      // and to one side, so the facets shade from there like a sculpture under a gallery light
+      const out = 1 - lit;
+      gl.uniform3f(u.uSun, sunR * Math.cos(sunW) * lit - 3.2 * out, sunR * Math.sin(sunW) * lit + 2.4 * out, -0.18 * lit - 2.6 * out);
       gl.uniform1f(u.uBevel, 0.55 * (1 - sceneRest * 0.5));
       gl.uniform1f(u.uShadow, (0.6 + heat * 0.25) * (1 - rest * 0.4));
       gl.uniform1f(u.uGlass, Math.min(1, glass + sm.pop * 0.28) * (1 - rest * 0.2) * lit);
@@ -1624,6 +1673,7 @@ export function createPortalV2(app) {
       gl.uniform1f(u.uLightPos, beatPos - Math.floor(beatPos));
       gl.uniform1f(u.uLight, light * lit);
       gl.uniform1f(u.uLamp, lit);
+      gl.uniform1f(u.uOutside, 1 - lit);
       gl.uniform1f(u.uHot, hot * lit);
       gl.uniform1f(u.uSat, sat);
       gl.uniform1f(u.uChev, (beatPos * 0.5) % 2);

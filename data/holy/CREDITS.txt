@@ -1,0 +1,6 @@
+The head in Holy Men is made from "Infinite, 3D Head Scan" by Lee Perry-Smith (Infinite-Realities),
+licensed under a Creative Commons Attribution 3.0 Unported License: https://creativecommons.org/licenses/by/3.0/
+Based on a work at www.triplegangers.com. More: http://www.ir-ltd.net/
+Files from the three.js repository, examples/models/gltf/LeePerrySmith.
+Changed here: repacked, ambient occlusion baked, textures recompressed, a hair mask added; the face is
+reshaped, recoloured and given hair in the shader, so the men shown are not portraits of anyone.

@@ -14,6 +14,7 @@
 // neighbours, turning, the flight slowed to a drift.
 
 import { threeStage, createBeat, spring, freeScene } from "../gfx/three-stage.js";
+import { log } from "../core/log.js";
 import { createAccents } from "../core/accents.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { pointNet } from "../core/sigil.js";
@@ -23,6 +24,8 @@ import { createPlanets, createStars } from "../gfx/planets.js";
 import { createDeepSky } from "../gfx/deep-sky.js";
 import { driveLook } from "../core/drive.js";
 import { loadXBot, xbotGeometries, xbotFigure } from "../gfx/xbot.js";
+import { clipProgress } from "../core/clips.js";
+import { createCrash, crashTimes } from "./relic/crash.js";
 
 const PILOT_ARM = 1.42; // how far the pilot's arms hang down from the X Bot's T-pose
 
@@ -206,6 +209,9 @@ export function createRelicV2(app) {
   let envTurn = 0;
   let envTurnV = 0;
   let size = { x: 0.8, v: 0 };
+  let crashAt = null; // the end of "Beyond Third Spring": when the planet rises and the relic strikes it
+  let crashKey = "";
+  let crashWob = 1; // the camera's wander, stilled for the strike
 
   Promise.all([threeStage(app), pointNet(3)]).then(([stage, pts]) => {
     if (!alive || !stage || !pts) return;
@@ -442,7 +448,7 @@ export function createRelicV2(app) {
     freeScene(envScene);
     scene.environment = envRT.texture;
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 160);
-    world = { THREE, scene, camera, mesh, holder, mat, key, rim, hemi, inner, coreGlow, halo, space, stars, sky, planets, sincePlanet: 30, warp, wu, spines, su, pilot, ball, breath: 0, envRT, u, aA, aB, n, glowA: new THREE.Color(), glowB: new THREE.Color(), tmp: new THREE.Color() };
+    world = { crash: createCrash(THREE), crashCore: new THREE.Color(), THREE, scene, camera, mesh, holder, mat, key, rim, hemi, inner, coreGlow, halo, space, stars, sky, planets, sincePlanet: 30, warp, wu, spines, su, pilot, ball, breath: 0, envRT, u, aA, aB, n, glowA: new THREE.Color(), glowB: new THREE.Color(), tmp: new THREE.Color() };
     upload(aA, shapeA);
     upload(aB, shapeB);
     if (window.xylon) window.xylon.relicV2 = world;
@@ -519,6 +525,43 @@ export function createRelicV2(app) {
     hold = (1.5 + (1 - heat) * 1.7) / rate;
   }
 
+  // the planets' fly-ins, planned per track from the music map so they land on its structure: the first
+  // on the first phrase a few seconds in, then on its drops and section changes, phrase starts filling the
+  // rest (at the slider's middle about two a minute, never closer than 18 s; more and closer higher up)
+  let plan = null;
+  function planPlanets(index, pk) {
+    const map = app.music.map;
+    const tr = app.tracks.list[index];
+    if (!map || !tr || !(tr.duration > 0)) return null;
+    const start = tr.start;
+    const end = tr.start + tr.duration;
+    const out = { index, pk, times: [], next: 0 };
+    if (pk < 0.02) return out;
+    const kicks = [];
+    for (let i = 0; i < map.kickT.length; i += 1) if (map.kickT[i] >= start && map.kickT[i] < end - 6) kicks.push(map.kickT[i]);
+    if (!kicks.length) return out;
+    const snap = (t) => kicks.reduce((b, k) => (Math.abs(k - t) < Math.abs(b - t) ? k : b), kicks[0]);
+    const cand = [];
+    let first = true;
+    for (let i = 0; i < kicks.length; i += 32) {
+      if (kicks[i] < start + 5) continue;
+      cand.push({ t: kicks[i], w: first ? 3 : i % 64 === 0 ? 1 : 0.5 });
+      first = false;
+    }
+    for (const sec of map.sections) if (sec.start > start + 4 && sec.start < end - 8) cand.push({ t: snap(sec.start), w: 2 });
+    for (const d of map.drops) if (d > start + 4 && d < end - 8) cand.push({ t: snap(d), w: 4 });
+    const minGap = 18 / (pk * pk);
+    const want = Math.max(1, Math.round((tr.duration / 60) * 2 * pk * pk));
+    cand.sort((a, b) => b.w - a.w || a.t - b.t);
+    for (const c of cand) {
+      if (out.times.length >= want) break;
+      if (out.times.every((t) => Math.abs(t - c.t) >= minGap)) out.times.push(c.t);
+    }
+    out.times.sort((a, b) => a - b);
+    log("relic-planets", { track: tr.number, times: out.times.map((t) => Math.round(t - start)) });
+    return out;
+  }
+
   function resize() {
     if (!st || !world) return;
     st.size(app.view);
@@ -546,6 +589,19 @@ export function createRelicV2(app) {
     accents.update(dt, !paused || intro, rest * 0.7);
     flavour.blend(Math.min(1, 0.06 * dt));
     choose(L, sec, rest, intro);
+    // the end of "Beyond Third Spring" (its clip only): when the planet rises and the relic strikes it
+    {
+      const ti = app.tracks.current;
+      const onClip = clipProgress(app, "relic-v2", "track") != null;
+      const key2 = `${ti}:${onClip}:${!!app.music.map}`;
+      if (key2 !== crashKey) {
+        crashKey = key2;
+        crashAt = onClip && app.tracks.list[ti] ? crashTimes(app, app.tracks.list[ti]) : null;
+      }
+    }
+    const heard = app.audio.audibleTime();
+    const ending = !!crashAt && heard >= crashAt.appear - 4 && heard < crashAt.end + 0.5;
+    const struck = ending ? Math.max(0, Math.min(1, (heard - crashAt.impact) / 0.35)) : 0; // the flight stopped dead
     const t = blend * blend * (3 - 2 * blend);
     u.uT.value = t;
     for (let b = 0; b < 24; b += 1) u.uBands.value[b] = accents.values[b] * (0.2 + 0.8 * live);
@@ -581,7 +637,8 @@ export function createRelicV2(app) {
     // size breathes with the music: small and close in the calm, swelling as it builds, a kick at a time
     // (pulled back: its largest is what used to be its smallest while playing, and it breathes out from there)
     scale += ((held ? 0.44 : intro ? 0.5 : 0.52 + 0.26 * beat.energy * beat.energy) - scale) * Math.min(1, sec * 1.2);
-    spring(size, Math.max(0.5, Math.min(1.6, user.zoom || 1)), 5, sec);
+    // the Zoom slider's middle is what used to be its farthest out (0.55); the slider moves around that
+    spring(size, Math.max(0.25, Math.min(1.2, (user.zoom || 1) * 0.55)), 5, sec);
     const zoom = size.x;
     holder.scale.setScalar(scale * zoom * 1.6 * (1 + Math.max(0, beat.thump) * 0.06 * live * motion));
     u.uSize.value = 0.014 * Math.max(0.5, Math.min(1.5, user.facets || 1));
@@ -640,28 +697,30 @@ export function createRelicV2(app) {
     // the flight through space (paced by the tempo, see above); a drift
     // when paused
     // the flight: its speed is the tempo (a 145 bpm track flies faster than a 135), steady between kicks;
-    // a breakdown coasts, a drop jumps; the heading swings every few bars, the relic banking into the turn
+    // a breakdown coasts, a drop jumps; the heading swings every four bars, quickly, the relic banking into
+    // the turn
     const bpm = Math.max(90, Math.min(180, 60 / Math.max(0.25, L.beatLen || 0.43)));
     const tempo = (bpm / 140) ** 2;
-    const flightGoal = held ? 0.15 : intro ? 0.3 : (kickless ? 0.45 : 1) * (0.7 + 1.1 * tempo) * 2.2 + 5 * storm;
-    flight += (flightGoal - flight) * Math.min(1, sec * 0.8);
+    const flightGoal = held ? 0.15 : intro ? 0.3 : (kickless ? 0.45 : 1) * (0.7 + 1.1 * tempo) * 4.4 + 5 * storm;
+    flight += (flightGoal - flight) * Math.min(1, sec * 1.1);
+    flight *= 1 - struck;
     // one speed for everything in flight: the dust, the streaks and (each at its own pace) the planets
     travel += sec * flight * 3;
     const hd = turn.head;
-    if (L.beat && live > 0.5 && beat.kicks % 32 === 8) {
+    if (L.beat && live > 0.5 && beat.kicks % 16 === 8) {
       const a = Math.random() * Math.PI * 2;
       const r = 0.08 + Math.random() * 0.12;
       hd.gx = Math.cos(a) * r;
       hd.gy = Math.sin(a) * r * 0.7;
     }
-    if (held || intro) {
-      hd.gx *= 0.98;
-      hd.gy *= 0.98;
+    if (held || intro || ending) {
+      hd.gx *= ending ? 0.9 : 0.98; // the end: straight on at the planet
+      hd.gy *= ending ? 0.9 : 0.98;
     }
     const hx0 = hd.x;
-    hd.x += (hd.gx + 0.03 * Math.sin(clock * 0.21) - hd.x) * Math.min(1, sec * 0.45);
-    hd.y += (hd.gy + 0.02 * Math.sin(clock * 0.17 + 1) - hd.y) * Math.min(1, sec * 0.45);
-    spring(turn.bank, Math.max(-0.25, Math.min(0.25, ((hd.x - hx0) / Math.max(1e-3, sec)) * 2.5)), 3, sec);
+    hd.x += (hd.gx + 0.03 * Math.sin(clock * 0.42) - hd.x) * Math.min(1, sec * 1.0);
+    hd.y += (hd.gy + 0.02 * Math.sin(clock * 0.34 + 1) - hd.y) * Math.min(1, sec * 1.0);
+    spring(turn.bank, Math.max(-0.25, Math.min(0.25, ((hd.x - hx0) / Math.max(1e-3, sec)) * 1.6)), 4.5, sec);
     // the streaks all run from the vanishing point straight behind the core; it only leans a little with
     // the heading
     world.warp.rotation.set(hd.y * 0.2, hd.x * 0.2, 0);
@@ -669,28 +728,43 @@ export function createRelicV2(app) {
     // a planet comes up out of the distance on the kick that starts a phrase (or after a long breakdown),
     // one at a time, and passes by at the speed of the flight
     world.sincePlanet += sec * live;
-    // a planet now and then, always on a phrase kick: at the Planets slider's middle one at a time, at
-    // least 40 s after the last and never more than 90 s apart; lower, rarer (none at 0); higher, more
-    // often (every few phrases at the top) and up to three in the sky at once
     const pk = Math.max(0, Math.min(2, user.planets ?? 1));
-    if (pk > 0.02) {
-      const gapMin = 40 / (pk * pk);
-      const gapMax = 90 / (pk * pk);
-      const phrase = pk > 1.3 ? 16 : pk > 0.9 ? 64 : 64;
-      const room = pk > 1.6 ? 3 : pk > 1.2 ? 2 : 1;
-      if (live > 0.5 && world.planets.active < room && ((L.beat && beat.kicks % phrase === 0 && world.sincePlanet > gapMin) || (L.beat && world.sincePlanet > gapMax))) {
-        if (world.planets.launch()) world.sincePlanet = 0;
+    const room = pk > 1.5 ? 3 : pk > 0.9 ? 2 : 1;
+    const now = app.audio.audibleTime();
+    const ti = app.tracks.current;
+    if (!plan || plan.index !== ti || Math.abs(plan.pk - pk) > 0.15) plan = planPlanets(ti, pk);
+    if (plan) {
+      // a seek: start from the next planned fly-in after now
+      if (plan.last == null || now < plan.last - 0.5 || now > plan.last + 2) {
+        const i = plan.times.findIndex((t) => t > now - 0.05);
+        plan.next = i < 0 ? plan.times.length : i;
       }
+      plan.last = now;
+      while (plan.next < plan.times.length && plan.times[plan.next] <= now) {
+        const clear = !crashAt || plan.times[plan.next] < crashAt.appear - 6; // none in the way of the end
+        if (clear && now - plan.times[plan.next] < 0.5 && live > 0.5 && world.planets.active < room && world.planets.launch()) world.sincePlanet = 0;
+        plan.next += 1;
+      }
+    } else if (pk > 0.02 && live > 0.5 && L.beat && world.sincePlanet > 27 / (pk * pk) && world.planets.active < room) {
+      // no music map (yet): one now and then on a kick
+      if (world.planets.launch()) world.sincePlanet = 0;
     }
-    world.planets.update(sec * flight * 2.2, sec);
+    world.planets.update(sec * flight * 1.6, sec); // they pass a little slower than the dust, so each is seen
     if (!world.sky.started) {
       world.sky.started = true;
       world.sky.next();
     }
-    world.sky.update({ sec, travel: sec * flight, shiftX: hd.x * 0.035, shiftY: -hd.y * 0.035, turn: turn.bank.x * 0.25, bright: 0.85 + 0.15 * glow });
+    // the end: the black planet, the strike and the glide (the camera, the sky and the core follow it)
+    const camBase = world.camBase || (world.camBase = new THREE.Vector3());
+    camBase.set(Math.sin(clock * 0.06) * 0.25 * crashWob, Math.sin(clock * 0.045) * 0.15 * crashWob, 4.6 - beat.thump * 0.1 * motion * crashWob);
+    world.crashCore.setRGB(1, 0.2, 0.06).multiplyScalar(0.3 * world.inner.intensity);
+    const cr = world.crash.step(world.scene, heard, ending ? crashAt : null, camBase, world.crashCore, Math.max(0, Math.min(1, beat.thump)));
+    crashWob = cr.wobble;
+    world.coreGlow.material.opacity *= cr.core;
+    world.sky.update({ sec, travel: sec * flight, shiftX: hd.x * 0.035, shiftY: -hd.y * 0.035 - (1 - cr.sky) * 0.08, turn: turn.bank.x * 0.25, bright: (0.85 + 0.15 * glow) * cr.sky });
     world.stars.u.uPx.value = app.view.dpr || 1;
-    world.stars.u.uBright.value = 0.55 + 0.25 * glow;
-    world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: 0.55 + 0.25 * beat.energy, nebula: (0.8 + 0.5 * live * beat.energy) * (0.6 + 0.4 * glow) * (0.5 + 0.5 * ck), stretch: storm * 0.6 });
+    world.stars.u.uBright.value = (0.55 + 0.25 * glow) * cr.sky;
+    world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: (0.55 + 0.25 * beat.energy) * cr.sky * (1 - 0.5 * cr.stop), nebula: (0.8 + 0.5 * live * beat.energy) * (0.6 + 0.4 * glow) * (0.5 + 0.5 * ck) * cr.sky, stretch: storm * 0.6 });
     // the warp: a slow drift in the calm and the breakdowns, streaming faster as it builds, every kick a
     // the warp: one even stream of light paced by the tempo, a jump on a drop (the Warp slider scales it)
     const warpK = Math.max(0, Math.min(2, user.warp ?? 1));
@@ -700,7 +774,7 @@ export function createRelicV2(app) {
     // the streaks ride with the dust; their trails are as long as the speed (a short exposure)
     wu.uTravel.value = travel;
     wu.uLen.value = (0.45 + 0.22 * flight * 3) * (0.5 + 0.5 * warpK);
-    wu.uGain.value = (0.3 + 0.12 * live) * Math.min(1.5, warpK) * (0.6 + 0.4 * glow);
+    wu.uGain.value = (0.3 + 0.12 * live) * Math.min(1.5, warpK) * (0.6 + 0.4 * glow) * (1 - cr.stop);
     wu.uWidth.value = 1.1 * (app.view.dpr || 1);
     wu.uRes.value.set(st.renderer.domElement.width, st.renderer.domElement.height);
     world.warp.visible = warpK > 0.01;
@@ -708,7 +782,7 @@ export function createRelicV2(app) {
     const hs = holder.scale.x * 1.35;
     world.halo.scale.setScalar(hs * 1.5);
     world.halo.material.color.setRGB(...tint(0.55, 0.75, 1, 0.7));
-    world.halo.material.opacity = (0.1 + 0.06 * live * beat.energy) * (0.6 + 0.4 * glow);
+    world.halo.material.opacity = (0.1 + 0.06 * live * beat.energy) * (0.6 + 0.4 * glow) * cr.core;
 
     const aspect = camera.aspect;
     camera.fov = aspect < 1 ? (2 * Math.atan(Math.tan((32 * Math.PI) / 360) / Math.max(0.5, aspect)) * 180) / Math.PI : 32;
@@ -728,12 +802,19 @@ export function createRelicV2(app) {
     world.pilot.rotation.set(0, 0, -turn.bank.x * 1.2);
     for (const b of world.ball) {
       b.scale.setScalar(holder.scale.x * 0.1);
-      b.material.uniforms.uGain.value = (0.55 + 0.25 * live) * Math.min(1.4, glow);
+      b.material.uniforms.uGain.value = (0.55 + 0.25 * live) * Math.min(1.4, glow) * cr.core;
     }
     world.ball[0].material.uniforms.uInner.value.setRGB(1, 0.25, 0.1).multiplyScalar(0.5 + 0.8 * Math.min(1.5, u.uCore.value));
-    camera.position.set(Math.sin(clock * 0.06) * 0.25, Math.sin(clock * 0.045) * 0.15, 4.6 - beat.thump * 0.1 * motion);
-    camera.up.set(Math.sin(turn.bank.x), Math.cos(turn.bank.x), 0);
-    camera.lookAt(0, 0, 0);
+    if (cr.on && cr.rise > 0) {
+      // after the strike: the glide over the crater and the look up
+      camera.position.copy(cr.pos);
+      camera.up.copy(cr.up);
+      camera.lookAt(cr.target);
+    } else {
+      camera.position.copy(camBase);
+      camera.up.set(Math.sin(turn.bank.x * crashWob), Math.cos(turn.bank.x * crashWob), 0);
+      camera.lookAt(0, 0, 0);
+    }
     st.renderer.toneMapping = THREE.NeutralToneMapping;
     st.renderer.toneMappingExposure = 1;
     st.renderer.shadowMap.enabled = true;

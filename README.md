@@ -55,8 +55,9 @@ src/
     relic/shapes.js   Relic's endless shape families
     fold-v2.js        Fold V2
     portal-v2.js      Portal V2: the geodesic dome seen from below, hanging overhead (K.U.R.O. palette)
-    holy-men.js       Holy Men: a chrome man beneath a giant thermal head of 200 morphing faces, lightning
-    holy/faces.js     Holy Men's faces: baked relief and heat, blurred
+    holy-men.js       Holy Men: a chrome man beneath a giant scanned head worn by 200 different men, lightning
+    holy/scan.js      Holy Men's head: the scan, skin, strands of hair, the change from man to man
+    holy/men.js       the 200 men as numbers, and how each reshapes the scan
     sunshine.js       Sunshine: a 3D dance floor after the California Sunshine cover (own renderer): four
                       patterned mannequins dancing motion capture locked to the kick, in formations
                       that change with the phrases; two PA stacks whose drivers move like a real
@@ -132,6 +133,10 @@ capture from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, cre
 NSF EIA-0196217), in the BVH conversion by B. Hahne (cgspeed). The body is Mixamo's X Bot (Adobe), baked
 into `data/sunshine` by `analysis/sunshine-bake.mjs`. 3D by Three.js (MIT licence, `vendor/three/LICENSE`).
 The speakers work like a Funktion-One Evo 6 system (bands from Funktion-One's published specifications).
+
+Holy Men's head is made from "Infinite, 3D Head Scan" by Lee Perry-Smith (Infinite-Realities, ir-ltd.net), licensed
+under CC BY 3.0, based on a work at www.triplegangers.com; changed here (see `data/holy/CREDITS.txt`), baked by
+`analysis/holy-bake.py`.
 
 ## Hosting (xylon.live)
 

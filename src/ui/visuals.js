@@ -15,7 +15,7 @@ export function createVisuals(app, chrome) {
   let dynamic = null;
 
   picks.replaceChildren(
-    ...app.looks.map((look) => h("li", { "data-id": look.id }, h("button", { type: "button", onclick: () => app.setLook(look.id) }, look.name)))
+    ...app.looks.filter((look) => !look.hidden).map((look) => h("li", { "data-id": look.id }, h("button", { type: "button", onclick: () => app.setLook(look.id) }, look.name)))
   );
 
   function build() {
