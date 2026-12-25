@@ -7,10 +7,12 @@ import { createFlavour } from "../gfx/flavour.js";
 import { spectrum } from "../core/spectrum.js";
 import { clipProgress } from "../core/clips.js";
 import { createDeepSky } from "../gfx/deep-sky.js";
-import { createFallingStar, fallAt, handoff } from "../gfx/sky-arrival.js";
+import { createBud, fallAt, handoff, LOOKED_UP } from "../gfx/sky-arrival.js";
 
-// its arrival, for "Spiritual Chaos" (after Relic's crash, looking up at the stars): one star of that same
-// sky brightens, falls toward us and is the crystal; it opens on the phrase kick about two bars in; without a music map, two bars at the track's tempo
+// its arrival, for "Spiritual Chaos" (after Relic's crash, looking up at a clean night sky): something dark comes down out of
+// that same sky, a closed bud (gfx/sky-arrival.js), and opens on the phrase kick about two bars in, a ring of petals a kick, the dome
+// coming up out of its heart; without a music map, two bars at the track's tempo. The sky stays behind the dome and goes on losing
+// its stars and its gas through the track's first minute and a half, until only a few are left
 function arrivalTimes(app, track) {
   const start = track.start;
   let open = start + 6.67;
@@ -1131,11 +1133,11 @@ export function createPortalV2(app) {
       world.sky = given || createDeepSky(THREE, st.renderer);
       if (!given) {
         world.sky.next(4711);
-        Object.assign(handoff, { shiftX: 0, shiftY: 0, turn: 0, bright: 0.9 });
+        Object.assign(handoff, { shiftX: 0, shiftY: 0, turn: 0, bright: 0.9, clean: LOOKED_UP });
       }
       world.skyAt = { ...handoff };
       world.skyK = 1;
-      world.fall = createFallingStar(THREE);
+      world.fall = createBud(THREE);
       scene.add(world.sky.mesh, world.fall.mesh);
       mat.transparent = true;
       mat.blending = THREE.CustomBlending;
@@ -1143,12 +1145,14 @@ export function createPortalV2(app) {
       mat.needsUpdate = true;
     }
     if (!world.sky) return;
-    world.skyK += ((arriving ? 1 : 0) - world.skyK) * Math.min(1, sec * (arriving ? 6 : 1.1));
-    const s = world.skyAt;
-    s.shiftY -= sec * 0.0016; // the view still drifts up
-    world.sky.update({ sec, travel: sec * 3, shiftX: s.shiftX, shiftY: s.shiftY, turn: s.turn, bright: s.bright * world.skyK });
-    world.fall.update(arriving ? p : 1, app.view.width / Math.max(1, app.view.height), Math.max(0, Math.min(1, punch)), cam3.clock);
-    if (!arriving && world.skyK < 0.004) endSky();
+    const since = arriveAt ? app.audio.audibleTime() - arriveAt.open : 1e3, on = !!arriveAt && clipProgress(app, "portal-v2", "track") != null;
+    world.skyK += ((on ? 1 : 0) - world.skyK) * Math.min(1, sec * 1.1);
+    const s = world.skyAt, ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    s.shiftY -= sec * 0.0016 * (since < 0 ? 1 : 0.25); // the view still drifts up
+    world.sky.update({ sec, travel: sec * 3, shiftX: s.shiftX, shiftY: s.shiftY, turn: s.turn, bright: s.bright * world.skyK, clean: LOOKED_UP + (0.905 - LOOKED_UP) * ease(4, 85, since), gas: 1 - 0.55 * ease(0, 5, since) - 0.41 * ease(5, 60, since) });
+    world.fall.update({ p, since, beat: beatLenNow(), aspect: app.view.width / Math.max(1, app.view.height), kick: Math.max(0, Math.min(1, punch)), sec: audio.paused ? 0 : sec, ch: spectrum.values });
+    world.mesh.visible = !arriving; // the dome is inside it until it opens
+    if (!on && world.skyK < 0.004) endSky();
   }
   function endSky() {
     if (!world || !world.sky) return;
@@ -1157,6 +1161,7 @@ export function createPortalV2(app) {
     world.sky.dispose();
     freeScene(world.fall.mesh);
     world.sky = world.fall = null;
+    world.mesh.visible = true;
     mat.transparent = false;
     mat.blending = THREE.NormalBlending;
     mat.needsUpdate = true;
@@ -1298,7 +1303,7 @@ export function createPortalV2(app) {
     const heard = app.audio.audibleTime();
     const arriving = !!arriveAt && heard >= arriveAt.start - 1 && heard < arriveAt.open;
     const arriveP = arriving ? Math.max(0, Math.min(1, (heard - arriveAt.start) / (arriveAt.open - arriveAt.start))) : 1;
-    arriveK += ((arriving ? 1 : 0) - arriveK) * Math.min(1, sec * (arriving ? 30 : 2.2));
+    arriveK += ((arriving ? 1 : 0) - arriveK) * Math.min(1, sec * (arriving ? 30 : 1.5));
     // play snaps the shared rest to 0; the field still opens back out from the pause cluster
     const wakeGoal = hold || intro || arriving ? 0 : 1;
     wake += (wakeGoal - wake) * Math.min(1, (wakeGoal < wake ? 0.1 : 0.038) * dt);

@@ -7,16 +7,16 @@ import { buildSerpent } from "./serpent.js";
 // swimming in from beyond the edges, cross the water and leave again, and nothing ever fades in or out.
 // The story: the one cell divides and divides, more swim in and join it, and on the first drop the ball draws
 // out into a mythical creature that goes on growing new organs to the end of the track (serpent.js).
-// The colours are the sleeve's: its olive field, oxblood and plum, and from its little windows amber, moss,
-// crimson and a touch of periwinkle; the cells and the creature are made of the same ones, and keep them.
-// The view never moves (still, below) and nothing swells with the bass.
+// The colours are the sleeve's: its olive field, oxblood and plum, and from its little windows amber and
+// moss, all muted to one family; the cells and the creature are made of the same ones, and keep them.
+// The view never follows the music and nothing swells with the bass; from halfway it draws slowly back.
 //
 // The music: the 24 channels of the spectrum (28 Hz to 16 kHz), each with one thing of its own to move, by how
 // far it stands out from its own last few seconds:
 //    0 the creature's swimming wave   1 its stroke and legs   2 its wings       3 its heart
 //    4 its tail's fan                 5 its reaching arms     6 its hind wings  7 its frill and gills
 //    8 to 19 the twelve cells, one each: it swims, reaches and streams when its channel sounds, rests when not
-//   20 its whiskers                  21 its crest            22 every fringe of cilia   23 glints: eyes, crystals
+//   20 its tongue                    21 its crest            22 every fringe of cilia   23 glints: eyes, crystals
 const SPECIES = [ // after photographs; size: middle to its farthest tip; secs: how long it takes to cross; from: when it first comes
   { is: "Amoeba proteus", size: 0.185, secs: 52, from: 9 },       // broad blunt arms, green balls of algae, dark red grains
   { is: "Naegleria", size: 0.135, secs: 40, from: 21 },           // a glassy drop behind a clear ruffled front, a forked tail
@@ -49,7 +49,7 @@ function listen(state, sec, live) {
 
 // each crosses the water on a way of its own, from beyond one edge to beyond another, and later comes again
 function swim(own, U, sec, state) {
-  const w = U.uRes.value.x, h = U.uRes.value.y, m = (Math.min(w, h) || 1) * U.uZoom.value;
+  const w = U.uRes.value.x, h = U.uRes.value.y, m = (Math.min(w, h) || 1) * U.uZoom.value * own.uFar.value;
   const hx = w / m / 2, hy = h / m / 2, live = U.uLive.value, prog = U.uProg.value;
   const jump = !state.all || Math.abs(prog - state.last) > 0.006;
   state.last = prog;
@@ -95,7 +95,7 @@ export default {
     uC: (THREE) => Array.from({ length: N }, () => new THREE.Vector4()),
     uV: () => new Array(N).fill(0),
     uE: () => new Array(N).fill(0),
-    uLash: 0, uGlint: 0,
+    uLash: 0, uGlint: 0, uFar: 1,
   },
   build(THREE, scene, U, state) {
     state.ear = new Float32Array(24); state.hi = new Float32Array(24); state.lo = new Float32Array(24).fill(1); state.lash = 0;
@@ -105,20 +105,24 @@ export default {
     listen(state, sec, U.uLive.value);
     state.lash += sec * (1.5 + 16 * state.ear[22]) * (0.1 + 0.9 * U.uLive.value);
     own.uLash.value = state.lash; own.uGlint.value = state.ear[23];
+    const T = U.uProg.value, k = Math.max(0, Math.min(1, (T - 0.45) / 0.55)); // from about halfway the view draws slowly back, to the end
+    const far = 1 - 0.48 * k * k * (3 - 2 * k) ** 0.5; state.far = state.far === undefined || Math.abs(T - state.was) > 0.006 ? far : state.far + (far - state.far) * Math.min(1, sec / 0.8);
+    state.was = T; own.uFar.value = state.far;
     swim(own, U, sec, state);
-    state.serpent(sec);
+    state.serpent(sec, state.far);
   },
   fs: /* glsl */ `
 uniform float uV[${N}], uE[${N}]; // whether it is in the water; its channel
 uniform vec4 uC[${N}];  // where (x, y), heading, way gone
-uniform float uLash, uGlint; // the clock the cilia beat by; the highest channel
+uniform float uLash, uGlint, uFar; // uFar: how far the view has drawn back
+// uLash: the clock the cilia beat by; the highest channel
 const float SIZE[${N}] = float[${N}](${SPECIES.map((s) => s.size.toFixed(4)).join(", ")});
 float gWay, gE; // how far this one has gone, and its channel: its body moves with them
 float gPx;      // one pixel, in its own size
 vec2 gL;        // the way the light comes, in its own frame
 // the sleeve's colours
-const vec3 OLIVE = vec3(0.40, 0.38, 0.20), MOSS = vec3(0.37, 0.50, 0.13), AMBER = vec3(0.80, 0.55, 0.12), RUST = vec3(0.66, 0.29, 0.08);
-const vec3 CRIM = vec3(0.60, 0.13, 0.22), OX = vec3(0.26, 0.07, 0.045), PLUM = vec3(0.34, 0.14, 0.23), PERI = vec3(0.40, 0.48, 0.62);
+const vec3 OLIVE = vec3(0.40, 0.38, 0.20), MOSS = vec3(0.41, 0.42, 0.20), AMBER = vec3(0.60, 0.49, 0.25), RUST = vec3(0.45, 0.32, 0.18); // all kin, so no cell is a box of sweets
+const vec3 CRIM = vec3(0.43, 0.29, 0.23), OX = vec3(0.21, 0.12, 0.08), PLUM = vec3(0.37, 0.31, 0.29), PERI = vec3(0.45, 0.48, 0.47);
 const vec3 SAGE = vec3(0.56, 0.565, 0.46), BONE = vec3(0.72, 0.69, 0.58), SILV = vec3(0.80, 0.83, 0.78);
 
 // an arm from f along a, r0 thick at its foot and r1 at its rounded tip, bending as it goes
@@ -204,25 +208,36 @@ vec3 beads(vec2 g, float r) {
   }
   return b;
 }
+// the jelly in relief: folds and grain at five sizes, each only as fine as the pixels can hold
+float jelly(vec2 g, float px) {
+  float v = 0.0, f = 5.0, a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    float seen = smoothstep(0.55, 0.2, px * f);
+    if (seen > 0.0) { vec2 e = gL * 0.22 / f; vec2 u = rot(0.7 * float(i)) * g; e = rot(0.7 * float(i)) * e; v += a * seen * (noise2((u + e) * f + 7.0 * float(i)) - noise2((u - e) * f + 7.0 * float(i))); }
+    f *= 2.3; a *= 0.86;
+  }
+  return v;
+}
 // a ball of food: solid, mottled, lit as a ball
 void food(inout vec3 col, vec2 q, vec2 c, float r, vec3 tint) {
   vec2 u = (q - c) / r; float l = length(u);
   if (l > 1.35) return;
-  float w = gPx / r * 1.3 + 0.05, m = noise2(u * 4.5 + c * 40.0);
-  col *= 1.0 - 0.3 * smoothstep(1.35, 0.95, l);
-  vec3 t = tint * (0.62 + 0.62 * m + 0.42 * dot(u, gL)) * (1.0 - 0.45 * smoothstep(0.65, 1.0, l));
-  t += vec3(0.5, 0.5, 0.36) * smoothstep(0.32, 0.0, length(u - gL * 0.5)) * 0.4;
+  float w = gPx / r * 1.1 + 0.012, m = noise2(u * 4.5 + c * 40.0);
+  col *= 1.0 - 0.34 * smoothstep(1.22, 0.98, l);
+  float fine = noise2(u * 13.0 + c * 90.0) - 0.5;
+  vec3 t = tint * (0.66 + 0.5 * m + 0.4 * fine + 0.42 * dot(u, gL)) * (1.0 - 0.55 * smoothstep(0.74, 1.0, l));
+  t += vec3(0.42, 0.42, 0.33) * smoothstep(0.2, 0.08, length(u - gL * 0.5)) * 0.4;
   col = mix(col, t, smoothstep(1.0 + w, 1.0 - w, l) * 0.94);
 }
 // a clear round space, smooth among the grains: a vacuole, or with grain the nucleus
 void clear_(inout vec3 col, vec2 q, vec2 c, float r, vec3 tint, float grain) {
   vec2 u = (q - c) / r; float l = length(u);
   if (l > 1.25) return;
-  float w = gPx / r * 1.3 + 0.03, rel = dot(u, gL);
+  float w = gPx / r * 1.1 + 0.012, rel = dot(u, gL);
   vec3 t = tint * (0.86 - 0.2 * rel + grain * (noise2(u * 6.0 + 3.0) - 0.5) * 0.5);
   col = mix(col, t, smoothstep(1.0 + w, 1.0 - w, l) * 0.88);
-  float ring = exp(-pow((l - 1.0) / (0.07 + w), 2.0));
-  col += (rel * 0.3 - 0.08) * ring;
+  float ring = exp(-pow((l - 1.0) / (0.035 + w), 2.0));
+  col += (rel * 0.34 - 0.12) * ring;
 }
 
 // what it looks like at q, d inside its edge, over the water behind it
@@ -248,15 +263,17 @@ vec3 skin(int k, vec2 q, float d, vec2 nrm, vec3 water) {
   col *= 0.9 + 0.2 * noise2(q * 3.0 + 8.0) + 0.06 * noise2(g * 9.0);
   if (rough > 0.0 && body > 0.01) {
     float fineSeen = smoothstep(0.05, 0.02, gPx * size), w = body * rough;
+    vec3 tiny = beads(g * 58.0 + 9.0, 0.55); col += tint * (tiny.x * 0.5 - tiny.y * 0.06) * w * smoothstep(0.012, 0.005, gPx * size); // dust, in relief
     vec3 b = beads(g * 27.0, 0.52); // the fine grain of the jelly
     col += tint * (b.x * 0.62 - b.y * 0.05) * w * fineSeen;
     b = beads(g * 11.5 + 5.0, 0.4); // and larger drops and crystals among it, some bright, some brown
-    vec3 t = b.z > 0.8 ? OX * 1.4 : b.z > 0.62 ? AMBER * 0.85 : BONE * (1.05 + 0.5 * uGlint * step(0.4, b.z));
+    vec3 t = b.z > 0.84 ? OX * 1.5 : b.z > 0.7 ? RUST * 0.95 : BONE * (1.05 + 0.5 * uGlint * step(0.4, b.z));
     if (b.z > 0.35) col = mix(col, t * (0.72 + 0.6 * b.x), b.y * w * 0.72);
   }
   // the body's own round, and its edge: bright toward the light, dark away from it, as in relief
-  float e1 = exp(-in_ / 0.028), e2 = exp(-in_ / 0.13);
-  col += (tint * 0.6 + 0.1) * side * (0.5 * e1 + 0.2 * e2);
+  float e1 = exp(-in_ / 0.012), e2 = exp(-in_ / 0.07);
+  col += tint * jelly(g, gPx) * (0.35 + 0.65 * body) * (rough > 0.0 ? 1.15 : 0.6);
+  col += (tint * 0.6 + 0.04) * side * (0.55 * e1 + 0.2 * e2);
   if (k == 0) {
     clear_(col, q, vec2(0.02, 0.2), 0.115 + 0.012 * sin(gWay * 0.5), mix(water, PERI, 0.45), 0.0);
     clear_(col, q, vec2(-0.16, -0.08), 0.125, mix(tint, water, 0.3), 0.9);
@@ -270,7 +287,7 @@ vec3 skin(int k, vec2 q, float d, vec2 nrm, vec3 water) {
       col = mix(col, mix(OLIVE * 0.55, AMBER * 0.95, smoothstep(0.35, 0.75, wav)), gl * 0.8);
       col += SILV * exp(-pow((i2 - 0.02 - 0.045 * wav) / 0.013, 2.0)) * (0.32 + 0.4 * max(0.0, dot(normalize(q + 1e-3), gL)));
       clear_(col, q, vec2(0.2, -0.06), 0.13, mix(SILV, water, 0.25), 0.0);
-      food(col, q, vec2(0.22, -0.07), 0.062, vec3(0.78, 0.24, 0.05));
+      food(col, q, vec2(0.22, -0.07), 0.062, vec3(0.50, 0.33, 0.17));
       for (int i = 0; i < 10; i++) { float f = float(i); vec2 c = vec2(0.02 - 0.42 * fract(f * 0.618) + 0.02 * sin(gWay * 0.3 + f), 0.17 * sin(f * 2.4) * (0.9 - 0.3 * fract(f * 0.618))); vec2 u = (q - c) / (0.036 + 0.014 * fract(f * 0.37)); float l = length(u); if (l < 1.3) { col = mix(col, mix(BONE, CRIM, smoothstep(0.35, 0.95, l + 0.25 * noise2(u * 3.0 + f))) * (0.85 + 0.3 * dot(u, gL)), smoothstep(1.1, 0.9, l) * 0.9); } }
     } else col = mix(col, water * 1.2 + 0.02, 0.3) + tint * (noise2(q * 7.0 + 2.0) - 0.5) * 0.16;
     col *= 1.0 - 0.35 * exp(-b * b / 0.0003);
@@ -392,8 +409,9 @@ vec3 water(vec2 p) {
 }
 
 vec3 scene(vec2 p) {
-  p /= uZoom;
-  float px = 1.0 / min(uRes.x, uRes.y) / uZoom;
+  float far = uZoom * uFar;
+  p /= far;
+  float px = 1.0 / min(uRes.x, uRes.y) / far;
   vec3 back = water(p), col = back;
   for (int i = 0; i < ${N}; i++) {
     if (uV[i] < 0.5) continue;
@@ -406,17 +424,16 @@ vec3 scene(vec2 p) {
     gL = rot(a) * vec2(-0.6, 0.8);
     vec2 q = rot(a) * o / R;
     float d = shape(i, q);
-    // the shade it casts, and the thin bright line round everything under a microscope
-    col *= 1.0 - 0.2 * exp(-max(d, 0.0) * 9.0) * smoothstep(-0.03, 0.02, d);
+    // the shade it casts: a hair of it, and no light round it
+    col *= 1.0 - 0.16 * exp(-max(d, 0.0) * 22.0) * smoothstep(-0.03, 0.02, d);
     float h = d > -0.02 ? hairs(i, q, d) : 0.0;
     col = mix(col, SILV * 0.78, h * 0.6);
-    col += vec3(0.42, 0.41, 0.3) * 0.2 * exp(-pow((d - 0.014) / 0.014, 2.0));
     if (d > gPx * 1.5) continue;
     float e = 0.012;
     vec2 n = vec2(shape(i, q + vec2(e, 0.0)) - d, shape(i, q + vec2(0.0, e)) - d) / e;
     vec3 s = skin(i, q, d, n / max(length(n), 0.3), back);
-    float line = max(0.009, gPx * 1.1);
-    s *= 1.0 - 0.45 * exp(-d * d / (line * line)); // its thin dark edge
+    float line = max(0.0045, gPx * 0.9);
+    s *= 1.0 - 0.62 * exp(-d * d / (line * line)); // its thin dark edge
     col = mix(col, s, smoothstep(gPx, -gPx, d));
   }
   col = max(col, 0.0);

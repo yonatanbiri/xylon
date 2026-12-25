@@ -147,6 +147,7 @@ Virginia (CC0, https://doi.org/10.18130/V3/NCPOAE), unwrapped and baked by `anal
 Ever Rest's cave, Tetragrammaton's temple and Four Dimensional's valley use CC0 scans from Poly Haven, CC0 silhouettes
 from PhyloPic, CC0 photographs from the Cleveland Museum of Art and public elevation data (Terrain Tiles on AWS, by
 Mapzen, from SRTM and others); each is listed in `data/cave`, `data/temple` and `data/desert` (`CREDITS.txt`).
+The stars over Whirlrain of Fire are the Yale Bright Star Catalogue's (see `data/sky/CREDITS.txt`).
 
 ## Hosting (xylon.live)
 

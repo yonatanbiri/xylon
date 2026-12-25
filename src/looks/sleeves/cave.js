@@ -1,20 +1,22 @@
 import { PRELUDE } from "../sleeves.js";
 import { spectrum } from "../../core/spectrum.js";
-import { createShade, SHADE } from "./dancer.js";
+import { createShade, SHADE, FIGURES } from "./dancer.js";
 
-// Cave (Mystica, "Ever Rest"): someone dancing their way through a great painted cave, seen through their eyes. They
-// come in once, out of the evening, through its mouth, and never see it again: a hall, a
-// towering cleft, a greater hall, and at the end the sanctuary, all of them gigantic, their roofs
-// out of sight, with daylight falling through cracks far up. They hop on every beat and look
-// about with the phrase; a fire, never seen, follows them and throws their shadow on the rock (dancer.js: a real body
-// and real dances). The paintings evolve on the way: finger marks, hands and rough outlines first, then animals in one
-// flat colour, then lines inside them, then geometries that grow finer; the last chambers are taken by one drawing, the
-// folded tracery of the sleeve, until the whole sanctuary is covered.
+// Cave (Mystica, "Ever Rest", and the ground "Age of Innocence" plays on): someone dancing in one gigantic painted
+// cave, seen through their eyes. The only opening is a round one, high over the middle: its light falls straight down
+// in one shaft, onto a round pool on the floor, and everything else is lit by that pool. They dance round the edge of
+// it, so whenever they face the rock their own shadow stands on it, thrown by the light behind them (dancer.js: a real
+// body, real dances). It opens in the dark, and the light and the shadow come up slowly. Each time a wall comes back
+// into sight its paintings have moved on: finger marks, outlines, animals in one colour, lines inside them, geometries;
+// by the middle of the track one great drawing covers all of it, and then it redraws itself, line by line, into another
+// great drawing, and that into a third. At the end they walk up to a wall, and the drawing draws back from it. There the
+// others come, one shadow after another ("Age of Innocence"); and at the last they all dance up to the rock, and as each
+// one touches it, it stops and stays, cut into it: the oldest engravings there are.
 // The pigments are the sleeve's colours, measured one by one (INK below). The rock is a scan (Poly Haven, CC0),
 // the animals are PhyloPic's (CC0), the people, hands, fish and lizard are drawn in analysis/cave-bake.py.
-// On the music: the kick is where the feet land, and sends a gleam from the fire up through the painted lines;
-// each drawing, and each depth of the great one, is lit by one of the 24 channels; the bass feeds the fire.
-const FLOOR = -1.7, NU = 400, DRAWINGS = 150, TAU = Math.PI * 2;
+// On the music: the kick is where the feet land, and sends a gleam from the light out through the painted lines;
+// each drawing, and each depth of the great one, is lit by one of the 24 channels; the shaft, its pool and the light on the walls are one light, and swell together.
+const FLOOR = -1.7, NU = 400, ROUND = 800, SPOTS = 28, GENS = 5, DRAWINGS = SPOTS * GENS, TAU = Math.PI * 2;
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
 const ear0 = (own, k) => own.uEar.value[4 + k * 1.75 | 0];
 const step01 = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -28,51 +30,29 @@ const noise = (x, y, z) => {
   return m(m(m(h3(i, j, k), h3(i + 1, j, k), u), m(h3(i, j + 1, k), h3(i + 1, j + 1, k), u), v), m(m(h3(i, j, k + 1), h3(i + 1, j, k + 1), u), m(h3(i, j + 1, k + 1), h3(i + 1, j + 1, k + 1), u), v), w);
 };
 const fbm = (x, y, z, o) => { let s = 0, a = 0.5; for (let i = 0; i < o; i += 1) { s += a * (noise(x, y, z) - 0.5); x = x * 2.03 + 7.3; y = y * 2.03 + 3.1; z = z * 2.03 + 5.7; a *= 0.5; } return s; };
-// the way through, in metres from the mouth: [where, half the width, height over the eye]
-const ROOMS = [[-1, 2.2, 1.5], [3, 2.5, 2.2], [15, 13, 18], [31, 14, 20], [42, 3.4, 5.5], [54, 7.5, 27], [65, 7, 30], [75, 3.2, 5], [89, 19, 22], [108, 21, 24], [120, 3.8, 6], [136, 20, 26], [152, 23, 30], [170, 21, 27]];
-const BENDS = [[42, 0.8], [75, -1.0], [120, 0.9]]; // where the way turns, and by how much
-const MOUTH = -9, END = 171; // the ground outside begins; the sanctuary's far wall
-// cracks in the roof, far up, and the daylight they let fall: [where, how far right, how long, turned how, half its width]
-const CRACKS = [[19, -3, 7, 0.5, 0.20], [28, 5, 9, -0.7, 0.28], [59, 1, 11, 0.15, 0.24], [88, -7, 10, 0.9, 0.30], [97, 6, 14, -0.4, 0.34], [106, -4, 8, 0.3, 0.22], [137, 8, 11, 0.7, 0.30], [147, -6, 15, -0.5, 0.36], [157, 5, 10, 0.2, 0.26]];
-const SUN = [0.26, -1, 0.17], LIT = 4; // the way it falls; how many of them are lit at once
-const crackAt = (c, t) => { const [x, , z] = place(c[0], c[1], 0), a = heading(c[0]) + c[3], w = 0.70 * Math.sin(t * 4.1 + c[0]) + 0.22 * Math.sin(t * 9.7 + c[0] * 2.3), l = (t - 0.5) * c[2]; return [x + Math.sin(a) * l + Math.cos(a) * w, z + Math.cos(a) * l - Math.sin(a) * w]; }; // on the level of the eye
-const along = (s, k) => { let i = 0; while (i < ROOMS.length - 2 && s > ROOMS[i + 1][0]) i += 1; const a = ROOMS[i], b = ROOMS[i + 1], t = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[k] + (b[k] - a[k]) * t * t * (3 - 2 * t); };
-const heading = (s) => BENDS.reduce((h, [at, by]) => h + by * step01(at - 7, at + 7, s), 0);
-const LINE = (() => { const P = [], d = 0.05; let x = 0, z = MOUTH; for (let s = MOUTH; s < END + 12; s += d) { P.push(x, z); const h = heading(s + d / 2); x += Math.sin(h) * d; z += Math.cos(h) * d; } return P; })();
-const middle = (s) => { const f = Math.max(0, Math.min(LINE.length / 2 - 1.001, (s - MOUTH) / 0.05)), i = Math.floor(f), t = f - i; return [LINE[i * 2] + (LINE[i * 2 + 2] - LINE[i * 2]) * t, LINE[i * 2 + 1] + (LINE[i * 2 + 3] - LINE[i * 2 + 1]) * t]; };
-const place = (s, right, y) => { const [x, z] = middle(s), h = heading(s); return [x - Math.cos(h) * right, y, z + Math.sin(h) * right]; };
-// the cave's outline there: half its width, its height, and how deep its floor
-function shape(s) {
-  let w = along(s, 1), up = along(s, 2), low = -FLOOR;
-  if (s < 0) { const k = step01(0, -1.1, s); w += 17 * k; up += 15 * k; } // the cliff it opens in
-  const e = Math.max(0, (s - (END - 16)) / 16); // the far wall, round
-  if (e > 0) { const k = Math.sqrt(Math.max(0, 1 - Math.min(1, e) ** 2.4)); w *= k; up *= k; low *= Math.min(1, k * 2.2); }
-  return [Math.max(0.02, w), Math.max(0.02, up), Math.max(0.02, low)];
-}
-function rough(s, p, x, y, r, low) { // ledges in the walls, buttresses, cracks; a floor worn nearly smooth
-  const wall = step01(-low * 0.86, -low * 0.5, y), size = Math.min(1, r / 3.2), big = step01(4, 13, r);
-  const at = (q, fine) => { const X = p[0] * q, Y = p[1] * q, Z = p[2] * q; return 0.60 * fbm(X * 1.15 + 3, Y * 1.6, Z * 1.15, 4) + (fine ? 0.10 * fbm(X * 2.4 + 9, Y * 10, Z * 2.4, 3) : 0) - 0.12 * step01(0.6, 0.95, noise(X * 1.9 + 20, Y * 0.4, Z * 1.9)); };
-  let k = 1;
-  if (wall > 0) k += wall * size * ((big < 1 ? at(0.31, true) * (1 - big) * Math.min(1, 3.6 / r) : 0) + (big > 0 ? at(0.085, false) * big : 0));
-  if (big > 0) k += (wall * big / r) * (2.4 * fbm(p[0] * 0.10 + 5, p[1] * 0.52, p[2] * 0.10, 3) + 1.5 * fbm(p[0] * 0.33, p[1] * 0.42, p[2] * 0.33, 3)); // great ledges, bed upon bed
-  if (wall < 1) k += ((1 - wall) * 0.35 * fbm(p[0] * 0.5, 0, p[2] * 0.5, 4)) / Math.max(2, r / 4);
-  return k;
-}
+// the cave: its middle, how wide, how high, the round opening over it; how high over the floor its light seems to stand
+const CZ = 38, RAD = 29, TOP = 33, HOLE = 4.3, LAPS = 6, LAMP = FLOOR + 0.8;
+const WALL = Math.PI / 2; // which way from the middle the wall lies that they come to at the end
+const around = (a, r, y) => [Math.sin(a) * r, y, CZ - Math.cos(a) * r];
+const plan = (a) => RAD * (1 + 0.34 * fbm(Math.sin(a) * 1.3 + 5, 2, Math.cos(a) * 1.3, 3)); // how far the wall is, that way
+// how far the rock stands back: broad, quiet swellings, a few long ledges; the floor nearly even
+const swell = (x, y, z, floor) => (floor ? 0.30 * fbm(x * 0.22, 0, z * 0.22, 3) : 5.2 * fbm(x * 0.062 + 3, y * 0.075, z * 0.062, 3) + 1.15 * fbm(x * 0.21 + 9, y * 0.30, z * 0.21, 3) + 0.22 * fbm(x * 0.8, y * 0.8 + 4, z * 0.8, 2));
 
 const GLSL = /* glsl */ `
-uniform vec3 uEye, uFire, uFireCol, uDay; uniform mat3 uCam; uniform mat4 uShadeAt; uniform sampler2D uShade; uniform float uFlame, uWide, uShaft, uEar[24], uWave[4]; uniform vec2 uShadeK; uniform vec4 uCrackA[${LIT}], uCrackB[${LIT}];
+uniform vec3 uEye, uFire, uFireCol; uniform mat3 uCam; uniform mat4 uShadeAt; uniform sampler2D uShade; uniform float uFlame, uWide, uShaft, uDust, uEar[24], uWave[4]; uniform vec2 uShadeK; uniform float uClear, uStage, uReveal;
 const vec3 INK[12] = vec3[12](vec3(0.145,0.086,0.039), vec3(0.314,0.188,0.082), vec3(0.412,0.302,0.133), vec3(0.580,0.388,0.137), vec3(0.647,0.596,0.180), vec3(0.412,0.365,0.333),
   vec3(0.651,0.627,0.604), vec3(0.671,0.792,0.345), vec3(0.773,0.455,0.149), vec3(0.867,0.859,0.843), vec3(0.298,0.184,0.322), vec3(0.553,0.300,0.200));
 vec3 ink(float k) { vec3 c = INK[int(clamp(k + 0.5, 0.0, 11.0))]; return c * c * (0.3 + 0.7 * c); } // to light
 #ifdef FRAG
-// the dancer between the fire and the rock: the further the rock is behind them, the softer the edge
+// the dancer between the light and the rock: the further the rock is behind them, the softer the edge
 float shadow(vec3 p) {
   vec4 c = uShadeAt * vec4(p, 1.0); if (c.w < 0.2) return 1.0;
   vec2 q = c.xy / c.w * 0.5 + 0.5; vec2 e = min(q, 1.0 - q); if (min(e.x, e.y) < 0.0) return 1.0;
   float far = length(p - uFire), near = uShadeK.x, soft = 0.034 * max(far - near, 0.03) / (near * far) / uShadeK.y, lod = max(0.0, log2(soft * ${SHADE.toFixed(1)}));
+  if (uStage > 0.0) { vec2 m = textureLod(uShade, q, max(0.0, log2(soft * ${SHADE.toFixed(1)}) + 0.5)).rg; if (m.r > 0.02) near = m.g / m.r; soft = 0.012 * max(far - near, 0.03) / (near * far) / uShadeK.y; lod = max(0.0, log2(soft * ${SHADE.toFixed(1)})); } // many, at many distances: each has its own edge
   vec2 o = vec2(0.31, 0.12) * soft; // four looks into the picture, so the soft copies leave no steps
   vec2 a = (textureLod(uShade, q + o, lod).rg + textureLod(uShade, q - o, lod).rg + textureLod(uShade, q + vec2(-o.y, o.x), lod).rg + textureLod(uShade, q + vec2(o.y, -o.x), lod).rg) * 0.25;
-  return 1.0 - min(1.0, a.r) * smoothstep(0.02, 0.10, far - a.g / max(a.r, 1e-3)) * smoothstep(0.0, 0.04, min(e.x, e.y));
+  return 1.0 - min(1.0, a.r) * smoothstep(0.02, 0.10, far - a.g / max(a.r, 1e-3)) * smoothstep(0.0, 0.04, min(e.x, e.y)) * uReveal;
 }
 uniform sampler2D uRock, uRockN;
 struct Rock { vec3 base, n; float cav; };
@@ -82,36 +62,33 @@ Rock rock(vec3 p, vec3 n) {
   vec3 ta = texture2D(uRockN, a).rgb, tb = texture2D(uRockN, b).rgb, tc = texture2D(uRockN, c).rgb;
   Rock r; vec3 d = texture2D(uRock, a).rgb * w.x + texture2D(uRock, b).rgb * w.y + texture2D(uRock, c).rgb * w.z;
   vec3 far = texture2D(uRock, a * 0.17).rgb * w.x + texture2D(uRock, b * 0.17).rgb * w.y + texture2D(uRock, c * 0.17).rgb * w.z; float off = smoothstep(4.0, 22.0, length(p - uEye));
-  d = mix(d, far * (0.45 + 1.1 * dot(d, vec3(0.45))), 0.35 + 0.4 * off);
-  r.base = d * d; r.cav = ta.b * w.x + tb.b * w.y + tc.b * w.z;
+  d = mix(d, far * (0.45 + 1.1 * dot(d, vec3(0.45))), 0.35 + 0.4 * off); d = mix(vec3(0.63, 0.50, 0.38), d, 0.36);
+  r.base = d * d; r.cav = mix(0.8, ta.b * w.x + tb.b * w.y + tc.b * w.z, 0.5);
   vec2 na = ta.rg * 2.0 - 1.0, nb = tb.rg * 2.0 - 1.0, nc = tc.rg * 2.0 - 1.0;
-  r.n = normalize(n + 1.15 * (vec3(0.0, na.y, na.x) * w.x + vec3(nb.x, 0.0, nb.y) * w.y + vec3(nc.x, nc.y, 0.0) * w.z));
+  r.n = normalize(n + mix(0.50, 0.22, smoothstep(0.6, 0.9, n.y)) * (vec3(0.0, na.y, na.x) * w.x + vec3(nb.x, 0.0, nb.y) * w.y + vec3(nc.x, nc.y, 0.0) * w.z));
   return r;
 }
-// the daylight that falls through the cracks: where it lands, sharp near the crack and softer far under it
-float fallen(vec3 p) {
-  vec2 q = p.xz - vec2(${SUN[0].toFixed(3)}, ${SUN[2].toFixed(3)}) * -p.y; float s = 0.0;
-  for (int i = 0; i < ${LIT}; i++) {
-    vec4 a = uCrackA[i], b = uCrackB[i]; vec2 d = q - a.xy; float t = dot(d, a.zw) / b.x + 0.5; if (t < -0.1 || t > 1.1 || b.w <= 0.0) continue;
-    float w = 0.70 * sin(t * 4.1 + b.z) + 0.22 * sin(t * 9.7 + b.z * 2.3), e = abs(dot(d, vec2(a.w, -a.z)) - w), h = b.y * 3.2 * smoothstep(-0.05, 0.3, t) * smoothstep(1.05, 0.7, t) * (0.75 + 0.35 * sin(t * 13.0 + b.z * 4.0));
-    s += smoothstep(h + 0.75, h - 0.45, e + 0.5 * (noise2(q * 1.3) - 0.5)) * b.w * smoothstep(-0.1, 0.15, t) * smoothstep(1.1, 0.85, t);
-  }
-  return s;
+// the light from the one round opening: a point's place across the shaft, and what lands there
+vec2 across(vec3 p) { return p.xz - vec2(0.0, ${CZ.toFixed(1)}); }
+float fallen(vec3 p) { vec2 q = across(p); return smoothstep(${(HOLE + 0.12).toFixed(2)}, ${(HOLE - 0.3).toFixed(2)}, length(q)); }
+float shaft(vec3 p) { // how much of the lit air lies between the eye and the rock
+  vec2 a = across(uEye), d = across(p) - a; float A = dot(d, d), B = dot(a, d), C = dot(a, a) - ${(HOLE * HOLE).toFixed(3)}, D = B * B - A * C; if (D <= 0.0) return 0.0; float core = D / (A * ${(HOLE * HOLE).toFixed(3)});
+  D = sqrt(D); float t0 = clamp((-B - D) / A, 0.0, 1.0), t1 = clamp((-B + D) / A, 0.0, 1.0), l = length(p - uEye); vec3 m = mix(uEye, p, 0.5 * (t0 + t1));
+  float dust = 0.72 + 0.56 * noise3(vec3(m.xz * 0.55, m.y * 0.16) + vec3(0.0, 0.0, uDust * 0.11)); return 0.95 * smoothstep(0.0, 0.10, core) * (t1 - t0) * l * dust * (0.62 + 0.38 * smoothstep(-2.0, 26.0, m.y)) * smoothstep(0.0, 2.5, l);
 }
-vec3 lit(vec3 base, vec3 p, vec3 n, vec3 g, float ao, float cav, float gloss) {
+vec3 lit(vec3 base, vec3 p, vec3 n, vec3 g, float ao, float cav, float gloss, float lifted) {
   vec3 L = uFire - p; float d2 = dot(L, L); L /= sqrt(d2);
-  float nl = max(dot(n, L), 0.0) * smoothstep(-0.15, 0.25, dot(g, L)), sh = mix(0.05, 1.0, shadow(p));
+  float nl = max(dot(n, L), 0.0) * smoothstep(-0.15, 0.25, dot(g, L)), sh = mix(mix(0.05, 0.02, uStage), 1.0, max(shadow(p), lifted));
   vec3 V = normalize(uEye - p), H = normalize(L + V);
   vec3 fire = uFireCol * uFlame / (max(2.6, 0.42 * uWide * uWide) + d2) * mix(1.0, 0.22, smoothstep(0.12, 0.95, p.y / max(uWide, 6.0)) * smoothstep(5.0, 12.0, uWide)); // the heights stay dark
   float k = ao * mix(0.55, 1.0, cav);
-  vec3 o = uDay - p; float o2 = dot(o, o); o /= sqrt(o2); // the evening, in from the mouth of the cave
-  float sun = fallen(p) * uShaft; const vec3 S = vec3(${(-SUN[0] / Math.hypot(...SUN)).toFixed(4)}, ${(-SUN[1] / Math.hypot(...SUN)).toFixed(4)}, ${(-SUN[2] / Math.hypot(...SUN)).toFixed(4)});
-  vec3 day = vec3(0.075, 0.066, 0.060) + vec3(1.0, 0.90, 0.72) * sun * 2.6 * (max(dot(n, S), 0.0) + 0.04) + vec3(0.62, 0.68, 0.64) * (max(dot(n, o), 0.0) * smoothstep(-0.1, 0.3, dot(g, o)) + 0.12) * 34.0 / (6.0 + o2) * smoothstep(17.0, 4.0, sqrt(o2));
+  float sun = fallen(p) * uShaft; vec3 b = uFire - p; float b2 = dot(b, b); // what the pool sends round the cave comes from every side
+  vec3 day = vec3(0.034, 0.029, 0.026) * (0.35 + 0.65 * uReveal) + vec3(1.0, 0.88, 0.68) * sun * 1.9 * (max(n.y, 0.0) + 0.04) + vec3(1.0, 0.74, 0.46) * uShaft * 24.0 / (150.0 + b2);
   return base * (fire * (nl * sh * mix(0.6, 1.0, cav) + (0.11 + 0.05 * smoothstep(5.0, 14.0, uWide)) * k * mix(0.6, 1.0, sh)) + day * k) + fire * gloss * pow(max(dot(n, H), 0.0), 26.0) * sh * nl * 0.09;
 }
-vec3 airy(vec3 c, vec3 p) { return mix(c, vec3(0.115, 0.066, 0.034), 1.0 - exp(-length(p - uEye) / 95.0)); } // the air of a very large place
+vec3 airy(vec3 c, vec3 p) { return mix(c, vec3(0.115, 0.066, 0.034), 1.0 - exp(-length(p - uEye) / 150.0)) + vec3(1.0, 0.80, 0.54) * shaft(p) * uShaft * 0.021; } // the air of a very large place
 float line(float d, float w, float px) { return smoothstep(w + px * 0.75, w - px * 0.75, d) * min(1.0, 2.2 * w / px); }
-float gleam(vec3 p) { float far = length(p - uFire) * min(1.0, 6.0 / uWide), g = 0.0; for (int i = 0; i < 4; i++) g += exp(-pow((far - 1.8 - uWave[i] * 7.5) / 0.8, 2.0)) * exp(-uWave[i] * 1.3); return g * uLive; }
+float gleam(vec3 p) { float far = length(p - uFire) * min(1.0, 6.0 / uWide), g = 0.0; for (int i = 0; i < 4; i++) g += exp(-pow((far - 4.0 - uWave[i] * 15.0) / 1.1, 2.0)) * exp(-uWave[i] * 2.2); return g * uLive; }
 vec3 show(vec3 c) { return pow(aces(c * 0.92), vec3(0.4545)); }
 #endif
 `;
@@ -121,58 +98,103 @@ vec4 clip(vec3 at) { vec3 v = (at - uEye) * uCam; float s = 1.16 * uZoom * min(u
 const HEAD = PRELUDE.replace("varying vec2 vUv;", "");
 
 const WALL_FS = /* glsl */ `
-varying vec3 vP, vN; varying vec4 vI; varying vec2 vM; uniform float uWhole; uniform sampler2D uBig, uFull, uWho; uniform vec4 uFour;
+varying vec3 vP, vN; varying vec4 vI; varying vec2 vM; uniform float uWhole, uFlow; uniform sampler2D uCut; uniform mat4 uCutAt; uniform vec4 uFig[${FIGURES}]; uniform float uCutOn; uniform sampler2D uBig, uFull, uWho, uFull2, uWho2; uniform vec4 uFour; uniform float uTurn;
+// a figure cut into the rock: x how deep here, y how much of it is worked at all, z its edge; q from its own middle, in metres
+float cutAt(vec2 q, out vec2 uv) { uv = q * 0.5 + 0.5; return texture2D(uCut, uv).r; }
+float sdAt(vec3 p) { vec4 c = uCutAt * vec4(p, 1.0); return texture2D(uCut, c.xy / c.w * 0.5 + 0.5).r; }
+float groove(float d, float w) { return smoothstep(w, w * 0.35, abs(d)); }
+float deep(float sd, vec2 m, float kind, float age, float rough) { // its own marks: rings of its outline, zigzags, lozenges, pits, waves
+  float w = 0.0115, d = groove(sd + rough * 0.010, 0.019) * smoothstep(0.0, 0.10, age * 1.7 - 0.10 - abs(atan(m.x, -m.y)) / 3.1416), in_ = smoothstep(-0.030, -0.040, sd), line_ = 0.0; if (in_ <= 0.0) return d;
+  m += rough * 0.012;
+  if (kind < 0.5) line_ = groove((fract(-sd / 0.046 + 0.2) - 0.5) * 0.046, w);
+  else if (kind < 1.5) { float y = m.y / 0.085, z = abs(fract(m.x / 0.075) - 0.5) * 0.9; line_ = groove((fract(y - z) - 0.5) * 0.085 * 0.72, w); }
+  else if (kind < 2.5) { vec2 u = vec2(m.x + m.y, m.x - m.y) / 0.115; line_ = max(groove((fract(u.x) - 0.5) * 0.081, w * 0.85), groove((fract(u.y) - 0.5) * 0.081, w * 0.85)); }
+  else if (kind < 3.5) { vec2 g = m / 0.062; g.x += 0.5 * mod(floor(g.y), 2.0); line_ = smoothstep(0.021, 0.010, length(fract(g) - 0.5) * 0.062); }
+  else line_ = groove((fract((m.x + 0.022 * sin(m.y * 38.0)) / 0.058) - 0.5) * 0.058, w);
+  return max(d, line_ * in_ * smoothstep(0.0, 0.18, age * 2.2 - 0.75 - (m.y + 0.9) * 0.62));
+}
 void main() {
   vec3 g = normalize(vN); Rock r = rock(vP, g);
   float wide_ = smoothstep(5.0, 14.0, uWide), big = mix(0.6 * noise3(vP * 0.8) + 0.3 * noise3(vP * 1.9 + 7.0) + 0.05, 0.40 * noise3(vP * vec3(0.12, 0.5, 0.12)) + 0.3 * noise3(vP * 0.33 + 7.0) + 0.2 * noise3(vP * 0.8) + 0.10, wide_), fine = noise3(vP * 9.0);
-  vec3 base = r.base * mix(vec3(0.40, 0.28, 0.17), vec3(0.92, 0.72, 0.46), smoothstep(0.3, 0.62, big));
-  base = mix(base, base * vec3(0.74, 0.66, 0.60), smoothstep(-1.1, -1.55, vP.y)); // the floor, trodden dark
-  vec3 glow = vec3(0.0);
-  float grow = uWhole * 1.62 - vI.y;
-  if (grow > 0.0 && vI.z < 0.5) {
+  vec3 base = r.base * mix(vec3(0.62, 0.46, 0.29), vec3(0.88, 0.68, 0.44), smoothstep(0.25, 0.68, big));
+  base = mix(base, base * vec3(0.86, 0.80, 0.74), smoothstep(-0.9, -1.5, vP.y)); // the floor, trodden dark
+  vec3 glow = vec3(0.0); float lifted = 0.0;
+  if (uCutOn > 0.5 && vP.x > 0.0 && vP.y < 8.0) {
+    vec4 c4 = uCutAt * vec4(vP, 1.0); vec2 uv = c4.xy / c4.w * 0.5 + 0.5;
+    if (c4.w > 0.0 && min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) > 0.0) {
+      float sd = texture2D(uCut, uv).r;
+      if (sd < 0.09) {
+        int who_ = 0; float best = 9.0; for (int i = 0; i < ${FIGURES}; i++) { if (uFig[i].x == 0.0) continue; vec2 e = (uv - uFig[i].xy) * vec2(1.0, 0.55); float l = dot(e, e); if (l < best) { best = l; who_ = i; } }
+        vec4 f = uFig[who_]; float age = f.z, kind = mod(float(who_), 5.0), rough = fine - 0.5 + 0.5 * (noise3(vP * 31.0) - 0.5); vec2 m = (uv - f.xy) * 12.8;
+        vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), g)); const float E = 0.006; float s1 = sdAt(vP + T * E), s2 = sdAt(vP + vec3(0.0, E, 0.0)); vec4 cT = uCutAt * vec4(vP + T * E, 1.0); float mx = (cT.x / cT.w * 0.5 + 0.5 - uv.x) * 12.8;
+        float h0 = deep(sd, m, kind, age, rough), hx = deep(s1, m + vec2(mx, 0.0), kind, age, rough), hy = deep(s2, m + vec2(0.0, E), kind, age, rough), inside = smoothstep(0.012, -0.012, sd + rough * 0.012);
+        r.n = normalize(r.n + 1.15 * ((hx - h0) * T + (hy - h0) * vec3(0.0, 1.0, 0.0)) * (0.8 + 0.4 * fine));
+        vec3 stain = ink(who_ == 10 ? 0.0 : kind < 0.5 ? 11.0 : kind < 1.5 ? 0.0 : kind < 2.5 ? 1.0 : kind < 3.5 ? 11.0 : 10.0); // what is left of the pigment rubbed into it
+        base = mix(base, base * 0.55 + stain * 0.55, inside * smoothstep(0.15, 0.9, age) * (0.62 + 0.38 * fine) * 0.92); base *= 1.0 - 0.84 * h0; r.cav *= 1.0 - 0.6 * h0;
+        glow += vec3(1.0, 0.36, 0.05) * smoothstep(0.80, 1.0, h0) * age * smoothstep(0.18, 0.9, f.w) * 0.85 * uLive; // each lit by its own channel, from the bottom of the cut, so its edges stay dark
+        lifted = inside * smoothstep(0.05, 0.75, age); // and the shadow has gone into the rock
+      }
+    }
+  }
+  float grow = min(uWhole * 1.62 - vI.y, 1.62 - uClear * 1.75 * vI.z - 0.2 * uClear * vI.z * noise3(vP * 0.7));
+  if (grow > 0.0) {
     // the great drawing (GREAT_FS), laid along the cave without a seam on a map that keeps angles, so a
     // circle stays a circle: first its large lines, then the finer ones as they are reached
     vec2 q = vM; float wear = smoothstep(0.16, 0.42, fine * 0.5 + r.cav * 0.5), edge = (fine - 0.5) * 0.05, kick = gleam(vP);
     vec4 big_ = texture2D(uBig, q), full = texture2D(uFull, q), who = texture2D(uWho, q);
     float a = smoothstep(0.0, 0.05, grow - big_.a + edge), b = smoothstep(0.0, 0.05, grow - full.a + edge); vec3 tint = vec3(0.68 + 0.85 * r.base.g);
-    base = mix(base, big_.rgb * big_.rgb * tint, a * wear * 0.94); base = mix(base, full.rgb * full.rgb * tint, b * wear * 0.94);
-    glow = full.rgb * full.rgb * dot(who, vec4(0.02) + 0.24 * uFour * uFour + 0.24 * kick) * b * wear;
+    base = mix(base, big_.rgb * big_.rgb * tint, a * wear * 0.84); base = mix(base, full.rgb * full.rgb * tint, b * wear * 0.90);
+    vec3 line_ = full.rgb * full.rgb;
+    if (uTurn > 0.0) { // the next great drawing comes over it: first its large lines, everywhere at once a little further on, then the finer, and last the ground between them
+      vec4 full2 = texture2D(uFull2, q); float lined = smoothstep(0.03, 0.13, full2.a), first = mix(0.72 + 0.14 * noise3(vP * 0.9), full2.a * 1.15, lined);
+      float c = smoothstep(0.0, 0.11, min(uTurn * 1.85 - vI.y * 0.85, 1.62 - uClear * 1.75 * vI.z) - first + edge) * b;
+      base = mix(base, mix(r.base, full2.rgb * full2.rgb * tint, 0.12 + 0.88 * wear), c * 0.96); line_ = mix(line_, full2.rgb * full2.rgb, c); who = mix(who, texture2D(uWho2, q), c); full.a = mix(full.a, full2.a, c);
+      glow += full2.rgb * full2.rgb * c * exp(-pow((uTurn * 1.85 - vI.y * 0.85 - first - 0.08) / 0.08, 2.0)) * 0.5 * uLive * lined; // each line lit as it is drawn
+    }
+    float run = pow(0.5 + 0.5 * sin(full.a * 34.0 - uFlow * 1.5708 + 3.0 * noise3(vP * 0.16)), 5.0); // light running from the first lines out to the finest, a wave each four beats
+    glow += line_ * dot(who, vec4(0.02) + uFour * uFour * (0.22 + 0.75 * run) + 0.26 * kick) * b * wear * (0.35 + 0.65 * uLive);
   }
-  gl_FragColor = vec4(show(airy(lit(base, vP, r.n, g, vI.x, r.cav, 0.6) + glow, vP)), 1.0);
+  gl_FragColor = vec4(show(airy(lit(base, vP, r.n, g, vI.x, r.cav, 0.6, lifted) + glow, vP)), 1.0);
 }`;
 
-// one tile of the great drawing, worked out once and kept: circles packed in circles, each turned inside out into
+// one tile of a great drawing, worked out once and kept: circles packed in circles, each turned inside out into
 // the next, over the sleeve's tracery (gold wires that keep dividing, on a dark ground). Three pictures: the first
 // coarse lines, the whole of it (alpha: when each point is painted), and which of four voices lights each line
 const GREAT_FS = /* glsl */ `
+uniform int uVar; // which of the great drawings
+vec3 hue(float k) { // the same pigments, in other places
+  if (uVar == 1) { const float M[12] = float[12](10.0, 0.0, 5.0, 9.0, 7.0, 5.0, 4.0, 3.0, 4.0, 8.0, 11.0, 1.0); k = M[int(k + 0.5)]; return ink(k) * (k == 10.0 ? 0.55 : 1.0); }
+  if (uVar == 2) { const float M[12] = float[12](11.0, 3.0, 1.0, 9.0, 0.0, 5.0, 9.0, 0.0, 9.0, 0.0, 8.0, 2.0); k = M[int(k + 0.5)]; return ink(k) * (k == 11.0 ? 0.8 : 1.0); }
+  return ink(k);
+}
 layout(location = 0) out vec4 oBig; layout(location = 1) out vec4 oFull; layout(location = 2) out vec4 oWho;
 void main() {
   vec2 q = vUv * 2.0 - 1.0; float pq = fwidth(q.x) * 0.8, m = 3.0; // m: metres of rock to a unit
-  vec3 base = ink(0.0) * 0.9, first = base; float when = 0.04, whenFirst = 0.04; vec4 who = vec4(0.0);
+  vec3 base = hue(0.0) * 0.9, first = base; float when = 0.04, whenFirst = 0.04; vec4 who = vec4(0.0);
   #define LAY(C, L, T, V) { float l_ = L; base = mix(base, C, l_); when = mix(when, T, step(0.35, l_)); who = mix(who, V, l_); }
-  vec2 t = abs(2.0 * fract(q * 0.5 + 0.25) - 1.0) * 1.05 + vec2(0.13, 0.21); float ds = 1.05;
+  vec2 t = abs(2.0 * fract(q * 0.5 + 0.25) - 1.0) * 1.05 + (uVar == 1 ? vec2(0.31, 0.05) : uVar == 2 ? vec2(0.02, 0.36) : vec2(0.13, 0.21)); float ds = 1.05; vec2 way = uVar == 1 ? vec2(-0.72, -0.66) : uVar == 2 ? vec2(-1.02, -0.30) : vec2(-0.86, -0.42);
   for (int i = 0; i < 10; i++) {
-    float k = 1.0 / dot(t, t); t = abs(t) * k + vec2(-0.86, -0.42); ds *= k;
-    float w = min(0.010 * pow(0.82, float(i)) / m, 0.03 / ds); vec3 c = i % 4 == 0 ? ink(3.0) : i % 4 == 1 ? ink(9.0) : i % 4 == 2 ? ink(4.0) : ink(8.0);
+    float k = 1.0 / dot(t, t); t = abs(t) * k + way; ds *= k;
+    float w = min(0.010 * pow(0.82, float(i)) / m, 0.03 / ds); vec3 c = i % 4 == 0 ? hue(3.0) : i % 4 == 1 ? hue(9.0) : i % 4 == 2 ? hue(4.0) : hue(8.0);
     LAY(c * 1.1, line(min(abs(t.x), abs(t.y)) / ds, w, pq), 0.10 + float(i) * 0.045, vec4(i % 4 == 0, i % 4 == 1, i % 4 == 2, i % 4 == 3))
     if (i == 2) { first = base; whenFirst = when; }
   }
-  vec2 z = q + vec2(0.0, 0.42); float dr = 1.0;
+  vec2 z = q + (uVar == 1 ? vec2(0.5, 0.0) : uVar == 2 ? vec2(0.25, 0.75) : vec2(0.0, 0.42)); float dr = 1.0; if (uVar == 1) { z = mat2(1.0, 1.0, -1.0, 1.0) * z; dr = 1.4142; } float turn_ = uVar == 1 ? 1.42 : uVar == 2 ? 1.02 : 1.18, few = uVar == 1 ? 6.0 : uVar == 2 ? 16.0 : 12.0, many = uVar == 1 ? 10.0 : uVar == 2 ? 5.0 : 8.0, deep = uVar == 1 ? 1.5 : uVar == 2 ? 0.75 : 1.0;
   for (int i = 0; i < 7; i++) {
-    z = 2.0 * fract(0.5 * z + 0.5) - 1.0; float d2 = dot(z, z), rr = sqrt(d2), fi = float(i), at = fi * 0.085, w = min(0.013 * pow(0.78, fi) / m, 0.016 / dr), ang = atan(z.y, z.x), petal = cos(ang * (i % 2 == 0 ? 12.0 : 8.0));
+    z = 2.0 * fract(0.5 * z + 0.5) - 1.0; float d2 = dot(z, z), rr = sqrt(d2), fi = float(i), at = fi * 0.085, w = min(0.013 * pow(0.78, fi) / m, 0.016 / dr), ang = atan(z.y, z.x), petal = cos(ang * (i % 2 == 0 ? few : many));
     float axis = line(min(abs(z.x), abs(z.y)) / dr, w, pq), ring = line(abs(rr - 0.92) / dr, w * 1.2, pq), ring2 = line(abs(rr - 0.86) / dr, w * 0.5, pq);
-    float star = line(abs(rr - 0.60 - 0.16 * petal) / dr * 0.6, w * 0.7, pq), star2 = line(abs(rr - 0.44 - 0.12 * petal) / dr * 0.6, w * 0.45, pq);
+    float star = line(abs(rr - 0.60 - 0.16 * deep * petal) / dr * 0.6, w * 0.7, pq), star2 = line(abs(rr - 0.44 - 0.12 * deep * petal) / dr * 0.6, w * 0.45, pq);
     float bead = line(length(vec2((fract(ang / TAU * 36.0) - 0.5) * TAU / 36.0 * 0.80, rr - 0.80)) / dr, 0.021 / dr, pq) * smoothstep(0.6, 2.0, 0.021 / dr / pq);
     float ray = line(abs(fract(ang / TAU * 24.0) - 0.5) * TAU / 24.0 * rr / dr, w * 0.5, pq) * step(rr, 0.30) * step(0.1, rr), eye = line(abs(rr - 0.30) / dr, w * 0.6, pq);
-    vec3 a = i % 3 == 0 ? ink(9.0) : i % 3 == 1 ? ink(7.0) : ink(8.0), b = i % 3 == 0 ? ink(8.0) : i % 3 == 1 ? ink(9.0) : ink(4.0), c = i % 2 == 0 ? ink(3.0) : ink(6.0);
+    vec3 a = i % 3 == 0 ? hue(9.0) : i % 3 == 1 ? hue(7.0) : hue(8.0), b = i % 3 == 0 ? hue(8.0) : i % 3 == 1 ? hue(9.0) : hue(4.0), c = i % 2 == 0 ? hue(3.0) : hue(6.0);
     if (i < 4) { // the grounds between the lines
-      float f = 0.92 - 0.12 * fi; vec3 g0 = i % 2 == 0 ? ink(0.0) : ink(1.0), g1 = i % 3 == 0 ? ink(11.0) : i % 3 == 1 ? ink(10.0) : ink(2.0), g2 = i % 3 == 0 ? ink(3.0) : i % 3 == 1 ? ink(8.0) * 0.7 : ink(4.0) * 0.8;
-      float e = pq * dr, one = smoothstep(0.92 + e, 0.92 - e, rr), two = smoothstep(e, -e, rr - 0.60 - 0.16 * petal), three = smoothstep(e, -e, rr - 0.44 - 0.12 * petal);
+      float f = 0.92 - 0.12 * fi; vec3 g0 = i % 2 == 0 ? hue(0.0) : hue(1.0), g1 = i % 3 == 0 ? hue(11.0) : i % 3 == 1 ? hue(10.0) : hue(2.0), g2 = i % 3 == 0 ? hue(3.0) : i % 3 == 1 ? hue(8.0) * 0.7 : hue(4.0) * 0.8;
+      float e = pq * dr, one = smoothstep(0.92 + e, 0.92 - e, rr), two = smoothstep(e, -e, rr - 0.60 - 0.16 * deep * petal), three = smoothstep(e, -e, rr - 0.44 - 0.12 * deep * petal);
       LAY(g0, one * f, at, vec4(0.0)) LAY(g1, two * f, at, vec4(0.0)) LAY(g2, three * f * 0.8, at, vec4(0.0))
     }
     LAY(c * 1.1, max(max(axis, eye), ray), at, vec4(0, 0, 1, 0)) LAY(b * 1.1, max(max(ring2, star2), bead), at, vec4(i % 2 == 0, 0, 0, i % 2 == 1)) LAY(a * 1.15, max(ring, star), at, vec4(i % 2 == 1, i % 2 == 0, 0, 0))
     if (i == 1) { first = mix(first, base, step(0.5, 1.0)); whenFirst = min(when, 0.3); }
-    float k = 1.18 / max(d2, 1e-4); z *= k; dr *= k;
+    float k = turn_ / max(d2, 1e-4); z *= k; dr *= k;
   }
   oBig = vec4(sqrt(first), whenFirst); oFull = vec4(sqrt(base), when); oWho = who;
 }`;
@@ -259,7 +281,7 @@ void main() {
     alpha = max(edge * 0.94, max(halo, halo2)); glow = mark_ * max(lines, max(halo, halo2));
   }
   alpha *= mix(wear, wear * (0.55 + 0.45 * smoothstep(0.25, 0.55, noise3(vP * 3.7 + 2.0) * 0.6 + fine * 0.4)), early) * here; // the oldest have half gone if (alpha < 0.004) discard;
-  vec3 c = lit(base * (0.8 + 0.55 * r.base.g), vP, r.n, g, vI.x, r.cav, 0.35) + glow * wear * (0.02 + 0.22 * e * e + 0.22 * kick);
+  vec3 c = lit(base * (0.8 + 0.55 * r.base.g), vP, r.n, g, vI.x, r.cav, 0.35, 0.0) + glow * wear * (0.02 + 0.22 * e * e + 0.22 * kick);
   c = airy(c, vP);
   gl_FragColor = vec4(show(c), alpha);
 }`;
@@ -269,130 +291,117 @@ export default {
   scale: 1.35,
   samples: 2,
   still: 1,
-  uniforms: {},
+  uniforms: { uOpen: 0 }, // dark until the cave is there; then what is seen through the opening
   build(THREE, scene, U, state) {
     const at = (f) => new URL(`../../../data/cave/${f}`, import.meta.url).href;
     const pic = (f, srgb) => new THREE.TextureLoader().loadAsync(at(f)).then((t) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = srgb ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = 4; return t; });
     const own = {
-      uEye: { value: new THREE.Vector3(0, 0, -4) }, uFire: { value: new THREE.Vector3(0, FLOOR + 0.8, -7) }, uFireCol: { value: new THREE.Vector3() }, uDay: { value: new THREE.Vector3(...place(-6.5, -1.5, 3.2)) }, uCam: { value: new THREE.Matrix3() }, uFlame: { value: 0.8 }, uEar: { value: new Array(24).fill(0) },
-      uShade: { value: null }, uShadeK: { value: new THREE.Vector2(3, 1.2) }, uWide: { value: 4 }, uShaft: { value: 1 }, uCrackA: { value: Array.from({ length: LIT }, () => new THREE.Vector4()) }, uCrackB: { value: Array.from({ length: LIT }, () => new THREE.Vector4()) }, uShadeAt: { value: new THREE.Matrix4() }, uWave: { value: [9, 9, 9, 9] }, uWhole: { value: 0 }, uBig: { value: null }, uFull: { value: null }, uWho: { value: null }, uFour: { value: new THREE.Vector4() }, uPaint: { value: new Array(DRAWINGS).fill(0) }, uRock: { value: null }, uRockN: { value: null }, uShapes: { value: null },
+      uEye: { value: new THREE.Vector3(0, 0, -4) }, uFire: { value: new THREE.Vector3(0, FLOOR + 0.8, -7) }, uFireCol: { value: new THREE.Vector3() }, uCam: { value: new THREE.Matrix3() }, uFlame: { value: 0.8 }, uEar: { value: new Array(24).fill(0) },
+      uShade: { value: null }, uShadeK: { value: new THREE.Vector2(3, 1.2) }, uWide: { value: 26 }, uShaft: { value: 1 }, uDust: { value: 0 }, uFlow: { value: 0 }, uReveal: { value: 1 }, uCut: { value: null }, uCutAt: { value: new THREE.Matrix4() }, uFig: { value: Array.from({ length: FIGURES }, () => new THREE.Vector4()) }, uCutOn: { value: 0 }, uTurn: { value: 0 }, uFull2: { value: null }, uWho2: { value: null }, uClear: { value: 0 }, uStage: { value: 0 }, uShadeAt: { value: new THREE.Matrix4() }, uWave: { value: [9, 9, 9, 9] }, uWhole: { value: 0 }, uBig: { value: null }, uFull: { value: null }, uWho: { value: null }, uFour: { value: new THREE.Vector4() }, uPaint: { value: new Array(DRAWINGS).fill(0) }, uRock: { value: null }, uRockN: { value: null }, uShapes: { value: null },
     };
     Object.assign(state, { own, hi: new Float32Array(24).fill(0.3), lo: new Float32Array(24), m: new THREE.Matrix4(), e: new THREE.Euler(0, 0, 0, "YXZ") });
     let sliced = performance.now(); // built a slice at a time, so the track still playing never stutters
     const pause = () => (performance.now() - sliced < 7 ? null : new Promise((r) => setTimeout(() => { sliced = performance.now(); r(); }, 0)));
     (async () => {
       const pics = Promise.all([pic("rock.jpg"), pic("rock-n.jpg"), pic("shapes.png", 1)]), dancer = createShade(THREE).catch((e) => { console.warn("cave: no dancer", e); return null; });
-      // the rings of rock along the way: close together where the cliff turns in and where the end closes
-      const SS = []; for (let s = MOUTH; s < END;) { SS.push(s); s += s < -1.4 ? 0.3 : s < 0.1 ? 0.03 : s > END - 2.5 ? 0.02 + 0.12 * (END - s) / 2.5 : 0.09 + 0.06 * step01(3, 12, along(s, 1)); } SS.push(END - 0.0005);
-      const NS = SS.length, ROW = NU + 1, P = new Float32Array(NS * ROW * 3), R = new Float32Array(NS * ROW), N = new Float32Array(NS * ROW * 3), I = new Float32Array(NS * ROW * 4), T = new Float32Array(NS * ROW * 2), ARC = new Float32Array(NS), V = new Float32Array(NS);
-      const M = 180, px = new Float32Array(2 * M + 1), py = new Float32Array(2 * M + 1), pl = new Float32Array(2 * M + 1);
-      for (let j = 0; j < NS; j += 1) {
-        const s = SS[j], [w, up, low] = shape(s);
-        for (let i = 0; i <= 2 * M; i += 1) { // the outline, then points spaced evenly round it
-          const a = (i / (2 * M)) * TAU, x = Math.sin(a), y = -Math.cos(a), b = y > 0 ? up : low, n = y > 0 ? 2.5 : 6, r = ((Math.abs(x) / w) ** n + (Math.abs(y) / b) ** n) ** (-1 / n);
-          px[i] = x * r; py[i] = y * r; pl[i] = i ? pl[i - 1] + Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1]) : 0;
+      // rock, knitted from rows of points: K round, the rows a little apart; turned to face the inside
+      const knit = async (NS, K, at_, arc, vv, face, when, mark) => {
+        const ROW = K + 1, P = new Float32Array(NS * ROW * 3), R = new Float32Array(NS * ROW), N = new Float32Array(NS * ROW * 3), I = new Float32Array(NS * ROW * 4), T = new Float32Array(NS * ROW * 2), X = new Uint32Array((NS - 1) * K * 6); let xi = 0;
+        for (let j = 0; j < NS; j += 1) {
+          for (let k = 0; k <= K; k += 1) { const o = j * ROW + k; if (k === K) { P.copyWithin(o * 3, (o - K) * 3, (o - K) * 3 + 3); R[o] = R[o - K]; } else R[o] = at_(j, k, P, o * 3); T[o * 2] = (k / K) * LAPS; T[o * 2 + 1] = vv[j] * LAPS; }
+          if (j % 4 === 3) await pause();
         }
-        ARC[j] = pl[2 * M]; V[j] = j ? V[j - 1] + Math.hypot(s - SS[j - 1], Math.min(9, Math.abs(up - shape(SS[j - 1])[1]))) / Math.max(0.6, (ARC[j] + ARC[j - 1]) / 2) : 0;
-        for (let k = 0, i = 0; k <= NU; k += 1) {
-          const l = (k / NU) * pl[2 * M]; while (i < 2 * M - 1 && pl[i + 1] < l) i += 1;
-          const t = Math.max(0, Math.min(1, (l - pl[i]) / Math.max(1e-6, pl[i + 1] - pl[i]))), x = px[i] + (px[i + 1] - px[i]) * t, y = py[i] + (py[i + 1] - py[i]) * t, r = Math.hypot(x, y), o = j * ROW + k;
-          const f = k === NU ? R[o - NU] : rough(s, place(s, x, y), x, y, r, low); R[o] = f;
-          P.set(place(s, x * f, y * f), o * 3); T[o * 2] = k / NU; T[o * 2 + 1] = V[j];
+        const id = (j, k) => Math.max(0, Math.min(NS - 1, j)) * ROW + ((k % K) + K) % K;
+        for (let j = 0; j < NS; j += 1) {
+          const dk = Math.max(2, Math.round(((0.62 + arc[j] * 0.006) / arc[j]) * K));
+          for (let k = 0; k <= K; k += 1) {
+            const q = j * ROW + k, o = q * 3, a = id(j, k - 1) * 3, b = id(j, k + 1) * 3, d = id(j - 1, k) * 3, e = id(j + 1, k) * 3;
+            const u0 = P[b] - P[a], u1 = P[b + 1] - P[a + 1], u2 = P[b + 2] - P[a + 2], v0 = P[e] - P[d], v1 = P[e + 1] - P[d + 1], v2 = P[e + 2] - P[d + 2];
+            const n0 = u1 * v2 - u2 * v1, n1 = u2 * v0 - u0 * v2, n2 = u0 * v1 - u1 * v0, l = face / (Math.hypot(n0, n1, n2) || 1); N[o] = n0 * l; N[o + 1] = n1 * l; N[o + 2] = n2 * l;
+            let h = 0; for (const [y, x] of [[0, dk], [0, -dk], [7, 0], [-7, 0], [5, dk], [5, -dk], [-5, dk], [-5, -dk]]) h += R[id(j + y, k + x)]; // how far into the rock it lies, against what is round it
+            I[q * 4] = Math.max(0.4, Math.min(1.1, 1 - (R[q] - h / 8) * 0.55)); I[q * 4 + 1] = when(P[o], P[o + 1], P[o + 2]); I[q * 4 + 2] = bare(P[o], P[o + 1], P[o + 2]); I[q * 4 + 3] = mark;
+            if (j < NS - 1 && k < K) { const f = q + ROW; X[xi] = q; X[xi + 1] = f; X[xi + 2] = q + 1; X[xi + 3] = q + 1; X[xi + 4] = f; X[xi + 5] = f + 1; xi += 6; }
+          }
+          if (j % 4 === 3) await pause();
         }
-        if (j % 6 === 5) await pause();
-      }
-      const LAPS = 4; // how many times the great drawing goes round
-      const id = (j, k) => (Math.max(0, Math.min(NS - 1, j)) * ROW + ((k % NU) + NU) % NU);
-      const X = new Uint32Array((NS - 1) * NU * 6); let xi = 0;
-      for (let j = 0; j < NS; j += 1) {
-        const c = middle(SS[j]);
-        for (let k = 0; k <= NU; k += 1) {
-          const o = (j * ROW + k) * 3, a = id(j, k - 1) * 3, b = id(j, k + 1) * 3, d = id(j - 1, k) * 3, e = id(j + 1, k) * 3;
-          const u0 = P[b] - P[a], u1 = P[b + 1] - P[a + 1], u2 = P[b + 2] - P[a + 2], v0 = P[e] - P[d], v1 = P[e + 1] - P[d + 1], v2 = P[e + 2] - P[d + 2];
-          let n0 = u1 * v2 - u2 * v1, n1 = u2 * v0 - u0 * v2, n2 = u0 * v1 - u1 * v0; const l = Math.hypot(n0, n1, n2) || 1; n0 /= l; n1 /= l; n2 /= l;
-          N[o] = n0; N[o + 1] = n1; N[o + 2] = n2;
-          // how far into the rock it lies, against what is round it
-          const q = j * ROW + k, dk = Math.max(2, Math.round(((0.62 + ARC[j] * 0.006) / ARC[j]) * NU)); let h = 0; for (const [y, x] of [[0, dk], [0, -dk], [7, 0], [-7, 0], [5, dk], [5, -dk], [-5, dk], [-5, -dk]]) h += R[id(j + y, k + x)];
-          I[q * 4] = Math.max(0.35, Math.min(1.1, 1 - (R[q] - h / 8) * 1.3));
-          // when the great drawing reaches it: from a few places, the sanctuary's first
-          const p = [P[o], P[o + 1], P[o + 2]];
-          I[q * 4 + 1] = Math.min(1.1, 0.04 + 0.62 * step01(150, 104, SS[j]) + 0.55 * Math.min(1, Math.max(0, 0.55 + 1.15 * fbm(p[0] * 0.11, p[1] * 0.11, p[2] * 0.11, 3)))) + (SS[j] < 86 ? 9 : 0);
-          T[q * 2] *= LAPS; T[q * 2 + 1] *= LAPS;
-          if (j < NS - 1 && k < NU) { const f = q + ROW; X[xi] = q; X[xi + 1] = f; X[xi + 2] = q + 1; X[xi + 3] = q + 1; X[xi + 4] = f; X[xi + 5] = f + 1; xi += 6; }
-        }
-        if (j % 6 === 5) await pause();
-      }
-      const ringOf = (s) => { let a = 0, b = NS - 1; while (b - a > 1) { const m = (a + b) >> 1; if (SS[m] <= s) a = m; else b = m; } return a + Math.max(0, Math.min(1, (s - SS[a]) / (SS[b] - SS[a]))); };
-      const read = (A, n, f, u) => { u = ((u % 1) + 1) % 1 * NU; const j = Math.min(NS - 2, Math.floor(f)), t = f - j, k = Math.min(NU - 1, Math.floor(u)), w = u - k, o = (j * ROW + k) * n, e = o + ROW * n, out = []; for (let i = 0; i < Math.min(3, n); i += 1) out.push((A[o + i] * (1 - w) + A[o + n + i] * w) * (1 - t) + (A[e + i] * (1 - w) + A[e + n + i] * w) * t); return out; };
+        return { P, N, I, T, X };
+      };
+      const wallAt = around(WALL, plan(WALL), 3.6), bare = (x, y, z) => step01(1.25, 0.72, Math.hypot((x - wallAt[0]) / 14, (y - wallAt[1]) / 8.5, (z - wallAt[2]) / 11.5)); // the wall the shadows will have
+      // the cave, turned about its middle: down from the opening, over the roof, down the wall and in across the floor
+      const L = [[HOLE * 1.25, TOP + 6], [HOLE * 1.04, TOP + 1.5]];
+      { const n = 2.25; for (let i = 0; i <= 400; i += 1) { const a = (1 - i / 400) * Math.acos((HOLE / RAD) ** (n / 2)); L.push([RAD * Math.cos(a) ** (2 / n), TOP * Math.sin(a) ** (2 / n)]); } for (let i = 1; i <= 40; i += 1) { const a = (i / 40) * TAU / 4; L.push([RAD - 1.9 * (1 - Math.cos(a) ** 0.7), FLOOR * Math.sin(a) ** 0.7]); } for (let r = RAD - 1.9; r > 0.03;) { r -= Math.max(0.004, Math.min(0.17, r * 0.05)); L.push([Math.max(0.02, r), FLOOR]); } }
+      const RR = [], YY = [], LL = [], ARC = [], V = []; // rows: a hand apart by the floor, further up high
+      { let gone = 0, next = 0, far = 0; for (let i = 0; i < L.length; i += 1) { if (i) { const d = Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]), n = Math.max(1, Math.ceil(d / 0.05)); for (let k = 1; k <= n; k += 1) { gone += d / n; if (gone >= next || (i === L.length - 1 && k === n)) { const t = k / n, r_ = L[i - 1][0] + (L[i][0] - L[i - 1][0]) * t, y_ = L[i - 1][1] + (L[i][1] - L[i - 1][1]) * t, m = RR.length; if (m) far += (gone - LL[m - 1]) / (TAU * Math.max(0.02, (r_ + RR[m - 1]) / 2)); RR.push(r_); YY.push(y_); LL.push(gone); ARC.push(TAU * r_); V.push(far); next = gone + Math.max(0.006, Math.min(0.16 + 0.14 * step01(8, 24, y_), r_ * 0.05)); } } } } }
+      const NS = RR.length, ROW = ROUND + 1, SIDE = Array.from({ length: ROUND }, (_, k) => plan((k / ROUND) * TAU) / RAD);
+      const hall = await knit(NS, ROUND, (j, k, P, o) => {
+        const a = (k / ROUND) * TAU, floor = YY[j] <= FLOOR + 0.01, r0 = RR[j] * (1 + (SIDE[k] - 1) * step01(HOLE, 16, RR[j])), p = around(a, r0, YY[j]), i = Math.min(NS - 2, Math.max(1, j)), dr = RR[i + 1] - RR[i - 1], dy = YY[i + 1] - YY[i - 1], l = Math.hypot(dr, dy) || 1;
+        const out = floor ? 0 : step01(FLOOR, FLOOR + 1.6, YY[j]) * (YY[j] > 15 ? step01(HOLE + 0.4, 13, RR[j]) : 1), d = swell(...p, false) * out, up = floor || YY[j] < 0 ? swell(...p, true) * step01(0, FLOOR, YY[j]) : 0; // out along the wall's own slope
+        P.set(around(a, r0 - (dy / l) * d, YY[j] + (dr / l) * d + up), o); return d;
+      }, ARC, V, -1, (x, y, z) => Math.min(1.12, 0.04 + 0.92 * Math.min(1, Math.max(0, 0.52 + 1.25 * fbm(x * 0.09, y * 0.11, z * 0.09, 3)))) + (y < FLOOR + 0.6 ? 0.12 : 0), 1);
+      const P = hall.P, N = hall.N, I = hall.I;
+      const read = (A, n, f, u) => { u = ((u % 1) + 1) % 1 * ROUND; const j = Math.max(0, Math.min(NS - 2, Math.floor(f))), t = Math.max(0, Math.min(1, f - j)), k = Math.min(ROUND - 1, Math.floor(u)), w = u - k, o = (j * ROW + k) * n, e = o + ROW * n, out = []; for (let i = 0; i < Math.min(3, n); i += 1) out.push((A[o + i] * (1 - w) + A[o + n + i] * w) * (1 - t) + (A[e + i] * (1 - w) + A[e + n + i] * w) * t); return out; };
+      const rowAt = (A, v, up) => { let a = 0, b = NS - 1; while (b - a > 1) { const m = (a + b) >> 1; if (up ? A[m] <= v : A[m] >= v) a = m; else b = m; } return a + Math.max(0, Math.min(1, (v - A[a]) / ((A[b] - A[a]) || 1))); };
       const grid = (g, attrs, index) => { for (const [k, a, n] of attrs) g.setAttribute(k, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), n)); g.setIndex(new THREE.BufferAttribute(index instanceof Uint32Array ? index : new Uint32Array(index), 1)); return g; };
-      const wall = grid(new THREE.BufferGeometry(), [["position", P, 3], ["normal", N, 3], ["aI", I, 4], ["aM", T, 2]], X);
+      const rock_ = (h) => grid(new THREE.BufferGeometry(), [["position", h.P, 3], ["normal", h.N, 3], ["aI", h.I, 4], ["aM", h.T, 2]], h.X);
       await pause();
-      // the light itself, seen in the dust: a few sheets of it under each crack
-      const G = { P: [], C: [], X: [] };
-      CRACKS.forEach((c, id_) => { const top = shape(c[0])[1] * 1.02, M_ = 28; for (let n = -2; n <= 2; n += 1) { const n0 = G.P.length / 3, a = heading(c[0]) + c[3]; for (let i = 0; i <= M_; i += 1) for (const y of [top, FLOOR]) { const [x, z] = crackAt(c, i / M_), o = n * c[4] * 1.3; G.P.push(x + Math.cos(a) * o + SUN[0] * -y, y, z - Math.sin(a) * o + SUN[2] * -y); G.C.push(i / M_, y, id_, n); if (i < M_ && y === top) { const m = n0 + i * 2; G.X.push(m, m + 1, m + 2, m + 2, m + 1, m + 3); } } } });
-      const beams = grid(new THREE.BufferGeometry(), [["position", G.P, 3], ["aC", G.C, 4]], G.X);
-      // the drawings, in the order they are met: at the eye's height, with small ones and hands between and big ones overhead
+      // the drawings: so many places round the walls, and at each of them the same place painted again and again, further on each time
+      const spots = []; state.spots = spots;
       const D = { P: [], N: [], I: [], Q: [], A: [], B: [], X: [] }, BODY = [0, 11, 1, 8, 10, 0, 3, 11, 5], MARK = [9, 7, 4, 9, 6, 8, 9, 7, 9], OLD = [11, 0, 11, 3, 1, 11, 0];
       const BEASTS = [0, 5, 3, 8, 10, 4, 11, 2, 7, 12, 1, 9, 15, 13, 14, 6], FOLK = [16, 17, 18, 19], SMALL = [20, 13, 21, 4, 17, 10, 6, 16, 2, 15, 18, 12, 23, 14, 19, 11, 1, 3, 22, 9];
-      const spots = []; state.spots = spots;
-      for (let id_ = 0; id_ < DRAWINGS; id_ += 1) {
-        const s = 3 + (END - 14) * (((id_ + 0.6 * rnd(id_, 5)) / DRAWINGS) ** 1.12), sideR = id_ % 2 ? 1 : -1, kindOf = id_ % 4 < 2 ? 0 : id_ % 8 < 6 ? 1 : 2; // 0 at the eye, 1 small, 2 overhead
-        const [w, up] = shape(s), how = 0.12 + 3.2 * step01(6, 150, s) ** 1.05, prim = how < 0.42, far = (s - 2) / END;
-        const small = kindOf === 1, top = kindOf === 2 && w > 2.4, pick = Math.floor(rnd(id_, 11) * 97);
-        let cell = small ? SMALL[(id_ >> 2) % SMALL.length] : id_ % 7 === 3 ? FOLK[pick % 4] : BEASTS[(id_ * 7 + (id_ >> 3)) % 16];
-        if (prim && id_ % 5 !== 2) cell = [24, 20, 26, 25, 30, 21, 24, 27, 28, 26, 20, 29, 31, 24][id_ % 14];
-        const hand = cell === 20 || cell === 21, thin = cell >= 16 && cell <= 19;
-        const size = (hand ? 0.42 + 0.12 * rnd(id_, 7) : prim ? 0.8 + 0.5 * rnd(id_, 7) : small ? 0.6 + 0.25 * rnd(id_, 7) : 1.35 + 0.55 * rnd(id_, 7)) * Math.max(0.7, Math.min(hand ? 2.2 : 3.5, w / 4)) * (prim && !hand ? 1.15 : 1);
-        const f = ringOf(s), arc = ARC[Math.floor(f)], want = Math.min(up * 0.62, FLOOR + 0.75 + size * 0.5 + (top ? 0.52 * w : small ? (id_ % 3 ? 0.34 * w * rnd(id_, 6) : 0) : 0.10 * w * rnd(id_, 6)));
-        let u = 0.5;
-        { let best = 99; for (let k = 6; k < NU / 2 - 4; k += 1) { const v = sideR > 0 ? k / NU : 1 - k / NU, y = read(P, 3, f, v)[1], d = Math.abs(y - want) + (y < FLOOR + 0.5 ? 99 : 0); if (d < best) { best = d; u = v; } } }
-        const flip = !hand && rnd(id_, 8) > 0.5 ? -1 : 1, turn = (rnd(id_, 9) - 0.5) * (small ? 0.3 : 0.12), Mq = size > 3 ? 44 : size > 1 ? 28 : 12, n0 = D.P.length / 3, kind = [0, 1, 2, 3, 4, 5, 0, 2, 1][(id_ * 4 + (id_ >> 2)) % 9], pal = (id_ * 5 + 2 * (id_ >> 3)) % 9;
-        const ink0 = how < 0.9 ? OLD[id_ % 7] : BODY[pal];
-        spots.push({ s, p: read(P, 3, f, u), how });
-        for (let j = 0; j <= Mq; j += 1) for (let i = 0; i <= Mq; i += 1) {
-          const a = i / Mq - 0.5, b = j / Mq - 0.5, x = (a * Math.cos(turn) - b * Math.sin(turn)) * size * 1.12, y = (a * Math.sin(turn) + b * Math.cos(turn)) * size * 1.12;
-          const ds = -sideR * x, du = (sideR * y) / arc, g = ringOf(s + ds), v = u + du;
-          D.P.push(...read(P, 3, g, v)); D.N.push(...read(N, 3, g, v)); D.I.push(read(I, 4, g, v)[0], 0, 0, 0); D.Q.push(a * 1.12 * flip, b * 1.12); D.A.push(id_, cell, thin ? (kind % 2 ? 5 : 0) : kind, size); D.B.push(ink0, MARK[pal], how);
-          if (i < Mq && j < Mq) { const q = n0 + j * (Mq + 1) + i, e = q + Mq + 1; D.X.push(q, e, q + 1, q + 1, e, e + 1); }
+      for (let n = 0; n < SPOTS; n += 1) {
+        const psi = ((n + 0.5 * (rnd(n, 5) - 0.5)) / SPOTS) * TAU, y0 = [1.7, 6.2, 2.6, 9.6, 1.9, 4.6, 12.5][n % 7] + 0.8 * rnd(n, 6), f0 = rowAt(YY, y0, false), u0 = psi / TAU, r0 = Math.hypot(...(([x, , z]) => [x, z - CZ])(read(P, 3, f0, u0)));
+        const spot = { p: read(P, 3, f0, u0), gen: -1, near: bare(...read(P, 3, f0, u0)) > 0.02 }; spots.push(spot);
+        for (let g_ = 0; g_ < GENS; g_ += 1) {
+          const id_ = n * GENS + g_, how = [0.24, 0.72, 1.25, 2.1, 3.1][g_], w = n * 5 + g_ * 11;
+          let cell = n % 4 === 3 ? FOLK[(n >> 2) % 4] : n % 9 === 4 ? SMALL[w % SMALL.length] : BEASTS[(n * 7 + (g_ > 2 ? 3 : 0)) % 16]; // the same animal, seen better each time; near the end another takes its place
+          if (g_ === 0) cell = [24, 26, 25, 30, 21, 27, 28, 24, 20, 29, 31, 26][n % 12];
+          const hand = cell === 20 || cell === 21, thin = cell >= 16 && cell <= 19, size = (hand ? 1.3 : g_ === 0 ? 2.6 : 3.6) * (0.85 + 0.5 * rnd(n, 7)) * (y0 > 5 ? 1.35 : 1) * (g_ > 2 ? 1.12 : 1);
+          const flip = !hand && rnd(n, 8) > 0.5 ? -1 : 1, turn = (rnd(id_, 9) - 0.5) * 0.2, Mq = 34, n0 = D.P.length / 3, kind = [0, 1, 2, 3, 4, 5, 0, 2, 1][(id_ * 4 + n) % 9], pal = (n * 5 + 2 * g_) % 9, ink0 = how < 0.9 ? OLD[(n + g_) % 7] : BODY[pal], l0 = LL[Math.floor(f0)];
+          for (let j = 0; j <= Mq; j += 1) for (let i = 0; i <= Mq; i += 1) {
+            const a = i / Mq - 0.5, b = j / Mq - 0.5, x = (a * Math.cos(turn) - b * Math.sin(turn)) * size * 1.12, y = (a * Math.sin(turn) + b * Math.cos(turn)) * size * 1.12, g = rowAt(LL, l0 - y, true), v = u0 + x / (TAU * r0);
+            D.P.push(...read(P, 3, g, v)); D.N.push(...read(N, 3, g, v)); D.I.push(read(I, 4, g, v)[0], 0, 0, 0); D.Q.push(a * 1.12 * flip, b * 1.12); D.A.push(id_, cell, thin ? (kind % 2 ? 5 : 0) : kind, size); D.B.push(ink0, MARK[pal], how);
+            if (i < Mq && j < Mq) { const q = n0 + j * (Mq + 1) + i, e = q + Mq + 1; D.X.push(q, e, q + 1, q + 1, e, e + 1); }
+          }
         }
         await pause();
       }
       const draw = grid(new THREE.BufferGeometry(), [["position", D.P, 3], ["normal", D.N, 3], ["aI", D.I, 4], ["aQ", D.Q, 2], ["aA", D.A, 4], ["aB", D.B, 3]], D.X);
-      // the time spent on the way: quickly in at the mouth and through the narrows, slowly in the chambers
-      const pace = [0]; for (let s = -3.4; s < END - 21; s += 0.1) pace.push(pace[pace.length - 1] + (s < 2 ? 0.62 : 0.55 + 0.035 * along(s, 1)));
-      state.where = (t) => { const v = Math.max(0, Math.min(1, t)) * pace[pace.length - 1]; let a = 0, b = pace.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (pace[m] <= v) a = m; else b = m; } return -3.4 + 0.1 * (a + (v - pace[a]) / Math.max(1e-6, pace[b] - pace[a])); };
       [own.uRock.value, own.uRockN.value, own.uShapes.value] = await pics;
-      state.dancer = await dancer; if (state.dancer) own.uShade.value = state.dancer.texture;
+      state.dancer = await dancer; if (state.dancer) { own.uShade.value = state.dancer.texture; }
+      fetch(at("score.bin")).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) state.score = new Uint8Array(b); }).catch(() => {}); // Age of Innocence's notes (analysis/score.mjs)
       const uniforms = { ...U, ...own };
       const side = Math.min(window.screen.width, window.screen.height) < 600 ? 2048 : 3072;
-      const rt = new THREE.WebGLRenderTarget(side, side, { count: 3, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
-      [own.uBig.value, own.uFull.value, own.uWho.value] = rt.textures;
-      const flat = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), one = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U }, depthTest: false, vertexShader: "out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: `#define FRAG\n${PRELUDE.replace("varying vec2 vUv;", "in vec2 vUv;")}${GLSL}${GREAT_FS}` });
+      const rts = [], sheet = () => new THREE.WebGLRenderTarget(side, side, { count: 3, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
+      const flat = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), one = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uVar: { value: 0 } }, depthTest: false, vertexShader: "out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: `#define FRAG\n${PRELUDE.replace("varying vec2 vUv;", "in vec2 vUv;")}${GLSL}${GREAT_FS}` });
       const card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), one); card.frustumCulled = false; flat.add(card);
-      state.strip = 0;
-      state.bake = (renderer) => { // a strip a frame, long before it is needed
-        const n = 12, auto = renderer.autoClear; renderer.autoClear = false; rt.scissorTest = true; rt.scissor.set(0, Math.floor((state.strip * side) / n), side, Math.ceil(side / n));
-        for (const x of rt.textures) x.generateMipmaps = state.strip === n - 1;
-        renderer.setRenderTarget(rt); renderer.render(flat, cam); renderer.autoClear = auto; state.strip += 1;
-        if (state.strip === n) { state.bake = null; one.dispose(); }
+      state.have = [-1, -1]; // which drawing each of the two sheets holds: one on the walls, one to come
+      let job = null;
+      state.bake = (renderer, cur, next) => { // a strip a frame, long before it is needed
+        const want = [cur, next].find((v) => v !== null && state.have[v % 2] !== v);
+        if (want !== undefined && (!job || job.v !== want)) { job = { v: want, strip: 0 }; state.have[want % 2] = -1; }
+        if (job) {
+          const rt = (rts[job.v % 2] ||= sheet()), n = 12, auto = renderer.autoClear; renderer.autoClear = false; rt.scissorTest = true; rt.scissor.set(0, Math.floor((job.strip * side) / n), side, Math.ceil(side / n)); one.uniforms.uVar.value = job.v;
+          for (const x of rt.textures) x.generateMipmaps = job.strip === n - 1;
+          renderer.setRenderTarget(rt); renderer.render(flat, cam); renderer.autoClear = auto; job.strip += 1;
+          if (job.strip === n) { state.have[job.v % 2] = job.v; job = null; }
+        }
+        const a = rts[cur % 2], b = rts[1 - (cur % 2)];
+        if (a) [own.uBig.value, own.uFull.value, own.uWho.value] = a.textures;
+        if (b) [, own.uFull2.value, own.uWho2.value] = b.textures; else if (a) [, own.uFull2.value, own.uWho2.value] = a.textures;
+        return state.have[cur % 2] === cur;
       };
       const pass = (vs, fs) => ({ uniforms, vertexShader: `${HEAD}${GLSL}${CLIP}${vs}`, fragmentShader: `#define FRAG\n${HEAD}${GLSL}${fs}` });
-      const mesh = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; scene.add(m); };
+      const mesh = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m; };
       const rockMat = new THREE.ShaderMaterial({ ...pass("attribute vec4 aI; attribute vec2 aM; varying vec3 vP, vN; varying vec4 vI; varying vec2 vM; void main() { vM = aM; vP = position; vN = normal; vI = aI; gl_Position = clip(position); }", WALL_FS), side: THREE.DoubleSide });
-      mesh(wall, rockMat, 1);
-      mesh(beams, new THREE.ShaderMaterial({ ...pass("attribute vec4 aC; varying vec3 vP; varying vec4 vC; void main() { vP = position; vC = aC; gl_Position = clip(position); }", `varying vec3 vP; varying vec4 vC; void main() {
-        float d = length(vP - uEye), t = vC.x, wisp = 0.35 + 0.9 * noise2(vec2(t * 9.0 + vC.z * 7.0 + vC.w * 3.0, vP.y * 0.07 + uTime * 0.03)) * (0.5 + noise2(vec2(t * 34.0 + vC.z, vP.y * 0.11 - uTime * 0.05)));
-        float a = smoothstep(0.0, 0.22, t) * smoothstep(1.0, 0.78, t) * wisp * smoothstep(1.2, 6.0, d) * exp(-d / 70.0) * smoothstep(${(FLOOR - 0.1).toFixed(2)}, ${(FLOOR + 1.6).toFixed(2)}, vP.y);
-        gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a * uShaft * 0.115 * (1.0 - 0.18 * vC.w * vC.w), 1.0); }`), side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 3);
+      mesh(rock_(hall), rockMat, 1);
       mesh(draw, new THREE.ShaderMaterial({ ...pass("attribute vec4 aI, aA; attribute vec2 aQ; attribute vec3 aB; varying vec3 vP, vN; varying vec4 vI; varying vec2 vQ; flat varying vec4 vA; flat varying vec3 vB; void main() { vP = position; vN = normal; vI = aI; vQ = aQ; vA = aA; vB = aB; gl_Position = clip(position + normalize(uEye - position) * (0.05 + 0.035 * length(uEye - position))); }", DRAW_FS), side: THREE.DoubleSide, transparent: true, depthWrite: false }), 2);
-      state.near = (s) => { const a = Math.floor(ringOf(s - 24)), b = Math.ceil(ringOf(s + 85)); wall.setDrawRange(a * NU * 6, (b - a) * NU * 6); };
       state.ready = true;
     })().catch((e) => console.error("cave", e));
   },
-  frame(_, U, L, sec, state, renderer) {
-    const own = state.own, live = U.uLive.value, prog = U.uProg.value, ear = own.uEar.value;
+  frame(mine, U, L, sec, state, renderer) {
+    const own = state.own, live = U.uLive.value, second = U.uTrack.value === 5, prog = U.uProg.value + (second ? 1 : 0), ear = own.uEar.value;
     if (!own || !state.ready) return;
-    if (state.bake) state.bake(renderer);
+    mine.uOpen.value = 1;
     const four = own.uFour.value; for (let k = 0; k < 4; k += 1) four.setComponent(k, (ear0(own, k) + ear0(own, k + 4) + ear0(own, k + 8)) / 3);
     for (let b = 0; b < 24; b += 1) { // each channel against its own last few seconds
       const v = spectrum.values[b] || 0, k = Math.min(1, sec / 3.5);
@@ -405,44 +414,55 @@ export default {
     if (L.beat && live > 0.5) { state.next = ((state.next ?? -1) + 1) % 4; w[state.next] = 0; }
     // the dance, on a beat clock that never jumps
     const beatLen = Math.max(0.25, L.beatLen || 0.43), jump = state.last === undefined || Math.abs(prog - state.last) > 0.01; state.last = prog;
-    if (jump) { state.from = Math.round(prog * 660); state.prog = prog; }
+    if (jump) { state.from = Math.round(prog * 640); state.prog = prog; }
     if (state.b === undefined || Math.abs(U.uBeats.value - state.b) > 3) state.b = U.uBeats.value;
     state.b += (sec / beatLen) * live; state.b += (U.uBeats.value - state.b) * (1 - Math.exp(-sec * 5));
     state.prog += (prog - state.prog) * (1 - Math.exp(-sec * 1.5));
     const b = state.b + state.from, soft = (k, v, s) => (state[k] = (state[k] ?? v) + (v - (state[k] ?? v)) * (1 - Math.exp(-sec / s)));
-    const amp = soft("amp", live * (0.05 + 0.2 * U.uHeat.value) * (1 - 0.75 * U.uCalm.value) * U.uMotion.value, 1.4);
-    const hop = amp * Math.sin(Math.PI * b) ** 2 * (1 + 0.35 * Math.sin((Math.PI * b) / 4) ** 2), side = Math.sin(Math.PI * b), t = U.uTime.value;
-    // on through the cave: across the way a little, looking to one wall and then the other, wider in the wide places
-    const s = state.where(Math.min(1, state.prog / 0.97)), wide = along(s, 1), room = step01(3.4, 9, wide), in_ = step01(0, 9, s);
-    const right = Math.sin((b * TAU) / 90) * (0.14 * Math.min(wide, 4) + 2.4 * room) * in_ + amp * 0.75 * side, eye = own.uEye.value.set(...place(s + 0.35 * Math.sin((b * TAU) / 64) * in_, right, -0.04 + hop + 0.012 * Math.sin(t * 1.1)));
-    const turn = (0.10 + 0.85 * room * in_) * Math.sin((b * TAU) / 112 + 0.6) + 0.12 * Math.sin((b * TAU) / 43) * in_, yaw = heading(s + 2.5) - turn + amp * 0.35 * side;
-    const pitch = 0.03 + 0.06 * room + 0.06 * Math.sin((b * TAU) / 58) * in_ - amp * 0.22 * Math.cos(TAU * b);
+    const amp = soft("amp", live * (1 - step01(0.95, 0.985, state.prog)) * (0.05 + 0.2 * U.uHeat.value) * (1 - 0.75 * U.uCalm.value) * U.uMotion.value, 1.4);
+    const hop = amp * Math.sin(Math.PI * b) ** 2 * (1 + 0.35 * Math.sin((Math.PI * b) / 4) ** 2), side = Math.sin(Math.PI * b), t = (state.t = (state.t || 0) + sec * live);
+    // round and round the shaft of light, at its edge, turning all the while but lingering with it behind them; at the end up to a wall
+    const p = Math.min(1, state.prog), stage = second ? 1 : 0, last = step01(0.90, 0.985, p), in_ = step01(0.055, 0.13, p) * (1 - last), DIST = plan(WALL), ring = DIST - 7.6 + 2.7 * step01(1.60, 1.90, state.prog); // at the very end a little nearer
+    const phi = (TAU + WALL) * step01(0.04, 0.95, p), rho0 = 6.6 + 0.9 * Math.sin((b * TAU) / 150) * in_, rho = rho0 + (ring - rho0) * last;
+    const lap = 4 * TAU * step01(0.02, 1, Math.max(0, Math.min(1, (p - 0.085) / 0.79))), yaw = Math.PI - phi + lap - 0.80 * Math.sin(lap) + (0.16 * Math.sin((b * TAU) / 64 + 0.6) + 0.08 * Math.sin((b * TAU) / 43)) * in_ + amp * 0.35 * side;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), over = 0.7 * Math.sin((b * TAU) / 90) * in_ + amp * 0.75 * side, spot = around(phi, rho, 0), eye = own.uEye.value.set(spot[0] - fz * over, -0.04 + hop, spot[2] + fx * over);
+    const pitch = 0.10 + 0.05 * (1 - in_) + 0.09 * Math.sin((b * TAU) / 58) * in_ - amp * 0.22 * Math.cos(TAU * b);
     state.e.set(pitch, yaw + Math.PI, -amp * 0.22 * side);
     own.uCam.value.setFromMatrix4(state.m.makeRotationFromEuler(state.e));
-    // the fire nobody sees: behind them, low, to one side, so the shadow dances where they look
-    const flick = 0.5 + 0.22 * Math.sin(t * 5.3 + Math.sin(t * 2.1) * 2) + 0.16 * Math.sin(t * 8.9 + 1.3) + 0.12 * Math.sin(t * 3.1), off = turn * 0.95 + 0.34 * Math.sin((b * TAU) / 90 + 1);
-    const REACH = 2.7 + 1.7 * room, back = s - REACH * Math.cos(off), over = right - REACH * Math.sin(off), lim = 0.72 * (back < 0 ? 5 : along(back, 1)), f = place(back, Math.max(-lim, Math.min(lim, over)), FLOOR + 1.0 - 0.45 * room);
-    own.uFire.value.set(f[0] + 0.02 * (flick - 0.5), f[1] + 0.03 * Math.sin(t * 6.1), f[2] + 0.02 * Math.sin(t * 7.3));
-    const big = soft("big", Math.max(3.2, 0.5 * wide + 0.5 * along(s + 7, 1)), 1.2); own.uWide.value = big;
-    own.uShaft.value = (0.75 + 0.35 * U.uPad.value + 0.25 * own.uFour.value.z) * (0.55 + 0.45 * live);
-    CRACKS.map((c, k) => [Math.abs(c[0] - s - 6), k]).sort((x, y) => x[0] - y[0]).slice(0, LIT).forEach(([far, k], i) => { const c = CRACKS[k], [x, , z] = place(c[0], c[1], 0), a = heading(c[0]) + c[3]; own.uCrackA.value[i].set(x, z, Math.sin(a), Math.cos(a)); own.uCrackB.value[i].set(c[2], c[4], c[0], step01(75, 50, far)); });
-    own.uFlame.value = (0.80 + 0.1 * flick + soft("warm", 0.22 * U.uBass.value * live, 0.25)) * 1.5 * (Math.max(2.6, 0.42 * big * big) + 0.62 * big * big);
-    own.uFireCol.value.set(1, 0.78 - 0.15 * step01(-2, 6, s), 0.52 - 0.20 * step01(-2, 6, s)); // the evening sun, then the fire
+    // the one light: the pool under the opening. The shaft, the pool and what the pool throws on the walls rise, swell and answer the kick as one,
+    // and the shadow is thrown from there and nowhere else. It comes up slowly out of the dark
+    const dawn = step01(-0.03, 0.105, p), hit = Math.exp(-(L.sinceKick ?? 9) / 0.15) * live, glow = (0.86 + (0.16 * U.uPad.value + 0.16 * own.uFour.value.z) * live + soft("warm", 0.12 * U.uBass.value * live, 0.25) + 0.13 * soft("hit", hit, 0.03)) * (0.8 + 0.2 * live) * (0.05 + 0.95 * dawn);
+    own.uFire.value.set(0, LAMP, CZ); own.uReveal.value = step01(0.0, 0.095, p); own.uDust.value = t; own.uFlow.value = b;
+    own.uShaft.value = glow * (1 - 0.4 * last); own.uFlame.value = glow * 1.06 * 26 * 26 * (1 + 0.45 * last);
+    own.uStage.value = last;
+    own.uFireCol.value.set(1, 0.67, 0.37); // as warm as the rock it comes back from
     if (state.dancer) {
-      const since = L.sinceKick == null ? 9 : L.sinceKick;
-      state.dancer.update(b, eye, heading(s + 0.8) - turn * 0.6, FLOOR, hop - 0.02, Math.exp(-since / 0.16) * live, soft("heat", U.uHeat.value * live, 2), sec, soft("still", 1 - live, 0.7));
-      state.dancer.render(renderer, own.uFire.value, eye, FLOOR); own.uShadeAt.value.copy(state.dancer.matrix); own.uShadeK.value.set(state.dancer.near, state.dancer.wide);
+      // the score, read a little ahead: a move begins before its note, is at its height on it, and dies away after; so nothing snaps, and nothing is late
+      const hits = (state.hits ||= new Float32Array(24)), wave = (x) => (x < 0 ? (x < -0.16 ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * x) / 0.16)) : (1 + x / 0.13) * Math.exp(-x / 0.13)), stepOn = Math.max(wave(L.sinceKick ?? 9), wave(-(L.toKick ?? 9))) * live;
+      state.dancer.update(b, eye, yaw, FLOOR, hop - 0.02, stepOn, soft("heat", U.uHeat.value * live, 2), sec, soft("still", Math.max(1 - live, step01(0.965, 0.99, state.prog)), 0.7));
+      if (second && state.score && L.now !== undefined) {
+        const S = state.score, N = S.length >> 2, now = L.now - 1091 + 0.014, when = (i) => (S[i * 4] + S[i * 4 + 1] * 256) / 250;
+        let lo = 0, hi = N; while (lo < hi) { const m = (lo + hi) >> 1; if (when(m) < now - 0.9) lo = m + 1; else hi = m; }
+        hits.fill(0);
+        for (; lo < N && when(lo) < now + 0.16; lo += 1) { const c = S[lo * 4 + 2], v = Math.min(1, 1.25 * (S[lo * 4 + 3] / 255) ** 1.5) * wave(now - when(lo)) * live; if (v > hits[c]) hits[c] = v; }
+      } else if (second) for (let k = 0; k < 24; k += 1) hits[k] = ear[k] * 0.7 * live;
+      const way = (state.way ||= own.uFire.value.clone()).set(fx, 0, fz), q = state.prog - 1;
+      if (q > 0) state.dancer.gather(q, b, own.uFire.value, yaw, DIST, FLOOR, stepOn, hits, 0.4 + 0.6 * U.uHeat.value * live, sec); else { state.dancer.alone(); own.uCutOn.value = 0; }
+      if (q > 0) { own.uCutOn.value = state.dancer.settle(renderer, q, own.uFire.value, yaw, DIST, FLOOR, hits, jump, sec) ? 1 : 0; if (own.uCutOn.value) { own.uCut.value = state.dancer.cut; own.uCutAt.value.copy(state.dancer.cutAt); state.dancer.figs.forEach((f, i) => own.uFig.value[i].copy(f)); } }
+      state.dancer.render(renderer, own.uFire.value, eye, FLOOR, last, way, DIST / 19.5); own.uShadeAt.value.copy(state.dancer.matrix); own.uShadeK.value.set(state.dancer.near, state.dancer.wide);
     }
-    state.near(s);
-    // the paintings: what has been passed is there, and half of what is to come; the rest is painted as they get to it, one every two beats
-    const paint = own.uPaint.value;
-    if (jump) state.spots.forEach((d, id) => { paint[id] = d.s < s + 6 || rnd(id, 13) < 0.45 ? 1 : 0; state.due = b; });
-    else if (live > 0.5 && b > state.due) {
-      const id = state.spots.findIndex((d, k) => paint[k] === 0 && d.s < s + 24);
-      if (id >= 0) { paint[id] = 1e-4; state.due = b + 2; }
-    }
-    for (let id = 0; id < DRAWINGS; id += 1) if (paint[id] > 0 && paint[id] < 1) paint[id] = Math.min(1, paint[id] + (sec / (beatLen * 6)) * live);
-    own.uWhole.value = step01(0.52, 0.985, prog);
+    // the paintings: each place moves on to its next while they look elsewhere; what is not finished then is painted before their eyes
+    const paint = own.uPaint.value, clear = own.uClear.value = step01(0.86, 0.985, p);
+    state.spots.forEach((d, n) => {
+      const goal = Math.max(0, Math.min(GENS - 1, Math.floor((p - 0.05 + 0.05 * (rnd(n, 3) - 0.5)) / 0.095))), vx = d.p[0] - eye.x, vz = d.p[2] - eye.z, seen = (vx * fx + vz * fz) / Math.hypot(vx, vz) > 0.42;
+      if (jump || d.gen < 0 || (goal > d.gen && !seen)) { for (let g = 0; g < GENS; g += 1) paint[n * GENS + g] = 0; const ready_ = jump || rnd(n * 7 + goal, 13) < 0.5; paint[n * GENS + goal] = ready_ ? 1 : 1e-4; d.gen = goal; }
+      const id = n * GENS + d.gen; if (paint[id] > 0 && paint[id] < 1 && seen && !d.near) paint[id] = Math.min(1, paint[id] + (sec / (beatLen * 12)) * live);
+      if (d.near) paint[id] = 1 - clear;
+    });
+    // the great drawings: the first covers everything by the middle, turns into the second, and that into the third; a step of it on each beat
+    const beatly = p + (1 - Math.exp(-5 * (b - Math.floor(b))) - (b - Math.floor(b))) / 640, cur = p < 0.72 ? 0 : p < 0.875 ? 1 : 2, next = cur === 0 && p > 0.3 ? 1 : cur === 1 ? 2 : null, ready = state.bake(renderer, cur, next);
+    own.uWhole.value = ready ? step01(0.18, 0.50, p) : 0;
+    own.uTurn.value = next === null || state.have[next % 2] !== next ? 0 : cur === 0 ? Math.max(0, Math.min(1, (beatly - 0.535) / 0.18)) : Math.max(0, Math.min(1, (beatly - 0.735) / 0.13));
   },
-  fs: /* glsl */ `vec3 scene(vec2 p) { return vec3(0.012, 0.007, 0.004); }`,
+  fs: /* glsl */ `uniform float uOpen; vec3 scene(vec2 p) { return vec3(1.0, 0.95, 0.84) * uOpen; }`,
 };

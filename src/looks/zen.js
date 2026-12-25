@@ -13,6 +13,7 @@
 // swelling as it nears it, its path growing long, and sets into the sea as the track ends. It never rises
 // out of the sea: if Zen plays on, the scene dips to black and comes back with the moon high. Before the track is
 // over we have gone down into the sea after it: twenty seconds of falling through the dark toward a far red light.
+import { createEmberV2 } from "./ember-v2.js";
 import { threeStage, createBeat, freeScene } from "../gfx/three-stage.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
@@ -255,7 +256,7 @@ vec3 yaw(vec3 d) { float c = cos(uYaw), s = sin(uYaw); return vec3(c * d.x + s *
 vec2 toSky(vec3 d) { return vec2(d.x / d.z * FOC, d.y / d.z * FOC); }
 
 // under the sea at night: the surface's last shimmer over us, then only the dark, specks drifting up past us, and
-// far below a red disc with a dark X turning in it, the one One Love opens on
+// far below the red dome with a dark X turning in it that One Love opens on
 vec3 under(vec2 p) {
   vec2 c0 = vec2(0.0, uDiscY), d = p - c0;
   float r = length(d) + 1e-4, a = atan(d.y, d.x), lr = log(r), day = 1.0 - uDeep;
@@ -275,13 +276,10 @@ vec3 under(vec2 p) {
     float e = length(fract(q) - at), big = 0.012 + 0.022 * h21(id + 4.4);
     c += vec3(0.42, 0.46, 0.62) * step(0.72, h21(id)) * smoothstep(big, big * 0.25, e) * smoothstep(0.0, 0.3, k) * smoothstep(1.0, 0.75, k) * (0.10 + 0.30 * day);
   }
-  // the disc and its light in the water
-  float q = r / uDiscR, px = 2.0 / uRes.y, edge = smoothstep(1.0 + px / uDiscR, 1.0 - px / uDiscR, q);
-  float arm = (1.0 - smoothstep(0.18, 0.55, abs(sin(2.0 * (atan(d.y, d.x) + uDiscTurn - 1.4 * q) + 0.785)))) * smoothstep(0.1, 0.3, q) * (1.0 - smoothstep(0.7, 0.95, q)); // as in ember-v2.js
-  vec3 face = mix(vec3(1.0, 0.33, 0.24), vec3(1.0, 0.11, 0.07), smoothstep(0.0, 0.8, q)) * (0.80 + 0.20 * sqrt(max(0.0, 1.0 - q * q)));
-  face = mix(face, vec3(0.42, 0.09, 0.26), 0.72 * arm);
-  c += (vec3(0.75, 0.07, 0.10) * exp(-max(0.0, q - 1.0) * 2.8) * 0.28 + vec3(0.13, 0.05, 0.42) * exp(-max(0.0, q - 1.0) * 0.85) * 0.75) * uDiscLit * (0.85 + 0.3 * m);
-  return mix(c, face * mix(0.5, 1.0, uDiscLit), edge * smoothstep(0.0, 0.25, uDiscLit));
+  // the light of the dome below, in the water round it (the dome itself is One Love's own field, drawn over this: see frame)
+  float q = r / uDiscR;
+  c += (vec3(0.75, 0.07, 0.10) * exp(-max(0.0, q - 1.0) * 2.8) * 0.16 + vec3(0.13, 0.05, 0.42) * exp(-max(0.0, q - 1.0) * 0.85) * 0.60) * uDiscLit * (0.85 + 0.3 * m) * smoothstep(0.24, 0.10, uDiscR);
+  return c;
 }
 void main() {
   if (uLine > 1.6) { vec3 w = under(((vUv - 0.5) * 2.0) * vec2(uRes.x / uRes.y, 1.0)) * uGlow * uFade; w = max(vec3(0.0), mix(vec3(dot(w, vec3(0.3, 0.55, 0.15))), w, uSat)); gl_FragColor = vec4(w + (h21(gl_FragCoord.xy + fract(uT) * 91.0) - 0.5) / 255.0, 1.0); return; }
@@ -381,6 +379,7 @@ export function createZen(app) {
   let dropS = 0;
   let afterY = MOON[1]; // where the moon was when the clip ended (below the sea after the set)
   let afterT = 999;
+  let below = null; // One Love's field, seen from the sea above it
   const sm = {};
   const ease = (k, v, rate, sec) => (sm[k] = sm[k] == null ? v : sm[k] + (v - sm[k]) * Math.min(1, sec * rate));
 
@@ -406,6 +405,7 @@ export function createZen(app) {
   });
 
   function resize() {
+    if (below) below.resize();
     if (!st || !world) return;
     st.size(app.view);
   }
@@ -507,7 +507,7 @@ export function createZen(app) {
     U.uDiscY.value = -0.02 - 0.5 * (1 - smooth((dive - 4) / 9));
     U.uDiscLit.value = smooth((dive - 5) / 11) * (0.85 + 0.3 * Math.max(0, beat.thump) * live);
     U.uDiscTurn.value += sec * (0.35 + 0.7 * Math.max(0, beat.thump) * live);
-    app.dive = dive > DIVE - 1.5 ? { at: performance.now(), turn: U.uDiscTurn.value } : null;
+    app.dive = dive > DIVE - 1.5;
     // how high it stands (0 at the sea, 1 at its place): low down it is larger and warmer
     const h = Math.max(0, Math.min(1, (y - low0) / (MOON[1] - low0)));
     const r = MOON_R * (1.5 - 0.5 * h); // and we have come nearer
@@ -536,6 +536,11 @@ export function createZen(app) {
     U.uZoom.value = Math.max(0.94, Math.min(1.08, 1 + 0.35 * (zoomV - 1))); // a breath only: the moon keeps its place
     U.uFade.value = fade * from;
     st.renderer.render(world.scene, world.camera);
+    // One Love's own dome, the very one it opens on: made as the dive begins, drawn from here on, and handed over
+    if (dive > 0.5) {
+      if (!below) { app.below = true; below = createEmberV2(app); app.below = false; below.track(app.tracks.current + 1, true); }
+      if (under > 0.999) below.frame(L, { near: way, low: U.uDiscY.value + 0.02, lit: smooth((dive - 5) / 6) });
+    } else if (below && dive === 0) { below.dispose(true); below = null; }
   }
 
   return {
@@ -551,6 +556,10 @@ export function createZen(app) {
     },
     dispose() {
       alive = false;
+      if (below) { // to One Love if that is what comes now; else let go
+        const e = below; below = null;
+        if (app.dive) { app.diving = e; setTimeout(() => { if (app.diving === e) { app.diving = null; e.dispose(true); } }, 1500); } else e.dispose(true);
+      }
       if (st && !app.dive) st.show(false); // out of the dive the last picture stays until One Love's first
       if (world) {
         world.U.uCoast.value.dispose();

@@ -31,100 +31,110 @@ const rnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; 
 const story = (T) => 1 - (1 - T) ** 2.32; // the ball begins to draw out on the first drop
 
 // the sleeve's colours
-const OX = [0.31, 0.085, 0.055], PLUM = [0.36, 0.14, 0.24], CRIM = [0.6, 0.14, 0.22], RUST = [0.66, 0.29, 0.09], AMBER = [0.8, 0.56, 0.14];
-const OLIV = [0.36, 0.35, 0.17], MOSS = [0.38, 0.5, 0.15], SAGE = [0.56, 0.565, 0.45], PERI = [0.42, 0.5, 0.64], BONE = [0.76, 0.72, 0.6], SILV = [0.8, 0.83, 0.77], DARK = [0.05, 0.025, 0.02];
+const OX = [0.31, 0.085, 0.055], PLUM = [0.33, 0.17, 0.19], CRIM = [0.47, 0.2, 0.18], RUST = [0.55, 0.31, 0.14], AMBER = [0.7, 0.54, 0.24];
+const OLIV = [0.36, 0.35, 0.17], MOSS = [0.4, 0.44, 0.2], SAGE = [0.56, 0.565, 0.45], PERI = [0.42, 0.5, 0.64], BONE = [0.76, 0.72, 0.6], SILV = [0.8, 0.83, 0.77], DARK = [0.05, 0.025, 0.02];
 const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const ramp = (list, f) => { const g = clamp(f) * (list.length - 1), k = Math.min(list.length - 2, Math.floor(g)); return mix(list[k], list[k + 1], g - k); };
 
+const WING = [0.125, 0.33, 0.225]; // where each pair of wings stands
 // the creature, seen from above: each cell's place on it. u runs along the spine (0 the brow, 1 the tail's
 // end), x across it, z toward us, all in screen units; ahead is how far before the brow it lies. nx, nz: the
 // way its skin faces. Cells with a from grow out of the body itself, over the part of the track from..from+over
-const LONG = 2.3;
-const girth = (u) => (0.032 + 0.034 * smooth(0.03, 0.28, u)) * (1 - 0.93 * smooth(0.36, 1, u)) + 0.004;
-const headWide = (f) => 0.044 + 0.02 * smooth(0, 0.2, f) - 0.026 * smooth(0.28, 0.62, f) + 0.009 * smooth(0.66, 0.86, f) - 0.03 * smooth(0.88, 1, f);
+const LONG = 1.95;
+const line = (list, x) => { let i = 1; while (i < list.length - 1 && x > list[i][0]) i += 1; const [a, p] = list[i - 1], [b, q] = list[i]; return p + (q - p) * smooth(a, b, x); };
+const GIRTH = Float32Array.from({ length: 513 }, (_, i) => line([[0, 0.05], [0.05, 0.053], [0.19, 0.092], [0.3, 0.084], [0.385, 0.056], [0.46, 0.044], [0.7, 0.021], [1, 0.003]], i / 512)); // neck, belly, hips, and a long whip of a tail
+const girth = (u) => GIRTH[Math.round(clamp(u) * 512)];
+const headWide = (f) => line([[0, 0.052], [0.2, 0.082], [0.42, 0.071], [0.62, 0.05], [0.86, 0.034], [1, 0.013]], f); // broad at the jaw, blunt at the snout
+// its legs, in the order they come: where along it, fore or hind, how long; then hands on long arms
+const LEGS = [[0.085, 0, 1, 0.3], [0.372, 1, 1.12, 0.32], [0.235, 0, 0.92, 0.5], [0.305, 1, 0.96, 0.6], [0.16, 0, 0.9, 0.7], [0.44, 1, 0.86, 0.79]];
 function anatomy() {
   const out = [];
   const add = (o) => out.push({ u: 0, x: 0, z: 0, ahead: 0, r: 0.02, long: 1, turn: 0, ink: BONE, kind: 0, part: 0, k: 0, nx: 0, from: 0, over: 0.1, shine: 0.3, ...o });
   // the body: rings of scales, each ring set between those of the last; a saddle of diamonds down the back
-  const RINGS = 112, ROUND = 9, skin = [];
+  const RINGS = 118, ROUND = 12, skin = [];
   for (let j = 0; j < RINGS; j += 1) for (let i = 0; i < ROUND; i += 1) {
-    const u = 0.012 + 0.975 * (j / RINGS) ** 1.05, a = ((i + (j % 2) * 0.5) / ROUND) * TAU, g = girth(u);
-    const side = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / Math.PI * 2, saw = Math.abs(((u * 13) % 1) * 2 - 1); // side: 0 the ridge, 1 the flank
-    const inside = 0.75 * saw - side; // within a diamond?
-    let ink = ramp([OLIV, OLIV, SAGE, SAGE, BONE], side * 0.85 + 0.15 * rnd(j * 9 + i, 3));
-    if (inside > 0.12) ink = mix(OX, PLUM, rnd(j * 9 + i, 5) * 0.8); else if (inside > -0.06) ink = mix(RUST, AMBER, 0.6);
-    skin.push({ u, x: Math.sin(a) * g, z: Math.cos(a) * g, nx: Math.sin(a), r: Math.max(0.0085, g * 0.43), ink, part: 0, long: 1.18 + 0.5 * smooth(0.6, 0.9, u), kind: -1, shine: 0.75, key: (skin.length * 0.61803) % 1 });
+    const u = 0.008 + 0.98 * (j / RINGS) ** 1.12, a = ((i + (j % 2) * 0.5) / ROUND - 0.5) * 1.42 * Math.PI, g = girth(u); // the back and flanks: the belly is never seen
+    const side = Math.abs(a) / Math.PI * 2; // 0 the ridge, 1 the flank
+    // its marking: bands across the back, and down each flank a row of eyes, pale in a dark ring, as an ocellated lizard has
+    const band = Math.sin(u * 82 + 0.9 * Math.sin(side * 3.2)), row = u * 21, near = Math.hypot((row - Math.round(row)) / 21 * LONG, (side - 0.74) * g * 1.45) / (0.018 + 0.18 * g);
+    let ink = ramp([OLIV, OLIV, SAGE, SAGE, BONE], side * 0.8 + 0.22 * rnd(j * 12 + i, 3));
+    if (side < 0.5 && band > 0.25) ink = mix(OX, PLUM, rnd(j * 12 + i, 5) * 0.7); else if (side < 0.56 && band > -0.05) ink = mix(RUST, AMBER, 0.55);
+    if (u < 0.62) { if (near < 0.5) ink = mix(PERI, BONE, 0.45); else if (near < 1.05) ink = mix(OX, DARK, 0.25); }
+    skin.push({ u, x: Math.sin(a) * g, z: Math.cos(a) * g, nx: Math.sin(a), r: Math.max(0.0068, g * 0.3), ink, part: 0, long: 1.15 + 0.6 * smooth(0.6, 0.9, u), kind: -1, shine: 0.7, key: (skin.length * 0.61803) % 1 });
   }
   skin.sort((a, b) => a.key - b.key).forEach(add); // the first-born are spread along the whole of it, the late comers fill in between
-  // the head: small scales over a brow, a narrowing face and flared nostrils
-  const HEAD = 0.2;
-  for (let j = 0; j < 19; j += 1) {
-    const f = (j + 0.3) / 19, wide = Math.max(0.008, headWide(f)), n = Math.max(1, Math.round((wide * 2) / 0.0145)) + (j % 2);
+  // the head: large plates over the crown, small scales round them, a jaw edged with lip scales
+  const HEAD = 0.235;
+  for (let j = 0; j < 23; j += 1) {
+    const f = (j + 0.3) / 23, wide = Math.max(0.01, headWide(f)), n = Math.max(2, Math.round((wide * 2) / 0.0148)) + (j % 2);
     for (let i = 0; i < n; i += 1) {
-      const v = n > 1 ? (i / (n - 1)) * 2 - 1 : 0, dome = Math.sqrt(1 - 0.85 * v * v);
-      add({ ahead: f * HEAD - 0.012, x: v * wide * 0.94, z: 0.075 + 0.03 * dome * (1 - 0.35 * f), nx: v * 0.85, r: 0.0128 - 0.0035 * f, long: 1.15, ink: Math.abs(v) < 0.24 ? mix(OX, PLUM, 0.2 + 0.6 * f) : ramp([OLIV, MOSS, SAGE, BONE], Math.abs(v) * 0.75 + 0.2 * f), kind: -1, part: 1, shine: 0.75 });
+      const v = (i / (n - 1)) * 2 - 1, dome = Math.sqrt(1 - 0.85 * v * v), mid = Math.abs(v) < 0.42 && f > 0.12;
+      add({ ahead: f * HEAD - 0.018, x: v * wide * 0.95, z: 0.1 + 0.03 * dome * (1 - 0.35 * f) - 0.0004 * j, nx: v * 0.85, r: (mid ? 0.0142 : 0.0112) - 0.0034 * f, long: 1.12, ink: mid ? ramp([PLUM, OX, RUST, OLIV], f + 0.15 * rnd(j * 9 + i, 3)) : ramp([OLIV, MOSS, SAGE, BONE], Math.abs(v) * 0.7 + 0.2 * f), kind: -1, part: 1, shine: 0.7 });
     }
   }
   for (const s of [-1, 1]) {
-    add({ ahead: 0.052, x: s * 0.041, z: 0.125, r: 0.0155, kind: 2, part: 2, turn: s * 0.35, ink: AMBER }); // the eyes
-    for (let i = 0; i < 6; i += 1) { const f = i / 5; add({ ahead: 0.078 - 0.058 * f, x: s * (0.03 + 0.014 * Math.sin(f * 2.6) + 0.022 * f), z: 0.128 + 0.002 * f, r: 0.0085 + 0.002 * f, long: 2.1, turn: Math.PI - s * (0.25 + 0.5 * f), ink: mix(BONE, AMBER, f * 0.6), part: 3, kind: 1, from: 0.27 + 0.02 * f, over: 0.07 }); } // brows
-    add({ ahead: 0.176, x: s * 0.016, z: 0.128, r: 0.0058, long: 1.5, turn: s * 0.6, ink: DARK, part: 3, shine: 0.9, from: 0.27, over: 0.06 }); // nostrils
-    for (let i = 0; i < 9; i += 1) { const f = i / 8; add({ ahead: 0.075 + 0.108 * f, x: s * (headWide(0.42 + 0.53 * f) + 0.002), z: 0.066, r: 0.0046 + 0.0022 * (i % 3 === 0), long: 2.6, turn: s * (1.25 - 0.8 * f), ink: mix(BONE, SILV, 0.5), part: 3, kind: 1, from: 0.47 + 0.01 * i, over: 0.06, shine: 0.9 }); } // teeth
-    // antlers: a long beam sweeping back, five tines branching from it, one after another
-    const beam = (f) => [-0.004 - 0.25 * f + 0.05 * f * f, 0.034 + 0.12 * Math.sin(f * 1.9) ** 1.2 + 0.012 * Math.sin(f * 7)];
-    for (let i = 0; i < 34; i += 1) { const f = i / 33, [a, x] = beam(f), [a2, x2] = beam(f + 0.02); add({ ahead: a, x: s * x, z: 0.132 + 0.01 * f, r: 0.0118 * (1 - 0.72 * f), ink: ramp([RUST, BONE, SILV], f * 1.1 + 0.1), part: 3, long: 1.25, turn: s * Math.atan2(x2 - x, a2 - a), from: 0.29 + 0.14 * f, over: 0.06, shine: 0.5 }); }
-    for (let n = 0; n < 5; n += 1) for (let i = 1; i < 11; i += 1) {
-      const f0 = 0.16 + n * 0.17, [a, x] = beam(f0), f = i / 10, len = 0.085 - 0.009 * n, dir = 0.75 + 0.25 * n + 0.5 * f;
-      add({ ahead: a + Math.cos(dir) * len * f, x: s * (x + Math.sin(dir) * len * f), z: 0.133 + 0.01 * f0, r: 0.0082 * (1 - 0.09 * n) * (1 - 0.78 * f), ink: ramp([BONE, SILV], f), part: 3, long: 1.3, turn: s * dir, from: 0.46 + 0.07 * n + 0.05 * f, over: 0.05, shine: 0.5 });
+    add({ ahead: 0.108, x: s * 0.054, z: 0.16, r: 0.0205, kind: 2, part: 2, turn: s * 0.32, ink: AMBER }); // the eyes, standing out at the sides
+    for (let i = 0; i < 15; i += 1) { const a = (i / 15) * TAU; add({ ahead: 0.108 + 0.0235 * Math.cos(a), x: s * (0.054 + 0.0225 * Math.sin(a)), z: 0.158, r: 0.0052, long: 1.5, turn: s * (a + 1.57), ink: i % 2 ? BONE : mix(OX, RUST, 0.3), part: 3, from: 0.27 + 0.003 * i, over: 0.05, shine: 0.6 }); } // each in its ring of beads
+    for (let i = 0; i < 8; i += 1) { const f = i / 7; add({ ahead: 0.15 - 0.105 * f, x: s * (0.029 + 0.024 * f), z: 0.151, r: 0.0088 + 0.0012 * Math.sin(f * 3), long: 1.7, turn: Math.PI - s * (0.1 + 0.35 * f), ink: mix(BONE, AMBER, f * 0.6), part: 3, kind: -1, from: 0.28 + 0.01 * f, over: 0.05 }); } // brows
+    add({ ahead: 0.2, x: s * 0.017, z: 0.152, r: 0.0056, long: 1.5, turn: s * 0.6, ink: DARK, part: 3, shine: 0.9, from: 0.27, over: 0.06 }); // nostrils
+    add({ ahead: 0.018, x: s * 0.068, z: 0.142, r: 0.0125, long: 1.35, turn: s * 0.3, ink: mix(OX, DARK, 0.5), part: 3, shine: 0.8, from: 0.29, over: 0.05 }); // the drum of its ear
+    for (let i = 0; i < 17; i += 1) { const f = i / 16; add({ ahead: 0.022 + 0.19 * f, x: s * (headWide(0.16 + 0.83 * f) + 0.0015), z: 0.09, r: 0.0082 - 0.0018 * f, long: 1.5, turn: Math.PI - s * (0.1 + 0.3 * f), ink: i % 3 ? mix(BONE, SAGE, 0.4) : mix(OX, RUST, 0.4), part: 3, kind: -1, from: 0.29 + 0.004 * i, over: 0.05, shine: 0.8 }); } // lips
+    // horns round the back of the head, short as a horned lizard's; more of them, and longer, as it goes on
+    for (let n = 0; n < 7; n += 1) for (let i = 0; i < 6; i += 1) {
+      const f = i / 5, dir = Math.PI - 0.12 - 0.27 * n, len = (0.052 - 0.004 * Math.abs(n - 3)) * (n % 2 ? 0.72 : 1), a0 = -0.016 + 0.0085 * n, x0 = 0.012 + 0.0115 * n;
+      add({ ahead: a0 + Math.cos(dir) * len * f, x: s * (x0 + Math.sin(dir) * len * f), z: 0.146 - 0.001 * n + 0.001 * i, r: 0.0098 * (1 - 0.8 * f), long: 1.35, turn: s * dir, ink: ramp([RUST, BONE, SILV], f), part: 3, from: (n % 2 ? 0.52 : 0.36) + 0.02 * n + 0.03 * f, over: 0.07, shine: 0.6 });
     }
-    // whiskers, streaming from the muzzle: two long, two short
-    for (let q = 0; q < 2; q += 1) for (let i = 0; i < 46; i += 1) add({ ahead: 0.165 - 0.03 * q, x: s * 0.02, z: 0.12, r: 0.0046 * (1 - 0.6 * (i / 46)) * (1 - 0.2 * q), ink: ramp([AMBER, BONE], i / 46), part: 4, k: (i + 1) / 46, q, side: s, long: 2.4, from: 0.31 + 0.1 * (i / 46) + 0.08 * q, over: 0.06 });
+    // its tongue, forked, tasting the water
+    for (let i = 0; i < 16; i += 1) add({ ahead: 0.21, x: 0, z: 0.088, r: 0.0042 * (1 - 0.35 * (i / 16)), long: 1.9, ink: ramp([CRIM, PLUM], i / 16), part: 4, k: (i + 1) / 16, side: s, from: 0.33 + 0.02 * (i / 16), over: 0.05, shine: 0.9 });
     // the frill: a fan of rays behind each cheek
-    for (let q = 0; q < 9; q += 1) for (let i = 0; i < 4; i += 1) { const f = (i + 0.5) / 4; add({ ahead: -0.006, z: 0.072 - 0.002 * q, r: 0.0098 * (1.1 - 0.35 * f), long: 4.2, ink: ramp([OX, CRIM, SAGE, SILV], f + 0.1 * (q % 2)), part: 10, k: f, q: q / 8, side: s, kind: 1, from: 0.42 + 0.012 * q + 0.05 * f, over: 0.08 }); }
-    // the mane: long cells round the neck, three rows
-    for (let i = 0; i < 48; i += 1) { const f = i / 48, row = i % 3; add({ u: 0.012 + 0.13 * f, x: s * (0.018 + 0.014 * row), z: 0.075 - 0.02 * row, r: 0.0088, long: 4.6 - 1.4 * f + 0.6 * row, turn: s * (0.3 + 0.3 * row), ink: ramp([RUST, AMBER, OLIV], (row + rnd(i, 6)) / 3), part: 5, k: f, side: s, kind: 1, from: 0.29 + 0.07 * f, over: 0.09 }); }
+    for (let w = 0; w < 2; w += 1) for (let q = 0; q < 12; q += 1) for (let i = 0; i < 5; i += 1) { const f = (i + 0.5) / 5; add({ ahead: -0.01 - 0.012 * w, z: 0.085 - 0.001 * q - 0.02 * w, r: 0.0118 * (1.1 - 0.22 * f), long: 2.9, ink: ramp(w ? [OX, PLUM, RUST, AMBER] : [OX, CRIM, SAGE, BONE], f + 0.1 * (q % 2)), part: 10, w, k: f, q: q / 11, side: s, kind: 1, from: (w ? 0.66 : 0.42) + 0.01 * q + 0.05 * f, over: 0.08 }); }
+    // spikes along the neck and flanks, as a bearded dragon has
+    for (let i = 0; i < 26; i += 1) { const f = i / 26; add({ u: 0.004 + 0.075 * f, x: s * (0.03 + 0.02 * (i % 2)), z: 0.08 - 0.02 * (i % 2), r: 0.0078, long: 2.7, turn: s * (0.45 + 0.35 * (i % 2)), ink: ramp([RUST, BONE, OLIV], rnd(i, 6)), part: 5, k: f, side: s, kind: 1, from: 0.33 + 0.07 * f, over: 0.09 }); }
     // the wings: long feathers fanned from the shoulder, each a chain of cells, coverts over their roots; a
     // second, smaller pair behind them later
-    for (let w = 0; w < 2; w += 1) {
-      const Q = w ? 11 : 15, inks = w ? [OLIV, MOSS, SAGE] : [OX, PLUM, RUST, AMBER], late = w ? 0.555 : 0.27;
-      for (let q = 0; q < Q; q += 1) for (let i = 0; i < 9; i += 1) { const f = (i + 0.5) / 9; add({ u: w ? 0.43 : 0.17, z: 0.012 + 0.0012 * (Q - q) - 0.01 * w, r: (w ? 0.0105 : 0.0135) * (1.15 - 0.4 * f) * (1 - 0.02 * q), long: 5.6 - 1.2 * f, ink: ramp(inks, f * 0.95 + 0.06 * (q % 2)), part: 6, w, k: f, q: q / (Q - 1), side: s, kind: 1, from: late + 0.05 * (q / Q) + 0.09 * f, over: 0.12, shine: 0.45 }); }
-      for (let q = 0; q < Q; q += 1) for (let i = 0; i < 3; i += 1) { const f = 0.1 + 0.13 * i; add({ u: w ? 0.43 : 0.17, z: 0.036 + 0.001 * (Q - q) - 0.004 * i - 0.01 * w, r: (w ? 0.0095 : 0.0125) * (1 - 0.12 * i), long: 2.7, ink: ramp(w ? [PLUM, OLIV, SAGE] : [OLIV, SAGE, MOSS], i / 2 + 0.1 * (q % 2)), part: 6, w, k: f, q: (q + 0.5) / Q, side: s, kind: 1, from: late + 0.08 + 0.05 * (q / Q), over: 0.1, shine: 0.6 }); }
+    for (let w = 0; w < 3; w += 1) {
+      const Q = [13, 11, 11][w], inks = [[OX, PLUM, RUST, AMBER], [OLIV, MOSS, SAGE], [PLUM, RUST, SAGE]][w], late = [0.43, 0.56, 0.72][w];
+      for (let q = 0; q < Q; q += 1) for (let i = 0; i < 9; i += 1) { const f = (i + 0.5) / 9; add({ u: WING[w], z: 0.012 + 0.0012 * (Q - q) - 0.01 * w, r: (w ? 0.0125 : 0.0155) * (1.15 - 0.35 * f) * (1 - 0.02 * q), long: 5.6 - 1.2 * f, ink: ramp(inks, f * 0.95 + 0.06 * (q % 2)), part: 6, w, k: f, q: q / (Q - 1), side: s, kind: 1, from: late + 0.05 * (q / Q) + 0.09 * f, over: 0.12, shine: 0.45 }); }
+      for (let q = 0; q < Q; q += 1) for (let i = 0; i < 3; i += 1) { const f = 0.1 + 0.13 * i; add({ u: WING[w], z: 0.036 + 0.001 * (Q - q) - 0.004 * i - 0.01 * w, r: (w ? 0.0095 : 0.0125) * (1 - 0.12 * i), long: 2.7, ink: ramp(w ? [PLUM, OLIV, SAGE] : [OLIV, SAGE, MOSS], i / 2 + 0.1 * (q % 2)), part: 6, w, k: f, q: (q + 0.5) / Q, side: s, kind: 1, from: late + 0.08 + 0.05 * (q / Q), over: 0.1, shine: 0.6 }); }
     }
-    // feathers along the flanks
-    for (let i = 0; i < 64; i += 1) { const f = i / 64, u = 0.25 + 0.7 * f; add({ u, x: s * girth(u) * 0.95, z: -0.012, r: 0.0074 * (1 - 0.45 * f), long: 4 - f, turn: s * 0.62, ink: ramp([MOSS, AMBER, OLIV], rnd(i, 4)), part: 5, k: 0.3 + 0.7 * f, side: s, kind: 1, from: 0.36 + 0.16 * f, over: 0.08 }); }
-    // legs, before and behind: thigh, shin, and a foot of four claws
-    for (let l = 0; l < 2; l += 1) {
-      const root = { u: l ? 0.55 : 0.235, part: 8, l, side: s, from: 0.4 + 0.07 * l };
-      for (let i = 0; i < 12; i += 1) { const f = i / 11; add({ ...root, z: -0.02, k: f, bone: 0, r: 0.026 * (1 - 0.52 * f ** 0.8), nx: s * 0.4, ink: ramp([OLIV, SAGE, OLIV], f), kind: -1, shine: 0.6 }); }
-      for (let i = 0; i < 11; i += 1) { const f = i / 10; add({ ...root, z: -0.024, k: f, bone: 1, r: 0.0125 * (1 - 0.35 * f), nx: s * 0.2, ink: ramp([OLIV, RUST, AMBER], f), kind: -1, shine: 0.6, from: root.from + 0.03 }); }
-      for (let t = 0; t < 4; t += 1) for (let i = 0; i < 5; i += 1) { const f = (i + 1) / 5; add({ ...root, z: -0.022, k: f, bone: 2, q: t - 1.5, r: i === 4 ? 0.0066 : 0.0072 * (1 - 0.1 * i), long: i === 4 ? 3 : 1.3, ink: i === 4 ? mix(BONE, SILV, 0.5) : ramp([RUST, AMBER], f), kind: i === 4 ? 1 : -1, shine: i === 4 ? 1 : 0.5, from: root.from + 0.06 }); }
-    }
+    // and the comb of points along each side
+    for (let i = 0; i < 70; i += 1) { const f = i / 70, u = 0.09 + 0.8 * f; add({ u, x: s * girth(u) * 0.93, z: -0.012, r: 0.0072 * (1 - 0.4 * f), long: 2.8 - 0.6 * f, turn: s * 0.62, ink: ramp([MOSS, AMBER, OLIV], rnd(i, 4)), part: 5, k: 0.3 + 0.7 * f, side: s, kind: 1, from: 0.36 + 0.16 * f, over: 0.08 }); }
+    // legs, sprawled: upper arm, forearm, and a foot of five long toes with claws; two pairs at first, six by the end
+    LEGS.forEach(([u, hind, size, from], l) => {
+      const root = { u, part: 8, l, hind, size, side: s, from };
+      for (let i = 0; i < 10; i += 1) for (let j = -1; j < 2; j += 1) { const f = i / 9, w = (hind ? 0.0215 : 0.018) * size * (1 - 0.42 * f); add({ ...root, z: -0.012 - 0.0012 * i + 0.006 * (1 - Math.abs(j)), k: f, bone: 0, x: j * w * 0.85, r: w * 0.62, long: 1.25, nx: s * 0.35 * j, ink: j === 0 && i % 3 === 0 ? mix(OX, PLUM, 0.4) : ramp([OLIV, SAGE, MOSS], f + 0.3 * rnd(i * 3 + j, 7)), kind: -1, shine: 0.6 }); }
+      for (let i = 0; i < 10; i += 1) for (let j = -1; j < 2; j += 1) { const f = i / 9, w = (hind ? 0.0132 : 0.0115) * size * (1 - 0.35 * f); add({ ...root, z: -0.026 - 0.0008 * i + 0.004 * (1 - Math.abs(j)), k: f, bone: 1, x: j * w * 0.85, r: w * 0.64, long: 1.3, nx: s * 0.35 * j, ink: j === 0 && i % 3 === 1 ? mix(OX, RUST, 0.4) : ramp([SAGE, OLIV, BONE], f * 0.7 + 0.3 * rnd(i * 3 + j, 8)), kind: -1, shine: 0.6, from: from + 0.025 }); }
+      for (let t = 0; t < 5; t += 1) for (let i = 0; i < 7; i += 1) { const f = (i + 1) / 7, tip = i === 6; add({ ...root, z: -0.03 - 0.0004 * i, k: f, bone: 2, q: t - 2, r: (tip ? 0.0046 : 0.0056 * (1 - 0.06 * i)) * size, long: tip ? 2.6 : 1.45, ink: tip ? DARK : ramp([OLIV, SAGE, BONE], f), kind: tip ? 1 : -1, shine: tip ? 1 : 0.5, from: from + 0.045 + 0.004 * i }); }
+    });
   }
   // the crest: flames of long cells down the ridge
   for (let i = 0; i < 90; i += 1) { const f = i / 90, u = 0.02 + 0.92 * f; add({ u, x: 0, z: girth(u) + 0.012, r: 0.0092 * (1 - 0.55 * f) * (0.8 + 0.35 * rnd(i, 2)), long: 3.6, ink: ramp([AMBER, RUST, OX], rnd(i, 5) * 0.6 + 0.4 * f), part: 9, k: f, side: i % 2 ? 1 : -1, kind: 1, from: 0.36 + 0.16 * f, over: 0.08, shine: 0.6 }); }
   // the tail: a great fan, opening late
-  for (let q = 0; q < 17; q += 1) for (let i = 0; i < 9; i += 1) { const f = (i + 0.5) / 9, on = q % 2 === 0; add({ u: 0.985, z: 0.004 - 0.0004 * Math.abs(q - 8), r: 0.0125 * (i ? 1.1 - 0.35 * f : 0.6), long: 5.2 - f, ink: ramp(on ? [PLUM, RUST, AMBER] : [OLIV, MOSS, SAGE], f), part: 7, k: f, q: q / 16 - 0.5, kind: 1, from: (on ? 0.32 : 0.6) + 0.1 * f + 0.05 * Math.abs(q / 16 - 0.5), over: 0.12, shine: 0.5 }); }
+  for (let q = 0; q < 17; q += 1) for (let i = 0; i < 9; i += 1) { const f = (i + 0.5) / 9, on = q % 2 === 0; add({ u: 0.985, z: 0.004 - 0.0004 * Math.abs(q - 8), r: 0.0125 * (i ? 1.1 - 0.35 * f : 0.6), long: 5.2 - f, ink: ramp(on ? [PLUM, RUST, AMBER] : [OLIV, MOSS, SAGE], f), part: 7, k: f, q: q / 16 - 0.5, kind: 1, from: (on ? 0.52 : 0.68) + 0.1 * f + 0.05 * Math.abs(q / 16 - 0.5), over: 0.12, shine: 0.5 }); }
   // the third eye, on the brow
-  add({ ahead: 0.034, x: 0, z: 0.15, r: 0.0135, kind: 2, part: 2, turn: 0, ink: PERI, from: 0.7, over: 0.08, third: 1 });
+  add({ ahead: 0.052, x: 0, z: 0.165, r: 0.0145, kind: 2, part: 2, turn: 0, ink: PERI, from: 0.7, over: 0.08, third: 1 });
   // and the pearl it carries before it: a cell again, that comes to divide
-  for (let i = 0; i < 2; i += 1) add({ ahead: 0.33, z: 0.16, r: 0.034, ink: mix(SILV, BONE, 0.4), part: 12, k: i, from: 0.8, over: 0.1, shine: 1 });
+  for (let i = 0; i < 2; i += 1) add({ ahead: 0.37, z: 0.16, r: 0.034, ink: mix(SILV, BONE, 0.4), part: 12, k: i, from: 0.8, over: 0.1, shine: 1 });
   // what it has eaten: balls of algae and amber grains, drifting down inside it as they do in the cells
   for (let i = 0; i < 46; i += 1) { const f = i / 46, h = rnd(i, 11); add({ u: f, x: (rnd(i, 12) - 0.5) * 1.15, r: 0.0085 + 0.0075 * h, ink: h < 0.42 ? MOSS : h < 0.7 ? AMBER : h < 0.87 ? RUST : OX, part: 14, k: f, from: 0.29 + 0.45 * rnd(i, 13), over: 0.03, shine: 0.7 }); }
   // the heart, behind the shoulders: three chambers
-  for (let i = 0; i < 3; i += 1) add({ u: 0.115 + 0.014 * i, x: [0, 0.011, -0.009][i], z: 0.112 - 0.001 * i, r: [0.0165, 0.0125, 0.0115][i], long: 1.15, ink: mix(CRIM, RUST, 0.15 * i), part: 18, k: i, from: 0.33 + 0.02 * i, over: 0.04, shine: 0.9 });
+  for (let i = 0; i < 3; i += 1) add({ u: 0.1 + 0.014 * i, x: [0, 0.011, -0.009][i], z: 0.112 - 0.001 * i, r: [0.0165, 0.0125, 0.0115][i], long: 1.15, ink: mix(CRIM, RUST, 0.15 * i), part: 18, k: i, from: 0.33 + 0.02 * i, over: 0.04, shine: 0.9 });
   for (const s of [-1, 1]) {
     // a fringe of cilia down the whole of each flank, a wave running along them
     for (let i = 0; i < 130; i += 1) { const f = i / 130, u = 0.1 + 0.86 * f; add({ u, z: -0.02, r: 0.0029 * (1 - 0.25 * f), long: 15 - 6 * f, ink: mix(SILV, SAGE, 0.4), part: 13, k: f, side: s, kind: 1, from: 0.42 + 0.14 * f, over: 0.015, shine: 0.8 }); }
     // the lateral line: small lit pits, one after another
     for (let i = 0; i < 42; i += 1) { const f = i / 42, u = 0.05 + 0.8 * f; add({ u, x: s * girth(u) * 0.66, z: girth(u) * 0.8 + 0.006, r: 0.0052 * (1 - 0.35 * f), ink: mix(BONE, AMBER, 0.35), part: 17, k: f, side: s, from: 0.5 + 0.17 * f, over: 0.012, shine: 1 }); }
-    // arms like an amoeba's, four a side, that reach out blunt and clear
-    for (let q = 0; q < 4; q += 1) for (let i = 0; i < 13; i += 1) { const f = (i + 1) / 13; add({ u: 0.3 + 0.115 * q, z: -0.03 - 0.002 * q, r: (0.0125 - 0.0014 * q) * (1 - 0.42 * f + 0.2 * smooth(0.85, 1, f)), long: 1.25, ink: ramp([SAGE, mix(SAGE, PLUM, 0.3), SAGE], f), part: 15, k: f, q, side: s, from: 0.6 + 0.035 * q + 0.03 * f, over: 0.03, shine: 0.6 }); }
+    // long thin arms, four a side, each with a hand of four fingers that opens as it reaches
+    for (let q = 0; q < 4; q += 1) { const root = { u: 0.13 + 0.075 * q, z: -0.034 - 0.002 * q, part: 15, q, side: s, from: 0.56 + 0.09 * q };
+      for (let i = 0; i < 18; i += 1) { const f = (i + 1) / 18; add({ ...root, r: 0.0092 * (1 - 0.35 * f), long: 1.5, ink: i % 4 === 2 ? mix(OX, RUST, 0.5) : ramp([OLIV, SAGE, SAGE], f), kind: -1, k: f, from: root.from + 0.03 * f, over: 0.04, shine: 0.6 }); }
+      for (let t = 0; t < 4; t += 1) for (let i = 0; i < 6; i += 1) { const f = (i + 1) / 6; add({ ...root, z: root.z - 0.002, r: 0.0046 * (1 - 0.3 * f), long: 1.7, ink: i === 5 ? DARK : ramp([SAGE, BONE], f), kind: i === 5 ? 1 : -1, k: 1, w: t - 1.5, bone: f, from: root.from + 0.035 + 0.02 * f, over: 0.04, shine: 0.6 }); }
+    }
     // gills: three plumes behind the frill, each barbed on both sides
     for (let q = 0; q < 3; q += 1) for (let i = 0; i < 9; i += 1) for (const b of [-1, 1]) { const f = (i + 1) / 9; add({ ahead: -0.012 - 0.014 * q, z: 0.062 - 0.003 * q, r: 0.0052 * (1 - 0.35 * f), long: 4.4 - 1.6 * f, ink: ramp([CRIM, mix(CRIM, BONE, 0.45), BONE], f), part: 16, k: f, q, w: b, side: s, kind: 1, from: 0.66 + 0.025 * q + 0.03 * f, over: 0.02, shine: 0.6 }); }
     // spines, hooked back, in a row on each side of the crest
-    for (let i = 0; i < 26; i += 1) { const f = i / 26, u = 0.07 + 0.62 * f; add({ u, x: s * girth(u) * 0.42, z: girth(u) + 0.008, r: 0.0072 * (1 - 0.45 * f), long: 3, turn: Math.PI - s * 0.75, ink: mix(BONE, SILV, 0.4), part: 3, kind: 1, from: 0.76 + 0.12 * f, over: 0.015, shine: 1 }); }
+    for (let i = 0; i < 26; i += 1) { const f = i / 26, u = 0.05 + 0.62 * f; add({ u, x: s * girth(u) * 0.42, z: girth(u) + 0.008, r: 0.0072 * (1 - 0.45 * f), long: 3, turn: Math.PI - s * 0.75, ink: mix(BONE, SILV, 0.4), part: 3, kind: 1, from: 0.76 + 0.12 * f, over: 0.015, shine: 1 }); }
     // an eye on each long feather of the wings
-    for (let q = 0; q < 8; q += 1) for (let i = 0; i < 2; i += 1) add({ u: 0.17, z: 0.05 - 0.0005 * q + 0.001 * i, r: (i ? 0.0052 : 0.0105) * (1 - 0.03 * q), long: 1.35, ink: i ? OX : mix(MOSS, AMBER, 0.45), part: 6, w: 0, k: 0.82, q: (2 * q) / 14, side: s, from: 0.8 + 0.012 * q + 0.004 * i, over: 0.015, shine: 1 });
+    for (let q = 0; q < 7; q += 1) for (let i = 0; i < 2; i += 1) add({ u: WING[0], z: 0.05 - 0.0005 * q + 0.001 * i, r: (i ? 0.0052 : 0.0105) * (1 - 0.03 * q), long: 1.35, ink: i ? OX : mix(MOSS, AMBER, 0.45), part: 6, w: 0, k: 0.82, q: (2 * q) / 12, side: s, from: 0.8 + 0.012 * q + 0.004 * i, over: 0.015, shine: 1 });
   }
   // and on each plume of the tail
   for (let q = 0; q < 17; q += 2) for (let i = 0; i < 3; i += 1) add({ u: 0.985, z: 0.02 + 0.001 * i, r: [0.0125, 0.0085, 0.0042][i], long: 1.3, ink: [mix(MOSS, AMBER, 0.35), PERI, DARK][i], part: 7, k: 0.86, q: q / 16 - 0.5, from: 0.7 + 0.18 * Math.abs(q / 16 - 0.5) + 0.006 * i, over: 0.015, shine: 1 });
@@ -139,7 +149,7 @@ const DELAY = BODY.map((c, i) => (c.part === 0 ? 0.42 + 0.13 * c.u : 0.45) + 0.0
 const VS = /* glsl */ `
 attribute vec4 aAt, aIs, aBro, aHow, aInk;
 uniform vec2 uRes;
-uniform float uZoom;
+uniform float uZoom, uFar;
 varying vec2 vQ;
 varying vec4 vIs, vBro, vHow, vInk;
 void main() {
@@ -149,7 +159,7 @@ void main() {
   if (aIs.z < -0.98) vQ *= 0.81; else if (aIs.z > 0.98 && aIs.z < 1.5) vQ *= vec2(0.81, 0.66); // no more than its shape needs
   float c = cos(aHow.x), s = sin(aHow.x);
   vec2 q = vec2(vQ.x * aHow.y, vQ.y) * aAt.w;
-  vec2 p = (aAt.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y)) * uZoom;
+  vec2 p = (aAt.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y)) * uZoom * uFar;
   gl_Position = vec4(p * 2.0 * min(uRes.x, uRes.y) / uRes, 0.0, 1.0);
 }`;
 const fsFor = (prelude) => `${prelude.replace("varying vec2 vUv;", "")}
@@ -210,7 +220,7 @@ void main() {
   vec2 nq = q - 0.22 * vec2(cos(seed * 5.0), sin(seed * 5.0));
   float nd = length(nq) - 0.3;
   float whole = f > 0.0 ? smoothstep(0.16, 0.02, f) + smoothstep(0.7, 0.98, f) : 1.0; // the nucleus dissolves, and forms again in each
-  col += (1.0 - max(max(barb, eyed), scale)) * whole * (vec3(0.8, 0.75, 0.64) * 0.6 + tint * 0.4) * (smoothstep(0.1, -0.12, nd) * 0.14 + exp(-nd * nd / 0.0035) * 0.16);
+  col += (1.0 - max(max(barb, eyed), scale)) * whole * (vec3(0.8, 0.75, 0.64) * 0.6 + tint * 0.4) * (smoothstep(0.1, -0.12, nd) * 0.14 + exp(-nd * nd / 0.0012) * 0.1);
   if (f > 0.0) { // the chromosomes: a plate across the middle that parts in two
     vec2 ax = vec2(cos(vBro.w), sin(vBro.w));
     float k = smoothstep(0.24, 0.72, f), across = dot(q, vec2(-ax.y, ax.x));
@@ -218,17 +228,18 @@ void main() {
     float plate = exp(-at * at / (0.004 + 0.02 * smoothstep(0.6, 0.95, f))) * exp(-across * across / 0.07);
     col += tint * plate * (0.7 + 0.5 * grain) * 0.42 * smoothstep(0.05, 0.22, f) * smoothstep(0.96, 0.66, f);
   }
-  col += (tint * 0.7 + 0.12) * rim * 0.42 * lit * (1.0 - 0.6 * scale); // the bright line inside its edge
+  col += (tint * 0.7 + 0.04) * rim * 0.2 * lit * (1.0 - 0.6 * scale); // the bright line inside its edge
   float plain = 1.0 - max(max(barb, eyed), scale);
   if (plain > 0.01 && px < 0.05) { // jelly full of grains, its edge bright toward the lamp and dark away from it
     vec2 L = vec2(cos(vHow.x) * -0.6 + sin(vHow.x) * 0.8, sin(vHow.x) * 0.6 + cos(vHow.x) * 0.8);
     float seen = plain * smoothstep(0.05, 0.02, px) * smoothstep(0.05, 0.16, deep);
-    vec2 bd = beads(s0 * 11.0 + seed * 3.0, 0.5, L); col += tint * (bd.x * 0.5 - bd.y * 0.04) * seen;
+    vec2 bd = beads(s0 * 23.0 + seed * 2.0, 0.55, L); col += tint * (bd.x * 0.42 - bd.y * 0.05) * seen * smoothstep(0.03, 0.012, px);
+    bd = beads(s0 * 11.0 + seed * 3.0, 0.5, L); col += tint * (bd.x * 0.5 - bd.y * 0.04) * seen;
     bd = beads(s0 * 5.0 + seed * 5.0, 0.36, L); col += tint * (bd.x * 0.45 + bd.y * 0.1) * seen;
-    col += (tint * 0.6 + 0.08) * dot(dir, L) * (0.4 * exp(-deep / 0.05) + 0.14 * exp(-deep / 0.25)) * plain;
+    col += (tint * 0.6 + 0.08) * dot(dir, L) * (0.5 * exp(-deep / 0.035) + 0.16 * exp(-deep / 0.2)) * plain;
   }
-  float edge = exp(-deep * deep / 0.0022);
-  col *= 1.0 - 0.45 * edge; // and the thin dark one
+  float line = max(0.028, px * 1.3), edge = exp(-deep * deep / (line * line));
+  col *= 1.0 - 0.6 * edge; // and the thin dark one
   // the skin, lit as the round of the body faces the lamp; the gloss slides over it
   float ca = cos(vHow.x), sa = sin(vHow.x), moult = vIs.y;
   vec2 tilt = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
@@ -280,8 +291,9 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
   const attr = (name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(CELLS * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
   const at = attr("aAt"), is = attr("aIs"), bro = attr("aBro"), how = attr("aHow"), inkA = attr("aInk");
   geo.instanceCount = 0;
+  const uFar = { value: 1 }; // how far the view has drawn back
   const mat = new THREE.ShaderMaterial({
-    vertexShader: VS, fragmentShader: fsFor(prelude), uniforms: U, depthTest: false, depthWrite: false, toneMapped: false, transparent: true,
+    vertexShader: VS, fragmentShader: fsFor(prelude), uniforms: { ...U, uFar }, depthTest: false, depthWrite: false, toneMapped: false, transparent: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // the light is already weighed by its own coverage
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -397,7 +409,7 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
   const ballAt = (p) => (0.0035 + 0.045 * smooth(0, 0.055, p) + 0.034 * smooth(0.05, 0.2, p) + 0.085 * smooth(0.15, 0.42, p)) * 1.35;
 
   let last = -1, T = 0, mid = 0, way = 0, pace = 0.5, flap = 0, song = 0, slide = 0, beats = 0, push = 0, kicked = 0;
-  const BALL = [[0.72, 0.71, 0.53], [0.78, 0.66, 0.4], [0.68, 0.52, 0.47]], young = [0, 0, 0]; // the ball is of the same clear jelly as the other cells
+  const BALL = [[0.8, 0.79, 0.6], [0.78, 0.7, 0.5], [0.7, 0.62, 0.52]], young = [0, 0, 0]; // the ball is of the same clear jelly as the other cells
   const G = { x: 0, y: 0 };
   const order = Array.from({ length: CELLS }, (_, i) => i);
   const S = Array.from({ length: CELLS }, () => ({ x: 0, y: 0, z: 0, r: 0, turn: 0, long: 1, light: 1, solid: 1, w: 0 }));
@@ -407,16 +419,17 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
   // the way it swims: a long wandering curve; the body follows where the head has been
   const path = (t, hx, hy) => {
     const r = 0.54 + 0.05 * Math.sin(t * 0.37 + 1), a = t * 0.8 + 0.35 * Math.sin(t * 0.29);
-    const wide = Math.min(hx, hy * 1.7) * 0.96, tall = Math.min(hy, hx * 1.7) * 0.9;
+    const wide = Math.min(Math.min(hx, hy * 1.7) * 0.96, (hx - room) * 1.75), tall = Math.min(Math.min(hy, hx * 1.7) * 0.9, (hy - room) * 1.75); // however wide its wings, all of it stays in view
     return [wide * (r * Math.cos(a) + 0.05 * Math.sin(a * 2 + 0.6)), tall * (r * Math.sin(a) + 0.09 * Math.sin(a * 2)), 0.1 * Math.sin(t * 0.61)];
   };
 
-  let lash = 0;
-  function frame(sec) {
+  let lash = 0, room = 0;
+  function frame(sec, far = 1) {
+    uFar.value = far;
     const live = U.uLive.value;
     for (let b = 0, n = Math.max(1, Math.ceil(sec * 120)); b < 24; b += 1) for (let k = 0; k < n; k += 1) { const h = sec / n; going[b] += ((heard[b] - ear[b]) * 324 - going[b] * 36) * h; ear[b] += going[b] * h; }
     const m = Math.min(U.uRes.value.x, U.uRes.value.y) || 1;
-    const hx = U.uRes.value.x / m / 2 / U.uZoom.value, hy = U.uRes.value.y / m / 2 / U.uZoom.value;
+    const hx = U.uRes.value.x / m / 2 / U.uZoom.value / far, hy = U.uRes.value.y / m / 2 / U.uZoom.value / far;
     const goal = U.uProg.value, jump = Math.abs(goal - last) > 0.006 || last < 0;
     last = goal;
     // the player's clock ticks unevenly: the story follows it through two soft springs
@@ -438,7 +451,8 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
     lash += sec * (2 + 15 * ear[22]) * (0.1 + 0.9 * live);
     const ball = ballAt(prog);
     // the spine: the head's way, walked back along by even steps
-    const t0 = way * 0.42 + 2.2, drawn = smoother(0.38, 0.5, prog), big = 0.86 + 0.26 * smooth(0.28, 0.95, T); // it grows to the end
+    const t0 = way * 0.42 + 2.2, drawn = smoother(0.38, 0.5, prog), big = 0.74 + 0.1 * smooth(0.28, 0.5, T) + 0.66 * clamp((T - 0.42) / 0.58) ** 1.25; // it grows to the end
+    room = 0.06 + big * (0.1 + 0.45 * smooth(0.44, 0.72, T));
     if (prog > 0.37) {
       let tt = t0, [px, py, pz] = path(tt, hx, hy), k = 1, run = 0;
       sx[0] = px; sy[0] = py; sz[0] = pz;
@@ -455,7 +469,7 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
       const lean = () => { for (let i = 0; i < SP; i += 1) { const a = Math.max(0, i - 2), b = Math.min(SP - 1, i + 2), dx = sx[a] - sx[b], dy = sy[a] - sy[b], l = Math.hypot(dx, dy) || 1; tx[i] = dx / l; ty[i] = dy / l; } };
       lean();
       for (let i = 1; i < SP; i += 1) { // the swim's own wave, growing toward the tail
-        const f = i / SP, w = 0.038 * big * (0.7 + 0.55 * ear[0]) * smooth(0.04, 0.45, f) * Math.sin(f * 17 - wave);
+        const f = i / SP, w = 0.038 * big * (0.7 + 0.55 * ear[0]) * (0.35 * smooth(0.02, 0.2, f) + 0.9 * smooth(0.35, 0.7, f)) * Math.sin(f * 12 - wave);
         sx[i] -= ty[i] * w; sy[i] += tx[i] * w;
       }
       lean();
@@ -463,13 +477,13 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
     const spin = 3.6 * prog * prog + 0.12 * Math.sin(way * 0.35), tip = 0.42 * smooth(0.06, 0.24, prog), cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(tip), st = Math.sin(tip);
     const c0 = Math.round(CORE * (SP - 1)), mx = sx[c0] * drawn, my = sy[c0] * drawn; // the ball sets off along the way it will swim
     const opened = smooth(0.33, 0.4, T) * (1 - 0.94 * Math.max(0, Math.sin(way * 0.9) ** 40)); // it wakes, and blinks
-    const wings = [smooth(0.34, 0.62, T) + 0.18 * smooth(0.62, 0.98, T), smooth(0.56, 0.8, T) + 0.12 * smooth(0.8, 1, T)], fan = smooth(0.4, 0.85, T);
+    const wings = [smooth(0.46, 0.7, T) + 0.18 * smooth(0.7, 0.98, T), smooth(0.58, 0.82, T) + 0.12 * smooth(0.8, 1, T), smooth(0.74, 0.95, T)], fan = smooth(0.4, 0.85, T);
     const pearl = clamp((T - 0.925) / 0.062), part = apart(pearl); // the pearl's own division
     const body = 0.62 + 0.28 * smooth(0.1, 0.27, prog); // the more of them, the less they shine through one another
     let n = 0;
     for (let i = 0; i < CELLS; i += 1) {
       const c = S[i], b = BODY[i];
-      if (b.part === 14) { const f = (b.k + way * 0.0035) % 1; b.u = 0.06 + 0.8 * f; b.z = girth(b.u) + 0.004; b.fit = smooth(0, 0.05, f) * smooth(1, 0.95, f) * (0.35 + 0.65 * girth(b.u) / 0.066); } // carried slowly down it, and round again
+      if (b.part === 14) { const f = (b.k + way * 0.0035) % 1; b.u = 0.06 + 0.8 * f; b.z = girth(b.u) + 0.004; b.fit = smooth(0, 0.05, f) * smooth(1, 0.95, f) * (0.35 + 0.65 * girth(b.u) / 0.092); } // carried slowly down it, and round again
       const grown = i >= COME, g = grown ? smoother(b.from, b.from + b.over, T) : 1;
       if (grown ? g < 0.002 : prog < birth[i]) { c.r = 0; continue; }
       let bx = 0, by = 0, bz = 0, br;
@@ -496,36 +510,39 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
         let along = b.ahead, side = b.x, tn = 0, dip = b.nx;
         const beat = Math.sin(b.w ? flap * 2 - 0.9 : flap - 0.3) * (0.5 + 1.1 * (b.w ? ear[6] : ear[2]));
         if (b.part === 0) side *= 1 + 0.05 * Math.sin(b.u * 26 - wave); // muscle, running down it
-        else if (b.part === 4) { // a whisker: streaming back in a loose curve
-          const kk = b.k, L = b.q ? 0.62 : 1, at = (v) => [b.ahead + L * (0.05 * Math.sin(v * 3) - 0.34 * v * v), 0.02 + L * (0.17 * Math.sin(v * 2.1) + (0.012 + 0.03 * ear[20]) * v * Math.sin(v * 8 - wave + b.side + b.q * 2))];
-          const [a, x] = at(kk), [a2, x2] = at(kk + 0.02); along = a; side = b.side * x; tn = b.side * Math.atan2(x2 - x, a2 - a);
+        else if (b.part === 4) { // the tongue: it flickers out with its channel
+          const out = 0.35 + 0.65 * ear[20], at = (v) => [b.ahead + out * 0.105 * v, 0.03 * out * Math.max(0, v - 0.6) ** 1.2 * 2 + 0], sway = 0.012 * Math.sin(wave * 2 + b.k * 3) * b.k * out;
+          const [a, x] = at(b.k), [a2, x2] = at(b.k + 0.02); along = a; side = b.side * x + sway; tn = b.side * Math.atan2(x2 - x, a2 - a);
         } else if (b.part === 5) { const o = 0.95 + 0.1 * Math.sin(way * 1.2 - b.k * 7); tn = Math.PI - b.turn * o * 1.3; const reach = b.r * b.long * 0.8 * g; side += Math.sin(tn) * reach; along += Math.cos(tn) * reach; }
         else if (b.part === 6) { // a wing: its feathers fan from the shoulder, and it beats slowly
-          const open = wings[b.w], sweep = (b.w ? 1.25 : 0.92) + b.q * 1.6 * (0.3 + 0.62 * open) + 0.15 * beat * (1 - b.q * 0.4) + 0.12 * Math.sin(flap - 1.4 - b.k * 1.3) * b.k;
-          const len = ((b.w ? 0.3 : 0.44) - (b.w ? 0.13 : 0.21) * b.q) * (0.35 + 0.65 * open) * (1 - 0.08 * beat), a = sweep + b.k * 0.36;
+          const open = wings[b.w], sweep = [0.95, 1.5, 1.2][b.w] + b.q * 1.5 * (0.3 + 0.62 * open) + 0.15 * beat * (1 - b.q * 0.4) + 0.12 * Math.sin(flap - 1.4 - b.k * 1.3) * b.k;
+          const len = ([0.42, 0.33, 0.37][b.w] - [0.2, 0.15, 0.16][b.w] * b.q) * (0.35 + 0.65 * open) * (1 - 0.08 * beat), a = sweep + b.k * 0.36;
           side = b.side * (girth(b.u) * 0.6 + Math.sin(a) * len * b.k); along = Math.cos(a) * len * b.k; tn = b.side * (a + 0.13 + 0.1 * b.k);
         } else if (b.part === 7) { // the tail's fan
           const a = Math.PI + b.q * (0.9 + 1.1 * fan) * (0.86 + 0.26 * ear[4]) + 0.25 * Math.sin(wave - 3 - b.k * 1.5) * b.k, len = (0.17 + 0.15 * fan) * (1 - 0.5 * Math.abs(b.q));
           side = Math.sin(a) * len * b.k; along = Math.cos(a) * len * b.k; tn = a + b.q * 0.3;
-        } else if (b.part === 8) { // a leg, paddling: hip, knee, ankle, toes
-          const st = Math.sin(flap + b.l * 2.2 + (b.side > 0 ? 0 : Math.PI)), a1 = 2.05 + (0.18 + 0.2 * ear[1]) * st + 0.2 * b.l, a2 = a1 - 0.85 + 0.2 * Math.cos(flap + b.l * 2.2 + (b.side > 0 ? 0 : Math.PI));
-          const q = [0.085, 0.075, 0.052], on = b.bone, a = on === 0 ? a1 + 0.3 * (1 - b.k) : on === 1 ? a2 + 0.35 * (1 - b.k) : a2 + 0.15 + b.q * 0.42 * (1 + 0.15 * st) - b.q * 0.12 * b.k;
-          let px = girth(b.u) * 0.75, pa = 0;
-          if (on > 0) { px += Math.sin(a1) * q[0]; pa += Math.cos(a1) * q[0]; }
-          if (on > 1) { px += Math.sin(a2) * q[1]; pa += Math.cos(a2) * q[1]; }
-          const len = q[on] * b.k * (on === 2 ? 1 - 0.1 * Math.abs(b.q) : 1);
-          side = b.side * (girth(b.u) * 0.5 + (px + Math.sin(a) * len - girth(b.u) * 0.5) * g); along = (pa + Math.cos(a) * len) * g; tn = b.side * a + (b.kind < 0 ? Math.PI : 0);
+        } else if (b.part === 8) { // a leg, one step to a kick: hip, knee, ankle, toes
+          const ph = flap * 2 + (b.hind ? Math.PI : 0) + (b.side > 0 ? 0 : Math.PI) + b.l * 0.35, st = Math.sin(ph), lift = Math.cos(ph), go = 0.2 + 0.26 * ear[1];
+          const a1 = (b.hind ? 1.3 : 1.62) - go * st, a2 = (b.hind ? 2.25 : 0.82) - 0.55 * go * st + (b.hind ? -0.3 : 0.3) * lift * go * 2, a3 = (b.hind ? 1.25 : 0.95) - 0.4 * go * st;
+          const on = b.bone, L = b.size, a = on === 0 ? a1 : on === 1 ? a2 : a3 + b.q * (0.36 + 0.06 * lift);
+          let px = 0, pa = 0;
+          if (on > 0) { px += Math.sin(a1) * 0.09 * L; pa += Math.cos(a1) * 0.09 * L; }
+          if (on > 1) { px += Math.sin(a2) * 0.082 * L; pa += Math.cos(a2) * 0.082 * L; }
+          const len = [0.09, 0.082, 0.062 * (b.hind ? 1.2 : 1) * [0.72, 0.92, 1, 1.06, 0.7][b.q + 2]][on] * L * b.k, wide = on < 2 ? b.x : 0;
+          side = b.side * (girth(b.u) * 0.72 + (px + Math.sin(a) * len + Math.cos(a) * wide) * g); along = (pa + Math.cos(a) * len - Math.sin(a) * wide) * g; tn = b.side * a;
         } else if (b.part === 9) { const a = Math.PI + 0.22 * Math.sin(wave - b.k * 16) + b.side * (0.24 + 0.5 * ear[21]); tn = a; side = Math.sin(a) * b.r * b.long * 0.7; along = Math.cos(a) * b.r * b.long * 0.7; }
         else if (b.part === 10) { // the frill, opening and closing a little
-          const a = 1.25 + b.q * 1.45 * (0.8 + 0.28 * ear[7]) + 0.05 * Math.sin(wave - b.q * 4), len = 0.125 * (0.75 + 0.25 * Math.sin(b.q * Math.PI));
-          side = b.side * (0.048 + Math.sin(a) * len * b.k); along = b.ahead + Math.cos(a) * len * b.k; tn = b.side * (a + 0.15 * b.k);
+          const a = 1.0 + b.q * 1.75 * (0.8 + 0.28 * ear[7]) + 0.05 * Math.sin(wave - b.q * 4), len = (b.w ? 0.185 : 0.13) * (0.75 + 0.25 * Math.sin(b.q * Math.PI));
+          side = b.side * (0.044 + Math.sin(a) * len * b.k); along = b.ahead + Math.cos(a) * len * b.k; tn = b.side * (a + 0.15 * b.k);
         } else if (b.part === 13) { // cilia, beating in a wave that runs down the flank
           tn = b.side * (1.75 + (0.22 + 0.5 * ear[22]) * Math.sin(b.k * 46 - lash)); const L = b.r * b.long * 0.9;
           side = b.side * girth(b.u) * 0.93 + Math.sin(tn) * L; along = Math.cos(tn) * L;
         } else if (b.part === 14) { side = b.x * girth(b.u) * 0.8; tn = i; dip = 0; }
-        else if (b.part === 15) { // an arm, feeling out
-          const out = 0.5 + 0.2 * Math.sin(way * 0.5 + b.q * 2.1 + b.side) + 0.36 * ear[5], bend = 0.5 * Math.sin(way * 0.37 + b.q * 1.7), a = 1.5 + 0.16 * b.q + bend * b.k, L = 0.21 * out * b.k;
-          side = b.side * (girth(b.u) * 0.7 + Math.sin(a) * L); along = Math.cos(a) * L; tn = b.side * (a + bend * b.k);
+        else if (b.part === 15) { // an arm, feeling out, and its hand
+          const out = 0.62 + 0.14 * Math.sin(way * 0.5 + b.q * 2.1 + b.side) + 0.36 * ear[5], bend = 0.55 * Math.sin(way * 0.37 + b.q * 1.7), a = 1.05 + 0.3 * b.q + bend * b.k, L = 0.27 * out * b.k;
+          let sx1 = Math.sin(a) * L, al1 = Math.cos(a) * L; tn = a + bend * b.k;
+          if (b.bone) { tn = a + bend + b.w * (0.2 + 0.3 * ear[5]); const F = 0.052 * b.bone; sx1 += Math.sin(tn) * F; al1 += Math.cos(tn) * F; } // its fingers spread as it reaches
+          side = b.side * (girth(b.u) * 0.7 + sx1); along = al1; tn *= b.side;
         } else if (b.part === 16) { // a gill, breathing
           const a = 1.75 + 0.36 * b.q + 0.2 * ear[7] + 0.35 * b.k + 0.08 * Math.sin(wave - b.k * 2 - b.q), L = (0.125 - 0.012 * b.q) * b.k; tn = a + b.w * 0.62;
           const R = b.r * b.long * 0.7; side = b.side * (0.036 + Math.sin(a) * L + Math.sin(tn) * R); along = b.ahead + Math.cos(a) * L + Math.cos(tn) * R; tn *= b.side;

@@ -205,6 +205,7 @@ export function createMusic() {
       sinceKick,
       toKick,
       music: true,
+      now: t, // the audible time, for looks that play a score of their own
     };
   }
 

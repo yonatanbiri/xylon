@@ -26,7 +26,7 @@ import { driveLook } from "../core/drive.js";
 import { loadXBot, xbotGeometries, xbotFigure } from "../gfx/xbot.js";
 import { clipProgress } from "../core/clips.js";
 import { createCrash, crashTimes } from "./relic/crash.js";
-import { createFallingStar, handoff, FALL } from "../gfx/sky-arrival.js";
+import { handoff, LOOKED_UP } from "../gfx/sky-arrival.js";
 
 const PILOT_ARM = 1.42; // how far the pilot's arms hang down from the X Bot's T-pose
 
@@ -763,18 +763,11 @@ export function createRelicV2(app) {
     crashWob = cr.wobble;
     world.coreGlow.material.opacity *= cr.core;
     const skyNow = world.skyNow || (world.skyNow = {});
-    Object.assign(skyNow, { shiftX: hd.x * 0.035, shiftY: -hd.y * 0.035 - cr.up1 * 0.03, turn: turn.bank.x * 0.25, bright: 0.85 + 0.15 * glow });
+    Object.assign(skyNow, { shiftX: hd.x * 0.035, shiftY: -hd.y * 0.035 - cr.up1 * 0.03, turn: turn.bank.x * 0.25, bright: 0.85 + 0.15 * glow, clean: 0 });
+    if (cr.on && cr.age > 0) { const q = Math.min(1, cr.age / 5.6); skyNow.clean = LOOKED_UP * q * q * (3 - 2 * q); } // after the strike the dust settles and the night comes clean, the faint stars going first
     world.sky.update({ sec, travel: sec * flight, ...skyNow });
-    // looking up: one of the stars begins to brighten. It is the next track's Portal, coming down
     world.upLast = cr.up1 > 0.5;
-    if (cr.on) {
-      if (!world.fall) {
-        world.fall = createFallingStar(THREE);
-        world.scene.add(world.fall.mesh);
-        import("./portal-v2.js").catch(() => {}); // ready before the cut
-      }
-      world.fall.update((heard - crashAt.end) / FALL, camera.aspect, Math.max(0, Math.min(1, beat.thump)), clock);
-    } else if (world.fall) world.fall.mesh.visible = false;
+    if (cr.on && !world.nextReady) { world.nextReady = true; import("./portal-v2.js").catch(() => {}); } // ready before the cut
     world.stars.u.uPx.value = app.view.dpr || 1;
     world.stars.u.uBright.value = (0.55 + 0.25 * glow) * (1 - cr.up1);
     world.space.update({ travel, px: (st.renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 0.009, bright: (0.55 + 0.25 * beat.energy) * (1 - cr.up1) * (1 - 0.5 * cr.stop), nebula: (0.8 + 0.5 * live * beat.energy) * (0.6 + 0.4 * glow) * (0.5 + 0.5 * ck) * (1 - cr.up1), stretch: storm * 0.6 });

@@ -18,13 +18,22 @@ import { clipProgress } from "../core/clips.js";
 // bars), its glow going down with it
 const SPHERE = 900; // the dome's index, past every figure in the atlas
 
-// the figures in the order that morphs most cleanly (worked out in advance, pagan/order.js); any figure
-// not in it joins at the end
+// every figure, in the worked-out order (pagan/order.js); any not in it joins at the end
 const SEQ = (() => {
   const seq = ORDER.map((name) => NAMES.indexOf(name)).filter((i) => i >= 0);
   for (let i = 0; i < COUNT; i += 1) if (!seq.includes(i)) seq.push(i);
   return seq;
 })();
+// a figure's outline as a coarse grid of filled squares, to tell how unlike another it is
+const shapes = new Map();
+function shapeOf(atlas, idx) {
+  if (shapes.has(idx)) return shapes.get(idx);
+  const K = 24, m = new Uint8Array(K * K), ox = (idx % atlas.cols) * RES, oy = Math.floor(idx / atlas.cols) * RES;
+  for (let y = 0; y < K; y += 1) for (let x = 0; x < K; x += 1) m[y * K + x] = atlas.data[((oy + Math.floor(((y + 0.5) * RES) / K)) * atlas.size + ox + Math.floor(((x + 0.5) * RES) / K)) * 4 + 1] < 128 ? 1 : 0;
+  shapes.set(idx, m);
+  return m;
+}
+const unlike = (a, b) => { let both = 0, any = 0; for (let i = 0; i < a.length; i += 1) { both += a[i] & b[i]; any += a[i] | b[i]; } return any ? 1 - both / any : 0; }; // 0 the same, 1 nothing in common
 
 // the figures' atlas, kept for the visit: the first time Ember opens it draws a figure a frame (each a few
 // milliseconds) instead of all at once, so opening it never stalls the picture
@@ -176,7 +185,7 @@ void main() {
 }`;
 
 const FS = /* glsl */ `
-uniform float uGlow, uHot, uColor;
+uniform float uGlow, uHot, uColor, uSee;
 uniform vec3 uLight;
 varying vec3 vN;
 varying float vHeat;
@@ -232,13 +241,16 @@ void main() {
   // the dome's own glow (the sleeve's disc burning red)
   col += vec3(1.0, 0.07, 0.05) * vGlowP * (0.35 + 0.25 * vCap) * vFade;
   col = max(mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, uColor), 0.0);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * uSee, smoothstep(0.0, 0.55, vFade) * uSee);
 }`;
 
 export function createEmberV2(app) {
+  // come down to through Goa Generator's sea (zen.js): the same field, dome and all, that was drawn on the way down goes on
+  if (app.diving) { const e = app.diving; app.diving = null; e.arrive(); return e; }
   let alive = true;
   let st = null;
   let world = null;
+  let deepOnly = !!app.below; // made during the dive, to be seen from above first
   const beat = createBeat();
   const accents = createAccents();
   const flavour = createFlavour({ sat: [0.86, 0.78, 0.58], satDefault: 1 });
@@ -251,11 +263,24 @@ export function createEmberV2(app) {
   let wake = 0;
   let restS = 1; // rest, eased over a second or so: pausing, playing and silences settle in, never snap
   let appear = 0; // fades the whole field in when Ember is switched to
-  // the figures come round the loop of cleanest morphs, starting anywhere on it
+  // the next figure is always one plainly unlike the one standing: of the figures not seen lately, the most different
+  // in outline out of a handful, so each change reads as a change
   let seqAt = Math.floor(Math.random() * SEQ.length);
+  const seen = [];
   const nextObject = () => {
-    seqAt = (seqAt + 1) % SEQ.length;
-    const idx = SEQ[seqAt];
+    const from = sm.objB >= 0 && sm.objB !== SPHERE ? sm.objB : -1;
+    let best = -1, far = -1;
+    for (let k = 0, got = 0; k < 60 && got < 12; k += 1) {
+      const idx = SEQ[(seqAt + 1 + Math.floor(Math.random() * (SEQ.length - 1))) % SEQ.length];
+      if (idx === from || seen.includes(idx) || (ATLAS && !ATLAS.built.has(idx) && best >= 0)) continue;
+      const d = ATLAS && from >= 0 && ATLAS.built.has(idx) && ATLAS.built.has(from) ? unlike(shapeOf(ATLAS, idx), shapeOf(ATLAS, from)) : 0;
+      if (d > far) { far = d; best = idx; }
+      got += 1;
+    }
+    const idx = best < 0 ? SEQ[(seqAt + 1) % SEQ.length] : best;
+    seqAt = SEQ.indexOf(idx);
+    seen.push(idx);
+    if (seen.length > Math.min(48, SEQ.length >> 1)) seen.shift();
     // a figure not drawn yet is drawn now (one, a few milliseconds)
     if (ATLAS && !ATLAS.built.has(idx)) {
       ATLAS.drawFigure(idx);
@@ -312,7 +337,7 @@ export function createEmberV2(app) {
       uAtlas: { value: tex }, uCols: { value: atlas.cols },
       uObjA: { value: 0 }, uObjB: { value: 0 }, uObjMix: { value: 1 }, uObjOn: { value: 0 }, uObjSize: { value: 2.75 }, uObjH: { value: 0.75 }, uObjTurn: { value: 0 },
       uW: { value: new THREE.Vector4(1, 0.3, 0.3, 0.1) }, uT: { value: 0 }, uScale: { value: 1 }, uGrid: { value: GRID }, uBass: { value: 0 }, uPop: { value: 0.1 }, uHats: { value: 0 },
-      uXTurn: { value: 0 }, uDomeGlow: { value: 0 },
+      uSee: { value: 1 }, uXTurn: { value: 0 }, uDomeGlow: { value: 0 },
       uFormH: { value: 0.45 }, uSpin: { value: 0 }, uFar: { value: 3.3 }, uTip: { value: GRID * 1.3 }, uH: { value: null }, uPxScale: { value: 1000 },
       uRip: { value: Array.from({ length: RIPS }, () => new THREE.Vector4(99, 0, 0, 0)) },
       uBands: { value: new Float32Array(24) },
@@ -349,7 +374,7 @@ export function createEmberV2(app) {
     world = { THREE, scene, camera, mesh, U, tex, halo, haloTex, heightRT, heightScene };
     if (window.xylon) window.xylon.emberV2 = Object.assign(world, { names: NAMES });
     resize();
-    st.show(true);
+    if (!deepOnly) st.show(true);
   });
 
   function resize() {
@@ -359,7 +384,10 @@ export function createEmberV2(app) {
     world.camera.updateProjectionMatrix();
   }
 
-  function frame(L) {
+  // seen from the sea above (Goa Generator's dive): how near (0 far off, 1 here), how far below the middle, how lit; null otherwise
+  let deep = null;
+  function frame(L, from = null) {
+    deep = from;
     if (!world || !alive) return;
     const { camera, U } = world;
     // the rest of the atlas, a figure a frame, uploaded every eight
@@ -384,10 +412,7 @@ export function createEmberV2(app) {
     restS += (restGoal - restS) * Math.min(1, sec * (restGoal > restS ? 1.2 : 0.9));
     const rest = restS;
     const live = 1 - rest;
-    if (app.dive) { // come down to it through Goa Generator's sea (zen.js): the disc is there already
-      if (performance.now() - app.dive.at < 4000) { appear = 1; sm.on.x = 1; U.uXTurn.value = app.dive.turn; }
-      app.dive = null;
-    }
+    if (deep) { appear = 1; sm.on.x = 1; sm.on.v = 0; }
     appear = Math.min(1, appear + sec / 1.4);
     const fade = appear * appear * (3 - 2 * appear);
     beat.update(L, sec, rest);
@@ -426,15 +451,15 @@ export function createEmberV2(app) {
       U.uRip.value[i].set(rips[i].r, rips[i].s, 0, 0);
     }
 
-    // a deity always stands in the middle of the field; on the kick that starts each phrase it melts into
-    // the next (every four bars when the music is up, eight in the calm; Morph halves or doubles that), the
+    // a deity always stands in the middle of the field; on a kick it melts into
+    // the next (every two bars when the music is up, four in the calm; Morph halves or doubles that), the
     // melt taking two beats; a drop or a new section melts at once, in one beat. A shuffled bag, so every
     // figure comes round before any repeats
     if (sm.objA < 0) sm.objA = sm.objB = nextObject();
     // the Electric Universe clip: the dome stands in the middle until a kick a few seconds in (by nine
     // seconds at the latest) melts it into the first figure over two bars, in step with the music
     const cp = clipProgress(app, "ember-v2", "sleeve");
-    const clipT = cp !== null && app.clip ? cp * app.clip.length : null;
+    const clipT = deep ? 0 : cp !== null && app.clip ? cp * app.clip.length : null;
     if (clipT !== null && clipT < 3.5 && sm.objB !== SPHERE) {
       sm.objA = sm.objB = SPHERE;
       sm.mix = 1;
@@ -452,10 +477,11 @@ export function createEmberV2(app) {
     U.uXTurn.value += (0.35 + sm.xv) * sec;
     U.uDomeGlow.value = (0.8 + 0.5 * beat.thump * live) * fade;
     const mk = Math.max(0.25, Math.min(2, look.morph || 1));
-    const period = mk < 0.6 ? 64 : mk > 1.3 ? 8 : beat.energy > 0.55 ? 16 : 32;
+    const period = mk < 0.6 ? 32 : mk > 1.3 ? 4 : beat.energy > 0.5 ? 8 : 16;
+    sm.stood = sm.mix < 1 || live < 0.5 ? 0 : (sm.stood || 0) + sec; // and in the quiet, with no kicks to go by, every eight seconds
     const newSection = sm.section != null && (L.section || 0) !== sm.section;
     sm.section = L.section || 0;
-    if (L.beat && live > 0.5 && (beat.kicks % period === 0 || beat.drop || newSection) && sm.mix >= 1 && sm.objB !== SPHERE) {
+    if (live > 0.5 && ((L.beat && (beat.kicks % period === 0 || beat.drop || newSection)) || sm.stood > (mk < 0.6 ? 16 : 8)) && sm.mix >= 1 && sm.objB !== SPHERE) {
       sm.objA = sm.objB;
       sm.objB = nextObject();
       sm.mix = 0;
@@ -521,14 +547,27 @@ export function createEmberV2(app) {
       world.halo.position.set(0, 0, 0.3);
       world.halo.material.opacity = dg * (0.55 + 0.35 * beat.thump * live) * fade;
     }
+    U.uFar.value = 3.3; U.uSee.value = 1;
+    if (deep) { // far below: the same dome, small in the dark; the field round it comes up out of it as we near
+      const k = deep.near, far = 1 + 24 * (1 - k) ** 1.5;
+      camera.position.sub(new world.THREE.Vector3(fx, fy, 0.15)).multiplyScalar(far).add(new world.THREE.Vector3(fx, fy, 0.15));
+      camera.lookAt(fx, fy, 0.15);
+      U.uFar.value = 0.95 + 2.35 * k ** 3; U.uSee.value = deep.lit; world.halo.material.opacity *= deep.lit;
+    }
+    camera.updateProjectionMatrix();
+    if (deep) { camera.projectionMatrix.elements[9] = -deep.low; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
+    world.mesh.material.transparent = !!deep;
     const r = st.renderer;
+    if (deep) r.autoClear = false;
     r.toneMapping = world.THREE.NoToneMapping;
     r.shadowMap.enabled = false;
     r.setClearColor(0x000000, 1);
     r.setRenderTarget(world.heightRT);
     r.render(world.heightScene, camera);
     r.setRenderTarget(null);
+    if (deep) r.clearDepth();
     r.render(world.scene, camera);
+    r.autoClear = true;
   }
 
   return {
@@ -542,9 +581,11 @@ export function createEmberV2(app) {
     key() {
       return null;
     },
-    dispose() {
+    // the dive is over: from here on it is the look itself
+    arrive() { deepOnly = false; deep = null; if (st) st.show(true); },
+    dispose(quiet) {
       alive = false;
-      if (st) st.show(false);
+      if (st && !quiet) st.show(false);
       if (world) {
         freeScene(world.scene);
         freeScene(world.heightScene);

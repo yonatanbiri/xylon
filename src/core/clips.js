@@ -20,7 +20,7 @@ const CLIPS = [
   { artist: "Paradise Connection", title: "Longbaceglider On Solstice", look: "sleeves", name: "liquid", length: 354 },
   { artist: "Kundalini", title: "Cow Den", look: "sleeves", name: "spores", length: 402 },
   { artist: "Mystica", title: "Ever Rest (Mystica Mix)", look: "sleeves", name: "cave", length: 288 },
-  { artist: "Mystica", title: "Age of Innocence (Part 1)", look: "sleeves", name: "smoke", length: 222 },
+  { artist: "Mystica", title: "Age of Innocence (Part 1)", look: "sleeves", name: "cave", length: 222 },
   { artist: "Mini Spacer", title: "Breathe", look: "sunshine", name: "track", length: 295 },
   { artist: "Martin Cooper", title: "Polivoks", look: "sleeves", name: "chakra", length: 239 },
   { artist: "Virtuart", title: "Tetragrammaton", look: "sleeves", name: "corridor", length: 232 },

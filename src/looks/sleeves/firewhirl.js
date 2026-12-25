@@ -1,5 +1,6 @@
 import { spectrum } from "../../core/spectrum.js";
 import { createFire, BOX } from "./fire-sim.js";
+import { growBush, plumes, SIZE } from "./bush.js";
 
 let lib = null; // Three, handed over when the scene is made
 
@@ -18,119 +19,10 @@ let lib = null; // Three, handed over when the scene is made
 // crown; every kick throws a pair of its tongues out and drives the figure a step into the next one, sends a swell of heat up
 // through it and a handful of sparks, and lights the sand; between kicks it hangs and burns;
 // the fire runs faster as the track drives. Zoom and Motion are the user's sliders alone.
-// The bush is drawn once in the browser (branches, twigs and thorns on a canvas, with the hot
-// gas standing off them); the shader waves and tears that gas, smooth at any resolution.
-
-export function makeBush(THREE) {
-  const N = 1024;
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = N;
-  const g = cv.getContext("2d");
-  let s = 20011;
-  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = "#fff";
-  g.strokeStyle = "#fff";
-  g.lineCap = "round";
-  g.lineJoin = "round";
-  const thorn = (x, y, a, len, w) => {
-    const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
-    const nx = -Math.sin(a) * w, ny = Math.cos(a) * w;
-    g.beginPath();
-    g.moveTo(x + nx, y + ny);
-    g.lineTo(ex, ey);
-    g.lineTo(x - nx, y - ny);
-    g.closePath();
-    g.fill();
-  };
-  // a crooked branch: short bent segments, thorns along it, forks along the way and at its end
-  const branch = (x, y, a, len, w, depth) => {
-    const steps = 6;
-    let cx = x, cy = y, ca = a;
-    for (let i = 0; i < steps; i += 1) {
-      ca += (rnd() - 0.5) * 0.4 + (-Math.PI / 2 - ca) * 0.04; // crooked, leaning a little back toward the sky
-      const nx = cx + (Math.cos(ca) * len) / steps, ny = cy + (Math.sin(ca) * len) / steps;
-      const ww = Math.max(1.1, w * (1 - (i / steps) * 0.45));
-      g.lineWidth = ww;
-      g.beginPath();
-      g.moveTo(cx, cy);
-      g.lineTo(nx, ny);
-      g.stroke();
-      const tn = Math.floor(len / steps / 8);
-      for (let k = 0; k < tn; k += 1) {
-        if (rnd() < 0.6) {
-          const f = rnd();
-          const side = rnd() < 0.5 ? -1 : 1;
-          thorn(cx + (nx - cx) * f, cy + (ny - cy) * f, ca + side * (0.75 + rnd() * 0.5), 5 + ww * 1.1 + rnd() * 7, ww * 0.32 + 0.6);
-        }
-      }
-      cx = nx;
-      cy = ny;
-      if (depth > 0 && i >= 2 && i < steps - 1 && rnd() < 0.4) branch(cx, cy, ca + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), len * (0.4 + rnd() * 0.25), ww * 0.6, depth - 1);
-    }
-    if (depth > 0) {
-      const k = 2 + (rnd() < 0.45 ? 1 : 0);
-      for (let j = 0; j < k; j += 1) branch(cx, cy, ca + (j - (k - 1) / 2) * (0.45 + rnd() * 0.35) + (rnd() - 0.5) * 0.3, len * (0.55 + rnd() * 0.2), w * 0.56, depth - 1);
-    }
-  };
-  const bx = N / 2, by = N * 0.96;
-  // many stems straight out of the sand, the outer ones low along the ground, into a wide crown
-  const stems = 11;
-  for (let i = 0; i < stems; i += 1) {
-    const f = i / (stems - 1) - 0.5;
-    branch(bx + f * 120, by + 6, -Math.PI / 2 + f * 2.5 + (rnd() - 0.5) * 0.2, N * (0.135 + 0.045 * (1 - Math.abs(f)) + rnd() * 0.03), 13 + rnd() * 6, 4);
-  }
-  // the silhouette (r), and the hot gas standing off every branch, thickest at the wood and thinning upward:
-  // a short plume (g) and a tall one (b). It starts on the wood itself, never beneath it
-  const img = g.getImageData(0, 0, N, N);
-  const a = new Float32Array(N * N);
-  for (let i = 0; i < N * N; i += 1) a[i] = img.data[i * 4 + 3] / 255;
-  const blur = (src, r) => {
-    const tmp = new Float32Array(N * N), out = new Float32Array(N * N);
-    const pass = (from, to, horiz) => {
-      for (let line = 0; line < N; line += 1) {
-        let acc = 0;
-        const at = (k) => (horiz ? line * N + k : k * N + line);
-        for (let k = -r; k <= r; k += 1) acc += from[at(Math.min(N - 1, Math.max(0, k)))];
-        for (let k = 0; k < N; k += 1) {
-          to[at(k)] = acc / (2 * r + 1);
-          acc += from[at(Math.min(N - 1, k + r + 1))] - from[at(Math.max(0, k - r))];
-        }
-      }
-    };
-    pass(src, tmp, true);
-    pass(tmp, out, false);
-    pass(out, tmp, true);
-    pass(tmp, out, false);
-    return out;
-  };
-  const plume = (len, gain, soft) => {
-    const up = new Float32Array(N * N), keep = Math.exp(-1 / (N * len));
-    for (let x = 0; x < N; x += 1) {
-      let v = 0;
-      for (let y = N - 1; y >= 0; y -= 1) {
-        v = v * keep + a[y * N + x] * gain * (1 - v);
-        up[y * N + x] = v;
-      }
-    }
-    return blur(up, soft);
-  };
-  const near = plume(0.055, 0.075, 2);
-  const far = plume(0.2, 0.02, 4);
-  for (let i = 0; i < N * N; i += 1) {
-    img.data[i * 4] = Math.round(a[i] * 255);
-    img.data[i * 4 + 1] = Math.round(Math.min(1, near[i]) * 255);
-    img.data[i * 4 + 2] = Math.round(Math.min(1, far[i]) * 255);
-    img.data[i * 4 + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
+// The bush is a solid one (bush.js), grown once in the browser and drawn large from the front with its bark and its
+// slopes; here the flames round it light it. The stars are the real ones: the naked-eye sky over Sinai on a winter
+// evening from the Yale Bright Star Catalogue (data/sky, analysis/stars-bake.py), each in its place, brightness and colour.
+// The eye stands back and dead ahead, far enough to have all of the fire in view with room round it.
 
 // a square of sand that repeats: flat, only its grains. Their slopes across and away (r, g), and light
 // and dark grains (b)
@@ -218,10 +110,12 @@ const FIGURES = [
   },
 ];
 
+const CELL = 16, GX = 48, GY = 18; // the sky's squares: how many to a unit, across, up
+
 export default {
   name: "Burning Bush",
   scale: 1.3,
-  still: 0.92, // far enough back to see the whole of the fire
+  still: 1, // the view itself is set in the shader: all of the fire, with room round it
   uniforms: {
     uHigh: 1, uFlow: 3, uEye: 1, uGust: 0, uRoar: 0,
     uCh: () => new Float32Array(26),
@@ -230,12 +124,22 @@ export default {
     uLobe: (THREE) => Array.from({ length: 4 }, () => new THREE.Vector4()),
     uEye2: (THREE) => Array.from({ length: 4 }, () => new THREE.Vector4()),
     uGas: (THREE) => { lib = THREE; return null; },
-    uBush: (THREE) => makeBush(THREE),
+    uBush: null, uWood: null, uBark: null, uStars: null, uSkyOn: 0,
     uSand: (THREE) => makeSand(THREE),
     uEmA: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
     uEmB: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
   },
   frame(own, U, L, sec, state, renderer) {
+    if (!own.uBush.value) { // the first time: the bush is grown, and the sky fetched
+      const b = growBush(lib, renderer); own.uWood.value = b.wood; own.uBark.value = b.bark; own.uBush.value = plumes(lib, b.limbs);
+      const none = new lib.DataTexture(new Float32Array(4), 1, 1, lib.RGBAFormat, lib.FloatType); none.needsUpdate = true; own.uStars.value = none;
+      fetch(new URL("../../../data/sky/stars.json", import.meta.url).href).then((q) => q.json()).then((list) => { // three stars at most to a square of sky, the brightest first
+        const px = new Float32Array(GX * GY * 3 * 4), n = new Uint8Array(GX * GY);
+        for (const [x, y, light, bv] of list) { const i = Math.floor((x + 1.5) * CELL), j = Math.floor((y + 0.1) * CELL), k = j * GX + i; if (i < 0 || j < 0 || i >= GX || j >= GY || n[k] > 2) continue; px.set([x, y, light, bv], (n[k] * GY * GX + k) * 4); n[k] += 1; }
+        const t = new lib.DataTexture(px, GX, GY * 3, lib.RGBAFormat, lib.FloatType); t.needsUpdate = true; own.uStars.value = t; own.uSkyOn.value = 0.001;
+      }).catch(() => {});
+    }
+    if (own.uSkyOn.value > 0) own.uSkyOn.value = Math.min(1, own.uSkyOn.value + sec * 0.7);
     // how high it burns, eased over seconds, and the fire's own clock, so its pace never lurches
     const goal = (0.9 + 0.3 * U.uHeat.value + 0.12 * U.uBuild.value + 0.12 * U.uDrop.value) * (1 - 0.22 * U.uCalm.value) * (0.72 + 0.28 * U.uLive.value);
     state.goal = (state.goal ?? goal) + (goal - (state.goal ?? goal)) * Math.min(1, sec / 1.5);
@@ -285,14 +189,14 @@ export default {
     throwEmbers(own, U, sec, state, kick ? 1.5 + 3 * U.uHeat.value : 0);
   },
   fs: /* glsl */ `
-uniform sampler2D uBush, uSand;
+uniform sampler2D uBush, uSand, uWood, uBark, uStars; uniform float uSkyOn;
 uniform float uHigh, uFlow, uEye; // how high it burns; the fire's clock; how far the firelight has closed the eye
 uniform vec4 uEmA[${EMBERS}], uEmB[${EMBERS}];
 uniform float uGust, uRoar; // the kick's draught; the bass
 uniform float uCh[26], uWave[4];
 uniform vec4 uLobe[4], uEye2[4]; // the figure standing now
 uniform sampler2D uGas; // the burning gas (fire-sim.js): two sheets of it, and its heat
-const vec2 S = vec2(0.42, 0.33);     // the bush's square, in screen units
+const vec2 S = vec2(${SIZE[0].toFixed(3)}, ${SIZE[1].toFixed(4)});     // the bush's square, in screen units
 const vec2 BASE = vec2(0.0, -0.225); // where it stands
 const float HZ = -0.075;             // the horizon
 const float EYE = 0.16;              // the eye's height over the sand
@@ -330,7 +234,7 @@ float figure(vec2 p, out float body) {
   // each kick is a swell of heat that climbs from the wood to the tips
   float swell = 0.0;
   for (int i = 0; i < 4; i++) { float w = (p.y - BASE.y - 0.06 - uWave[i] * 1.05) / 0.1; swell += exp(-w * w) * smoothstep(0.0, 0.1, uWave[i]) * exp(-uWave[i] * 1.3); }
-  float side_ = smoothstep(0.785, 0.62, abs(p.x)); // out at the sides it is gone before the computed air ends
+  float side_ = smoothstep(0.785, 0.62, abs(p.x)) * smoothstep(0.715, 0.60, p.y); // out at the sides it is gone before the computed air ends
   body *= side_;
   return 0.74 * glow * (0.94 + 0.55 * swell) * side_;
 }
@@ -345,28 +249,33 @@ vec2 plume(vec2 uv) {
   vec2 m = vec2(smoothstep(0.0, 0.03, uv.x) * smoothstep(1.0, 0.97, uv.x));
   return texture2D(uBush, vec2(uv.x, clamp(uv.y, 0.004, 0.985))).gb * m * exp(-over / vec2(0.07, 0.24));
 }
-// stars, few bright and ever more faint ones (as the real sky's counts go); each shows only by as much as it
-// outshines what the eye can no longer see there
-vec3 starField(vec2 p, float cells, float share, float faint, float bright, float px, float blind, float low) {
-  vec2 g = p * cells, id = floor(g);
-  if (hash21(id + 9.1) > share) return vec3(0.0);
-  float flux = faint + (bright - faint) * pow(hash21(id + 3.7), 3.0);
-  float seen = flux * smoothstep(blind, blind * 2.4 + 0.004, flux);
-  if (seen < 0.002) return vec3(0.0);
-  vec2 pos = (id + 0.15 + 0.7 * hash22(id)) / cells;
-  float d = length(p - pos) / px, r = 0.52 + 0.5 * sqrt(seen);
-  float ph = 40.0 * hash21(id), tw = 1.0 + mix(0.1, 0.34, low) * (sin(uTime * (1.7 + 1.6 * hash21(id + 1.3)) + ph) * 0.6 + sin(uTime * 4.1 + ph * 2.0) * 0.4); // unsteadier near the ground, where the air is deep
-  float warmth = hash21(id + 5.5);
-  vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(0.8, 0.88, 1.0), smoothstep(0.1, 0.6, warmth));
-  return tint * seen * tw * (exp(-d * d / (2.0 * r * r)) + 0.05 * seen * exp(-d / 3.2));
+// a star's colour by its colour index: blue-white through white to amber, as pale as they really look
+vec3 starInk(float bv) { return bv < 0.4 ? mix(vec3(0.70, 0.80, 1.0), vec3(0.97, 0.98, 1.0), sat((bv + 0.25) / 0.65)) : mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.76, 0.50), sat((bv - 0.4) / 1.3)); }
+// the real sky at p. The eye sees light by its logarithm, so faint stars stay visible and bright ones do not swell into
+// discs; each shows only by as much as it outshines the glare there. The air near the ground makes them unsteady
+vec3 starSky(vec2 p, float px, float blind, float low) {
+  const float TOP = ${(GY / CELL - 0.14).toFixed(3)}; if (p.y > TOP) p.y = 2.0 * TOP - p.y; // on a tall screen the sky goes on above the chart
+  vec3 c = vec3(0.0); vec2 g = (p + vec2(1.5, 0.1)) * ${CELL.toFixed(1)} - 0.5, i0 = floor(g);
+  for (int a = 0; a < 4; a++) {
+    vec2 i = i0 + vec2(a & 1, a >> 1); if (i.x < 0.0 || i.y < 0.0 || i.x >= ${GX.toFixed(1)} || i.y >= ${GY.toFixed(1)}) continue;
+    for (int k = 0; k < 3; k++) {
+      vec4 st = texelFetch(uStars, ivec2(int(i.x), int(i.y) + k * ${GY}), 0); if (st.z <= 0.0) break;
+      float seen = pow(st.z, 0.54) * 2.7; seen *= smoothstep(blind * 0.55, blind * 2.2 + 0.03, seen); if (seen < 0.004) continue;
+      float d = length(p - st.xy) / px, ph = 40.0 * hash21(st.xy * 91.0), tw = 1.0 + mix(0.05, 0.30, low) * (sin(uTime * (1.3 + 1.9 * hash21(st.xy * 17.0)) + ph) * 0.6 + sin(uTime * 3.7 + ph * 2.0) * 0.4);
+      float wide = 0.50 + 0.16 * sqrt(seen); c += starInk(st.w) * tw * (min(seen, 2.2) * exp(-d * d / (2.0 * wide * wide)) + 0.030 * seen * seen * exp(-d / 2.2));
+    }
+  }
+  return c;
 }
 float dune(float x, float seed) { return noise2(vec2(x + seed, seed)) * 0.7 + noise2(vec2(x * 2.3 + seed, 4.0)) * 0.25; }
 vec3 scene(vec2 p) {
   p /= uZoom;
+  float far_back = uRes.y > uRes.x ? 1.85 : 1.27; // the whole fire: a narrow screen stands farther back, so its wings are in too
+  p = p * far_back + vec2(0.0, 0.205);
   float tm = uTime, H = uHigh;
   // a fire this wide breathes about once a second, and shivers a little faster: gentle, never a flash
   float flick = 0.93 + 0.075 * (noise2(vec2(uFlow * 2.2, 1.0)) - 0.5) * 2.0 + 0.035 * (noise2(vec2(uFlow * 6.0, 4.0)) - 0.5) * 2.0;
-  float px = 1.0 / min(uRes.x, uRes.y) / uZoom;
+  float px = far_back / min(uRes.x, uRes.y) / uZoom;
   vec2 heart = BASE + vec2(0.0, 0.13);
   float fd = length((p - heart) * vec2(1.0, 0.85));
 
@@ -376,14 +285,12 @@ vec3 scene(vec2 p) {
   col *= 0.9 + 0.2 * noise2(p * vec2(1.6, 3.0) + 7.0);
   if (p.y > HZ) {
     // what the fire's glare hides, from here: nearly all close to it, only the faint ones far off
-    float blind = uEye * (0.055 + 1.15 * exp(-fd * 5.2) + 0.3 * exp(-fd * 1.9)) * flick + 0.25 * air * air;
-    float low = air, dim = 1.0 - 0.75 * air * air;
-    vec3 st = starField(p, 6.0, 0.4, 0.35, 1.5, px * 1.25, blind, low) + starField(p + 3.3, 17.0, 0.4, 0.09, 0.42, px * 1.1, blind, low)
-            + starField(rot(0.5) * p + 8.1, 44.0, 0.42, 0.02, 0.13, px, blind, low) + starField(rot(1.1) * p + 5.7, 80.0, 0.45, 0.008, 0.05, px, blind, low);
-    col += st * dim;
-    // and when the eye has opened, the Milky Way, barely there
-    float way = dot(p - vec2(-0.45, 0.2), vec2(0.62, 0.78)), dust = fbm2(p * 5.0 + 3.0);
-    col += vec3(0.020, 0.021, 0.027) * exp(-way * way * 38.0) * smoothstep(0.25, 0.75, dust) * smoothstep(0.75, 0.3, uEye) * smoothstep(0.25, 0.7, fd) * (1.0 - air);
+    float blind = uEye * (0.030 + 1.15 * exp(-fd * 5.2) + 0.16 * exp(-fd * 1.9)) * flick + 0.25 * air * air;
+    float low = air, dim = 1.0 - 0.85 * air * air;
+    col += starSky(p, px, blind, low) * dim * uSkyOn;
+    // and the winter Milky Way through Orion's shoulder, barely there: grains of it, dark lanes in it
+    vec2 w = p - vec2(0.02, 0.36); float way = dot(w, vec2(0.93, -0.36)), dust = fbm2(p * vec2(4.0, 3.0) + 3.0), lane = fbm2(p * 9.0 + 11.0);
+    col += vec3(0.017, 0.0185, 0.024) * exp(-way * way * 16.0) * (0.35 + 0.9 * dust) * smoothstep(0.72, 0.40, lane * 0.6 + 0.4 * dust) * smoothstep(1.05, 0.35, uEye) * smoothstep(0.35, 0.95, fd) * (1.0 - air);
   }
   // clean desert air scatters little: only a close warm breath round the flames, and the eye's own veil
   float aura = (0.3 * exp(-fd * 12.0) + 0.04 * exp(-fd * 4.2)) * H * flick;
@@ -434,7 +341,7 @@ vec3 scene(vec2 p) {
   }
 
   vec2 uv = (p - BASE) / S + vec2(0.5, 0.035);
-  vec4 b0 = bush(uv);
+  vec4 b0 = bush(uv); vec4 wd = texture2D(uWood, uv), bk = texture2D(uBark, uv); wd *= step(abs(uv.x - 0.5), 0.499) * step(uv.y, 0.999) * smoothstep(0.0, 0.006, uv.y - 0.024 - 0.016 * noise2(vec2(uv.x * 34.0, 3.0)) - 0.010 * exp(-pow((uv.x - 0.5) * 9.0, 2.0))); b0.r = wd.a; // the sand has blown up round its foot
   b0.r *= smoothstep(0.03, 0.05, uv.y + 0.008 * sin(uv.x * 60.0)); // the sand covers its foot
   // the fire: gas burning off every branch. It holds to the wood, streams up in long threads, waves more the
   // higher it climbs, and tears into tongues where it thins
@@ -458,19 +365,31 @@ vec3 scene(vec2 p) {
     float lick = 0.55 + 0.9 * fbm2(vec2(uv.x * 22.0, uv.y * 6.0 - uFlow * 1.6));
     root = plume(uv).x * smoothstep(0.13 * lick, 0.035, uv.y) * smoothstep(0.02, 0.045, uv.y) * smoothstep(0.24, 0.1, abs(uv.x - 0.5)) * flick;
   }
-  // the wood: charred, embers breathing in it, rimmed by the fire's light; never consumed
-  float ember = (0.25 + 0.75 * noise2(uv * 14.0 + vec2(0.0, -uFlow * 0.2))) * (0.7 + 0.3 * noise2(vec2(uFlow * 1.1, uv.x * 5.0)));
-  vec3 wood = vec3(0.016, 0.01, 0.008) + vec3(0.9, 0.16, 0.02) * ember * 0.26 * (0.5 + 0.5 * H) * smoothstep(0.2, 0.8, b0.g);
-  col = mix(col, wood, b0.r);
+  // the wood, lit by the very flames round it: how much fire burns in the direction each bit of bark faces, near and farther
+  vec3 wood = vec3(0.0); float ahead_ = 0.5;
+  if (wd.a > 0.004) {
+    vec3 at = wd.rgb / wd.a; bk.rgb /= max(bk.a, 1e-3); ahead_ = at.b; vec2 n = at.rg * 2.0 - 1.0; float nz = sqrt(max(0.0, 1.0 - dot(n, n))), rim = 1.0 - nz;
+    float l0 = plume(uv).y, l1 = plume(uv + n * 0.035).y, l2 = plume(uv + n * 0.09).y; vec3 g1 = gasAt(p + n * 0.05 + vec2(0.0, 0.03)), g2 = gasAt(p + n * 0.13 + vec2(0.0, 0.05));
+    float near_ = 0.5 * l1 + 0.5 * l2 + 0.8 * g1.b + 0.6 * g2.b, facing = 0.22 + 0.78 * sat(0.45 + 0.75 * n.y + 0.25 * abs(n.x)); // most of it burns above
+    float sand_ = sat(-n.y) * exp(-uv.y * 5.0); // and the lit sand gives some back from below
+    vec3 bark = mix(vec3(0.21, 0.125, 0.075), vec3(0.46, 0.33, 0.225), bk.r) * (1.0 - 0.72 * bk.g);
+    wood = bark * (vec3(1.0, 0.50, 0.17) * near_ * facing * (0.52 + 1.7 * rim * rim) + vec3(1.0, 0.55, 0.26) * 0.75 * sand_) * H * flick * (1.0 + 0.28 * uGust);
+    // embers breathe in its cracks, brighter for a moment on the kick; it is never consumed
+    float ember = smoothstep(0.30, 0.75, noise2(uv * vec2(13.0, 17.0) + vec2(0.0, -uFlow * 0.22)));
+    wood += vec3(1.0, 0.20, 0.018) * smoothstep(0.45, 0.85, bk.g) * ember * bk.b * (0.5 + 0.75 * uGust) * H + vec3(1.0, 0.36, 0.07) * smoothstep(0.10, 0.0, bk.b) * sat(l0 * 1.2) * 0.16 * H;
+    wood *= 0.45 + 0.75 * smoothstep(0.25, 0.75, at.b);
+  }
+  col = col * (1.0 - wd.a) + wood * wd.a;
   vec3 flame = blackbody(fire * (0.42 + 1.15 * body)) * fire * (0.75 + 0.85 * body) * (1.0 - 0.6 * sat(root * 1.4));
   flame += vec3(0.06, 0.2, 0.85) * root * 0.34;
   col = mix(col, vec3(0.0), sat(fire * 1.1) * 0.6 * (1.0 - b0.r)); // the flame hides what stands behind it
-  col += flame * (1.0 - 0.85 * b0.r); // the wood stays dark against its own fire
+  float veil = wd.a * mix(0.62, 0.93, smoothstep(0.3, 0.7, ahead_)); // flames pass in front of the farther branches, thin over the near ones
+  col += flame * (1.0 - veil);
 
   // the figures above the branches: seen through where they are thin, hiding the sky where they are thick
   float mass, hot = figure(p, mass);
   col = mix(col, vec3(0.0), sat(mass * 0.55) * (1.0 - b0.r));
-  col += sheetInk(hot * 1.12) * (1.0 - 0.9 * b0.r);
+  col += sheetInk(hot * 1.12) * (1.0 - veil);
 
   // embers: each one thrown out of the fire, carried up on the hot air, wandering, cooling from gold to red
   if (p.y > BASE.y - 0.02 && abs(p.x) < 0.6) {

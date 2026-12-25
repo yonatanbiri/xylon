@@ -18,7 +18,7 @@ import { SECTION } from "../core/util.js";
 // which scene each track opens (by track number); tracks with a world elsewhere (Holy Men, Zen, Ember) and
 // the intro have none, and show the next track's scene if Sleeves is picked by hand
 export const SLEEVES = {
-  2: "liquid", 3: "spores", 4: "cave", 5: "smoke", 6: "temple", 7: "chakra", 8: "corridor", 9: "gilded",
+  2: "liquid", 3: "spores", 4: "cave", 5: "cave", 6: "temple", 7: "chakra", 8: "corridor", 9: "gilded",
   10: "firewhirl", 11: "bubbles", 12: "fronds", 13: "blossom", 14: "totem", 16: "fronds", 17: "bamboo",
   20: "cyclone", 21: "shaft", 22: "playa", 23: "cabinet", 24: "chrome", 25: "torii", 26: "membrane",
   27: "vertigo", 28: "paper", 29: "specimen",
@@ -128,6 +128,7 @@ export function createSleeves(app) {
   let dropS = 0;
   let punch = 0;
   let wanted = null;
+  let early = 0; // a scene that opens before its own track (lead: seconds): how far the track still playing is
   const sm = { bass: 0, pad: 0, lead: 0, hats: 0, calm: 0, build: 0 };
   const ease = (k, v, up, down, sec) => (sm[k] += (v - sm[k]) * Math.min(1, sec * (v > sm[k] ? up : down)));
 
@@ -145,7 +146,7 @@ export function createSleeves(app) {
     uRes: { value: null }, uTime: { value: 0 }, uT: { value: 0 }, uBeats: { value: 0 }, uBeat: { value: 0 }, uBar: { value: 0 },
     uKick: { value: 0 }, uPunch: { value: 0 }, uBass: { value: 0 }, uPad: { value: 0 }, uLead: { value: 0 }, uHats: { value: 0 },
     uHeat: { value: 0.4 }, uDrive: { value: 0.3 }, uCalm: { value: 0 }, uBuild: { value: 0 }, uDrop: { value: 0 }, uLive: { value: 0 },
-    uProg: { value: 0 }, uSeed: { value: 0 }, uMotion: { value: 1 }, uZoom: { value: 1 },
+    uProg: { value: 0 }, uSeed: { value: 0 }, uMotion: { value: 1 }, uZoom: { value: 1 }, uTrack: { value: 0 },
   };
 
   function material(id) {
@@ -229,13 +230,13 @@ export function createSleeves(app) {
     U.uZoom.value = still ? still * Math.max(0.6, Math.min(1.5, user.zoom || 1)) : Math.max(0.6, Math.min(1.5, look.zoom || 1));
     U.uMotion.value = Math.max(0.2, Math.min(2, (still ? user.motion : look.motion) || 1));
     // a scene on its way out stays where its own track ended, while the next one begins
-    const prog = U.uProg.value;
-    if (entry === cur || entry.prog === undefined) entry.prog = prog;
-    U.uProg.value = entry.prog;
+    const prog = U.uProg.value, track = U.uTrack.value;
+    if (entry === cur || entry.prog === undefined) { entry.prog = prog; entry.track = track; } else if (early && entry === prev) entry.prog = early; // its track is still playing
+    U.uProg.value = entry.prog; U.uTrack.value = entry.track;
     if (entry.mod.frame) entry.mod.frame(entry.own, U, L, sec, entry.state, st.renderer);
     st.renderer.setRenderTarget(rt);
     st.renderer.render(entry.scene, world.camera);
-    U.uProg.value = prog;
+    U.uProg.value = prog; U.uTrack.value = track;
   }
 
   function frame(L) {
@@ -286,11 +287,16 @@ export function createSleeves(app) {
     U.uLive.value = live;
     const tl = app.tracks;
     const tr = tl.list[tl.current];
+    U.uTrack.value = tr ? tr.number || tl.current + 1 : 0;
     U.uProg.value = tr && tr.duration ? Math.max(0, Math.min(1, (app.audio.position() - tr.start) / tr.duration)) : 0;
 
+    // a scene may open before its track does (lead: how many seconds), its uProg counting up to 0 from below
+    const after = tl.list[tl.current + 1], id_ = after && SLEEVES[after.number || tl.current + 2], lead = id_ && mods[id_] && mods[id_].lead, left = tr && tr.duration ? tr.start + tr.duration - app.audio.position() : 1e9;
+    if (lead && left < lead && left > 0 && mats[id_]) { early = Math.max(1e-6, U.uProg.value); if (wanted !== id_) want(id_); U.uProg.value = -left / after.duration; U.uTrack.value = after.number || tl.current + 2; }
+    else { if (early && tr && wanted !== sceneFor(tl.current)) want(sceneFor(tl.current)); early = 0; }
     // the scene: the track's own; the next track's is fetched and compiled ahead
     if (!wanted) want(sceneFor(tl.current));
-    if (U.uProg.value > 0.4) load(sceneFor(tl.current + 1));
+    if (U.uProg.value > 0.4 || U.uProg.value < 0) load(sceneFor(tl.current + 1));
     const next = wanted && material(wanted);
     if (next && (!cur || cur.id !== next.id)) {
       prev = cur;

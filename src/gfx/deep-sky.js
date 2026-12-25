@@ -12,6 +12,9 @@
 // - distant galaxies: tiny amber smudges in the black;
 // - the black itself is never flat: a faint tint and grain.
 //
+// The gas and the stars are kept apart, each star with its own rank, so a sky can be cleaned of stars one by one, the
+// faint first, down to a handful (clean: 0 all of them, 1 none).
+//
 // It is worked out once per sky, at screen resolution (a little more, for drift), into a texture, a strip
 // at a time over a few dozen frames so nothing stutters, then drawn behind everything as one image. A new
 // sky (another region, another palette) is baked into the second texture and crossfaded in.
@@ -36,6 +39,7 @@ uniform vec3 uNebB[3];
 uniform vec4 uBright[20]; // x, y, brightness, temperature
 uniform float uGalaxies;
 uniform float uDust;
+uniform float uPart;     // 0 the gas, 1 the stars (their ranks in alpha)
 
 float h21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21) + uSeed * 0.013);
@@ -65,6 +69,7 @@ vec3 starCol(float t) {
   vec3 c = mix(vec3(1.0, 0.6, 0.36), vec3(1.0, 0.93, 0.84), smoothstep(0.0, 0.45, t));
   return mix(c, vec3(0.72, 0.82, 1.0), smoothstep(0.55, 1.0, t));
 }
+float gRank = 0.0; // the rank of the star here: 0 goes first, 1 last
 // one layer of stars: a star in each cell, kept clear of the cell's edge, so no neighbours need checking
 vec3 stars(vec2 p, float cells, float density, float gain, float px) {
   vec2 g = p * cells;
@@ -76,7 +81,19 @@ vec3 stars(vec2 p, float cells, float density, float gain, float px) {
   float d = length(p - pos) * px; // texels
   float sig = 0.42 + 0.6 * sqrt(min(1.0, lum));
   float faint = 0.003 + 0.022 * pow(h21(id + 8.3), 4.0);
+  if (d < 4.0) gRank = max(gRank, 0.05 + 0.90 * pow(h21(id + 6.1), 1.0 / (1.0 + 2.0 * min(1.0, lum))));
   return starCol(h21(id + 5.5)) * (lum + faint) * exp(-d * d / (2.0 * sig * sig));
+}
+// distant galaxies: tiny amber smudges
+vec3 galaxies(vec2 p, float px, float dust) {
+  vec2 gg = p * 34.0, gid = floor(gg);
+  if (h21(gid + 2.2) >= uGalaxies) return vec3(0.0);
+  vec2 gp = (gid + 0.25 + h22(gid + 4.4) * 0.5) / 34.0, gd = (p - gp) * px;
+  float ga = h21(gid + 6.6) * 3.1416;
+  gd = mat2(cos(ga), -sin(ga), sin(ga), cos(ga)) * gd;
+  float sz = 1.2 + 3.0 * h21(gid + 8.8), e = 0.35 + 0.6 * h21(gid + 1.9);
+  float gl = exp(-(gd.x * gd.x + gd.y * gd.y / (e * e)) / (sz * sz));
+  return mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.85, 1.0), h21(gid + 0.7)) * gl * 0.09 * (1.0 - dust);
 }
 void main() {
   float aspect = uRes.x / uRes.y;
@@ -125,25 +142,13 @@ void main() {
   // stars: denser toward the band, dimmed behind dust
   float dens = 0.35 + 0.65 * band;
   // airy: most of the sky is black between them, the band fuller
+  if (uPart < 0.5) { gl_FragColor = vec4(max(col + galaxies(p, px, dust) + (h21(vUv * uRes + 0.5) - 0.5) / 255.0, 0.0), 1.0); return; }
+  col = vec3(0.0); gRank = 0.0;
   vec3 s = stars(p, 260.0, 0.12 + 0.38 * dens, 1.8, px);
   s += stars(p + 3.1, 150.0, 0.18 + 0.3 * dens, 3.0, px);
   s += stars(p + 7.7, 70.0, 0.42, 5.0, px);
   s += stars(p + 1.3, 520.0, 0.03 + 0.4 * band, 0.8, px) * 0.7;
   col += s * (1.0 - dust * 0.85);
-
-  // distant galaxies: tiny amber smudges
-  vec2 gg = p * 34.0;
-  vec2 gid = floor(gg);
-  if (h21(gid + 2.2) < uGalaxies) {
-    vec2 gp = (gid + 0.25 + h22(gid + 4.4) * 0.5) / 34.0;
-    vec2 gd = (p - gp) * px;
-    float ga = h21(gid + 6.6) * 3.1416;
-    gd = mat2(cos(ga), -sin(ga), sin(ga), cos(ga)) * gd;
-    float sz = 1.2 + 3.0 * h21(gid + 8.8);
-    float e = 0.35 + 0.6 * h21(gid + 1.9);
-    float gl = exp(-(gd.x * gd.x + gd.y * gd.y / (e * e)) / (sz * sz));
-    col += mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.85, 1.0), h21(gid + 0.7)) * gl * 0.09 * (1.0 - dust);
-  }
 
   // the brightest stars: a core, a soft halo and Webb's six spikes
   for (int i = 0; i < 20; i++) {
@@ -163,11 +168,9 @@ void main() {
       sp += exp(-o * o / 0.6) * exp(-t / (18.0 + 70.0 * B.z));
     }
     float hz = exp(-v.y * v.y / 0.4) * exp(-abs(v.x) / (8.0 + 30.0 * B.z)) * 0.5;
-    col += c * (core * 1.6 + halo + (sp + hz) * 0.45) * B.z;
+    vec3 b = c * (core * 1.6 + halo + (sp + hz) * 0.45) * B.z; if (b.g > max(col.g, 0.004)) gRank = 0.80 + 0.012 * float(i) * step(0.3, B.z); col += b;
   }
-  // dither, so the dark gradients do not band in 8 bits
-  col += (h21(vUv * uRes + 0.5) - 0.5) / 255.0;
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
+  gl_FragColor = vec4(max(col, 0.0), gRank);
 }`;
 
 const SHOW_VS = /* glsl */ `
@@ -181,6 +184,9 @@ const SHOW_FS = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D uA;
 uniform sampler2D uB;
+uniform sampler2D uAs;
+uniform sampler2D uBs;
+uniform float uClean, uGas;
 uniform float uMix, uBright, uMargin;
 uniform vec2 uScale;   // zoom of each sky (A, B)
 uniform vec2 uShift;   // heading
@@ -192,8 +198,11 @@ vec2 place(vec2 uv, float scale) {
   return c / (uMargin * scale) + 0.5 + uShift;
 }
 void main() {
-  vec3 a = texture2D(uA, place(vUv, uScale.x)).rgb;
-  vec3 b = texture2D(uB, place(vUv, uScale.y)).rgb;
+  vec2 pa = place(vUv, uScale.x), pb = place(vUv, uScale.y);
+  vec4 sa = texture2D(uAs, pa), sb = texture2D(uBs, pb);
+  float w = 0.05, c = uClean * 1.1 - w; // a star goes out softly as the line passes its rank
+  vec3 a = texture2D(uA, pa).rgb * uGas + sa.rgb * smoothstep(c, c + w, sa.a);
+  vec3 b = texture2D(uB, pb).rgb * uGas + sb.rgb * smoothstep(c, c + w, sb.a);
   gl_FragColor = vec4(mix(a, b, uMix) * uBright, 1.0);
 }`;
 
@@ -222,6 +231,7 @@ export function createDeepSky(THREE, renderer) {
     uBright: { value: Array.from({ length: 20 }, () => new THREE.Vector4()) },
     uGalaxies: { value: 0.1 },
     uDust: { value: 1 },
+    uPart: { value: 0 },
   };
   const bakeMesh = new THREE.Mesh(quad, new THREE.ShaderMaterial({ vertexShader: BAKE_VS, fragmentShader: BAKE_FS, uniforms: bu, depthTest: false, depthWrite: false }));
   bakeMesh.frustumCulled = false;
@@ -229,10 +239,10 @@ export function createDeepSky(THREE, renderer) {
   bakeScene.add(bakeMesh);
   const bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const MARGIN = 1.1;
-  const targets = [null, null];
+  const targets = [null, null], stars = [null, null]; // each sky: its gas, and its stars
   let size = [0, 0];
   const su = {
-    uA: { value: null }, uB: { value: null }, uMix: { value: 0 }, uBright: { value: 0 }, uMargin: { value: MARGIN },
+    uA: { value: null }, uB: { value: null }, uAs: { value: null }, uBs: { value: null }, uClean: { value: 0 }, uGas: { value: 1 }, uMix: { value: 0 }, uBright: { value: 0 }, uMargin: { value: MARGIN },
     uScale: { value: new THREE.Vector2(1, 1) }, uShift: { value: new THREE.Vector2() }, uTurn: { value: 0 },
   };
   const mesh = new THREE.Mesh(quad, new THREE.ShaderMaterial({ vertexShader: SHOW_VS, fragmentShader: SHOW_FS, uniforms: su, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -251,8 +261,10 @@ export function createDeepSky(THREE, renderer) {
     if (targets[0] && w <= size[0] * 1.15 && h <= size[1] * 1.15) return false;
     size = [w, h];
     for (let i = 0; i < 2; i += 1) {
-      if (targets[i]) targets[i].dispose();
-      targets[i] = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      for (const list of [targets, stars]) {
+        if (list[i]) list[i].dispose();
+        list[i] = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      }
     }
     return true;
   }
@@ -289,18 +301,20 @@ export function createDeepSky(THREE, renderer) {
   }
 
   function bakeStrip() {
-    const t = targets[baking.into];
     const prevTarget = renderer.getRenderTarget();
     const prevAuto = renderer.autoClear;
     const h = Math.ceil(size[1] / STRIPS);
     const y = baking.strip * h;
     renderer.autoClear = false;
-    renderer.setRenderTarget(t);
-    t.scissorTest = true;
-    t.scissor.set(0, y, size[0], h);
-    t.viewport.set(0, 0, size[0], size[1]);
-    renderer.render(bakeScene, bakeCam);
-    t.scissorTest = false;
+    [targets[baking.into], stars[baking.into]].forEach((t, k) => {
+      bu.uPart.value = k;
+      t.scissorTest = true;
+      t.scissor.set(0, y, size[0], h);
+      t.viewport.set(0, 0, size[0], size[1]);
+      renderer.setRenderTarget(t);
+      renderer.render(bakeScene, bakeCam);
+      t.scissorTest = false;
+    });
     renderer.setRenderTarget(prevTarget);
     renderer.autoClear = prevAuto;
     baking.strip += 1;
@@ -310,12 +324,15 @@ export function createDeepSky(THREE, renderer) {
       ages[into] = 0;
       if (!su.uA.value) {
         su.uA.value = su.uB.value = targets[into].texture;
+        su.uAs.value = su.uBs.value = stars[into].texture;
         front = into;
         fade = 1;
       } else {
         // crossfade: A shows the old, B the new
         su.uA.value = targets[front].texture;
         su.uB.value = targets[into].texture;
+        su.uAs.value = stars[front].texture;
+        su.uBs.value = stars[into].texture;
         su.uScale.value.x = 1 + ages[front];
         front = into;
         fade = 0;
@@ -330,13 +347,14 @@ export function createDeepSky(THREE, renderer) {
       return !!baking;
     },
     // each frame: bake a strip if a sky is on its way; the crossfade; a slow zoom as you travel; heading
-    update({ sec, travel = 0, shiftX = 0, shiftY = 0, turn = 0, bright = 1 }) {
+    update({ sec, travel = 0, shiftX = 0, shiftY = 0, turn = 0, bright = 1, clean = 0, gas = 1 }) {
       if (baking) bakeStrip();
       if (fade < 1) {
         fade = Math.min(1, fade + sec / 8);
         su.uMix.value = fade * fade * (3 - 2 * fade);
         if (fade >= 1) {
           su.uA.value = su.uB.value;
+          su.uAs.value = su.uBs.value;
           su.uMix.value = 0;
         }
       }
@@ -347,17 +365,19 @@ export function createDeepSky(THREE, renderer) {
       const lim = 0.5 - 0.5 / (MARGIN * Math.min(su.uScale.value.x, su.uScale.value.y)) - 0.002; // never past the picture's edge
       su.uShift.value.set(Math.max(-lim, Math.min(lim, shiftX)), Math.max(-lim, Math.min(lim, shiftY)));
       su.uTurn.value = turn;
+      su.uClean.value = clean;
+      su.uGas.value = gas;
       fadeIn = su.uA.value ? Math.min(1, fadeIn + sec / 1.5) : 0;
       su.uBright.value = bright * fadeIn;
     },
     resize() {
       if (fit() && su.uA.value) {
-        su.uA.value = su.uB.value = null;
+        su.uA.value = su.uB.value = su.uAs.value = su.uBs.value = null;
         next();
       }
     },
     dispose() {
-      for (const t of targets) if (t) t.dispose();
+      for (const t of [...targets, ...stars]) if (t) t.dispose();
       quad.dispose();
       bakeMesh.material.dispose();
       mesh.material.dispose();
