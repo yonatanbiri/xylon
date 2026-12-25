@@ -4,17 +4,20 @@ import { spectrum } from "../../core/spectrum.js";
 // Corridor (Virtuart, "Tetragrammaton"): running down the pillared hall of a temple with no end, seen through the
 // runner's eyes. The pillars are Indian temple pillars (plinth, carved block, shafts, vase, cushion, brackets),
 // no two pairs alike and each pair the same on both sides; gods stand in their niches; sometimes they crowd
-// together, sometimes they open out. The first half of the track is night, lit by a
-// moon and by the strings of light in the stone; the sun comes up in the middle of the track and climbs through the
-// second half, in between the pillars and across the floor.
+// together, sometimes they open out. It is always night, lit by a moon that
+// drifts a little through the track, and by the strings of light in the stone.
 // The gods are a museum's sculptures turned into relief (Cleveland Museum of Art, CC0: analysis/temple-bake.py).
-// The run is a glide at one speed, whatever the music does. The music is in the lights: each kick lays a fine grid
-// of light over the pillars and the ceiling that runs away down the hall; thin strings of light set into the stone,
-// round the gods' bodies and through the coffers overhead, are lit pillar by pillar by the 24 channels, and
-// warm the stone about them.
+// The run is a glide at one speed, whatever the music does. The music is in the lights, and the hall is one
+// instrument: each of the 24 channels has its place, and what it does (how loud, and each new hit) is kept for two
+// and a half seconds and read back by distance, so a sound lights what is near at once and then runs off down the hall.
+//   pillars   low to high: the bass at the foot, the hats in the crown; lattices and flutes fill up like meters
+//   gods      the melody: their lines rise with it, their outlines flash on its notes
+//   floor     the lowest channel down the middle, the highest at the walls; claps run across
+//   beams     the whole spectrum laid out from the middle to the sides; the ceiling's flowers, the upper half of it
+//   the grid  the kick; cells of it light on the hats. The stone itself warms with the bass line.
 const TAU = Math.PI * 2, H = 8, ROW = 3.1, OUTER = 6.9, TYPES = 12, AHEAD = 30, NEAR = 5;
 const GAP = 4.3, W1 = 0.098, A1 = 11.6, W2 = 0.27, A2 = 2.2; // the pillars' spacing swells and closes: 2.6 to 6 m
-const SPEED = 7.2, LONG = 232, KEPT = 32; // metres a second; the track's length; how many pairs of pillars' lights are kept
+const SPEED = 7.2, LONG = 232, KEPT = 32, PAST = 160, PACE = 60, REACH = 8; // metres a second; the track's length; how many pairs of pillars' lights are kept; the past kept (sixtieths of a second); how fast a sound runs off (metres a second), and from how far
 const place = (n) => GAP * n + A1 * Math.sin(W1 * n) + A2 * Math.sin(W2 * n + 1.3);
 const which = (d) => { let n = d / GAP; for (let i = 0; i < 9; i += 1) n -= (place(n) - d) / (GAP + A1 * W1 * Math.cos(W1 * n) + A2 * W2 * Math.cos(W2 * n + 1.3)); return n; };
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -82,17 +85,18 @@ function box(g, x0, x1, y0, y1, z0, z1, along, kind, tile) {
 const empty = () => ({ P: [], N: [], O: [], W: [], X: [] });
 
 const COMMON = /* glsl */ `
-uniform float uFlip, uGone, uExp, uNight, uEar[24], uWave[4], uFrom[4], uGlow[${KEPT}]; uniform vec3 uEye, uSun, uSunC, uMoon, uHi, uLo; uniform mat3 uCam;
+uniform float uFlip, uGone, uExp, uLate, uTick, uWave[4], uFrom[4], uGlow[${KEPT}]; uniform sampler2D uPast; uniform vec3 uEye, uMoon, uHi, uLo; uniform mat3 uCam;
+// a channel (0..23) as it was when its sound left for a spot this far ahead: how loud, and how fresh a hit
+vec2 heard(float ch, float ahead, float from) { float age = max(0.0, (max(0.0, ahead - from) / ${PACE.toFixed(1)}) * 60.0 - uLate); return textureLod(uPast, vec2((floor(ch + 0.5) + 0.5) / 24.0, (age + 0.5) / ${PAST.toFixed(1)}), 0.0).rg; }
 float glow(float id) { return uGlow[int(mod(id + 0.5, ${KEPT.toFixed(1)}))]; }
 vec4 clip(vec3 at) { at.y *= uFlip; vec3 v = (at - uEye) * uCam; float s = 1.36 * uZoom * min(uRes.x, uRes.y), w = -v.z; return vec4(v.x * s / uRes.x, v.y * s / uRes.y, 1.0011 * w - 0.2001, w); }
 float place(float n) { return ${GAP.toFixed(3)} * n + ${A1.toFixed(3)} * sin(${W1.toFixed(4)} * n) + ${A2.toFixed(3)} * sin(${W2.toFixed(4)} * n + 1.3); }
 float which(float d) { float n = d / ${GAP.toFixed(3)}; for (int i = 0; i < 5; i++) n -= (place(n) - d) / (${GAP.toFixed(3)} + ${(A1 * W1).toFixed(4)} * cos(${W1.toFixed(4)} * n) + ${(A2 * W2).toFixed(4)} * cos(${W2.toFixed(4)} * n + 1.3)); return n; }
 // the sky, its low light, a far line of hills
 vec3 sky(vec3 d) {
-  float up = max(d.y, 0.0), toward = max(dot(d, uSun), 0.0);
-  vec3 c = mix(uLo, uHi, 1.0 - exp(-up * 4.2)); float dawn = smoothstep(-0.2, 0.02, uSun.y) * smoothstep(0.45, 0.05, uSun.y);
-  c += uLo * dawn * (0.9 * pow(toward, 5.0) + 1.6 * pow(toward, 40.0)) * exp(-up * 3.0) + uSunC * (0.05 * pow(toward, 90.0) + 3.0 * smoothstep(0.99985, 0.99993, toward));
-  vec3 moon = normalize(uMoon); float m = max(dot(d, moon), 0.0); c += vec3(0.5, 0.6, 0.8) * uNight * (0.10 * pow(m, 260.0) + 1.5 * smoothstep(0.99986, 0.99991, m) * (0.75 + 0.25 * noise3(d * 180.0)));
+  float up = max(d.y, 0.0);
+  vec3 c = mix(uLo, uHi, 1.0 - exp(-up * 4.2));
+  vec3 moon = normalize(uMoon); float m = max(dot(d, moon), 0.0); c += vec3(0.5, 0.6, 0.8) * (0.10 * pow(m, 260.0) + 1.5 * smoothstep(0.99986, 0.99991, m) * (0.75 + 0.25 * noise3(d * 180.0)));
   float a = atan(d.x, -d.z), hill = 0.028 + 0.05 * noise2(vec2(a * 6.0, 2.0)) + 0.012 * noise2(vec2(a * 31.0, 5.0));
   float near_ = -0.01 + 0.03 * noise2(vec2(a * 9.0, 9.0)) + 0.014 * noise2(vec2(a * 90.0, 3.0)); // and trees before them
   c = mix(mix(uLo * 0.55, uHi * 0.35, 0.4), c, smoothstep(hill - 0.002, hill + 0.002, d.y));
@@ -119,20 +123,18 @@ vec3 lit(vec3 base, vec3 p, vec3 n, vec3 g, float ao, float gloss) {
   vec3 V = normalize(uEye - p), c = vec3(0.0); float open = smoothstep(0.0, 7.0, abs(p.x)) * 0.55 + 0.32;
   float out_ = max(n.x * sign(p.x), 0.0); // the open sides, one at each hand
   vec3 air = mix(uLo, uHi, 0.45); c += air * ao * (open * (0.30 + 0.5 * abs(n.x)) + 0.12 * max(n.y, 0.0)) * 0.85;
-  if (uSun.y > -0.02) { float nl = max(dot(n, uSun), 0.0) * smoothstep(-0.02, 0.2, dot(g, uSun)); vec3 l = uSunC; if (nl > 0.0) { float s = between(p, uSun); vec3 h = normalize(uSun + V); c += l * nl * s * mix(0.55, 1.0, ao); c += l * s * gloss * pow(max(dot(n, h), 0.0), 40.0); }
-    c += l * vec3(0.95, 0.72, 0.5) * uSun.y * ao * (0.10 + 0.13 * max(-n.y, 0.0) + 0.10 * max(-n.x * sign(uSun.x) * -1.0, 0.0)) * smoothstep(9.0, 0.0, p.y * 0.6); } // sun off the floor, back up
-  if (uNight > 0.01) { vec3 m = normalize(uMoon); float nl = max(dot(n, m), 0.0) * smoothstep(-0.02, 0.2, dot(g, m)); if (nl > 0.0) { float s = between(p, m); c += vec3(0.36, 0.47, 0.66) * uNight * nl * s; c += vec3(0.27, 0.36, 0.52) * uNight * s * gloss * pow(max(dot(n, normalize(m + V)), 0.0), 40.0); } }
+  { vec3 m = normalize(uMoon); float nl = max(dot(n, m), 0.0) * smoothstep(-0.02, 0.2, dot(g, m)); if (nl > 0.0) { float s = between(p, m); c += vec3(0.36, 0.47, 0.66) * nl * s; c += vec3(0.27, 0.36, 0.52) * s * gloss * pow(max(dot(n, normalize(m + V)), 0.0), 40.0); } }
   // the strings' own light on the stone round them, brighter and dimmer with the pillar it comes from
   float nn = which(uGone - p.z), k = floor(nn), near_ = nn - k, warm = mix(glow(k), glow(k + 1.0), smoothstep(0.0, 1.0, near_)); vec3 l = vec3(sign(p.x) * ${ROW} - p.x, 2.6 - p.y, 0.0); float d2 = dot(l, l); l /= sqrt(d2 + 1e-4);
   float by = abs(p.x) < 2.3 || p.y > 7.9 ? 0.35 + 0.65 * max(dot(n, l), 0.0) : 0.55 + 0.45 * max(-n.x * sign(p.x), 0.0); // the floor and ceiling are lit from the pillars, the pillars from each other
-  c += vec3(1.0, 0.50, 0.17) * warm * uNight * by * mix(0.25, 1.0, ao * ao) * 0.062 / (1.0 + 0.045 * d2);
+  c += vec3(1.0, 0.50, 0.17) * warm * by * mix(0.25, 1.0, ao * ao) * 0.062 / (1.0 + 0.045 * d2);
   return base * c;
 }
-vec3 haze(vec3 c, vec3 p) { float d = length(p - uEye), f = 1.0 - exp(-pow(d / 78.0, 1.7)); return mix(c, mix(uLo, uHi, 0.35) * 0.62 + uSunC * 0.012, f); }
+vec3 haze(vec3 c, vec3 p) { float d = length(p - uEye), f = 1.0 - exp(-pow(d / 78.0, 1.7)); return mix(c, mix(uLo, uHi, 0.35) * 0.62, f); }
 vec3 show(vec3 c) { return pow(aces(c * uExp), vec3(0.4545)); }
 const vec3 GOLD = vec3(1.0, 0.60, 0.10), AMBER = vec3(1.0, 0.30, 0.03);
 // the kick's grid: where its light is now, down the hall
-float wave(float d, out float edge) { float w = 0.0; edge = 0.0; for (int i = 0; i < 4; i++) { float at = d - uFrom[i] - 3.0 - uWave[i] * 34.0, a = exp(-uWave[i] * 0.6) * smoothstep(0.0, 0.2, uWave[i]); float b = at > 0.0 ? exp(-at * at / 0.8) : exp(at / 1.9); w += b * a; edge += exp(-at * at / 0.9) * a; } return w * uLive; }
+float wave(float d, out float edge) { float w = 0.0; edge = 0.0; for (int i = 0; i < 4; i++) { float at = d - uFrom[i] - ${REACH.toFixed(1)} - uWave[i] * ${PACE.toFixed(1)}, a = exp(-uWave[i] * 0.9) * smoothstep(-0.01, 0.05, uWave[i]); w += (at > 0.0 ? exp(-at * at / 3.0) : exp(at / 11.0)) * a; edge += exp(-at * at / 5.0) * a; } return w * uLive; }
 `;
 const VERT = /* glsl */ `
 attribute vec4 aO, aAt; attribute vec2 aW; varying vec3 vP, vN; varying vec4 vO; varying vec2 vW; flat varying vec3 vI;
@@ -176,9 +178,9 @@ void main() {
   int kind = int(vI.z + 0.5); vec3 g = normalize(vN); if (dot(g, uEye - vP) < 0.0) g = -g; float seed = vI.x; vec2 uv = vO.xy; uv = vO.yz;
   float dist = length(vP - uEye), px = max(dist * 1.15 / min(uRes.x, uRes.y), 1e-4), far = smoothstep(70.0, 30.0, uFlip < 0.0 ? dist * 1.8 : dist), d = uGone - vP.z;
   vec3 T = normalize(abs(g.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), g)), B = cross(g, T); if (dot(dFdx(vP), T) * dFdx(vO.y) + dot(dFdy(vP), T) * dFdy(vO.y) < 0.0) T = -T; if (B.y < 0.0) B = -B;
-  vec2 h = carve(kind, uv, vW, seed); vec3 n = g; float ao = 1.0, tone = 1.0; float e = max(0.004, px), fig = 0.0, body = 0.0;
+  vec2 h = carve(kind, uv, vW, seed); vec3 n = g; float ao = 1.0, tone = 1.0; float e = max(0.004, px), fig = 0.0, body = 0.0, who = 10.0, tallness = 0.0;
   if (far > 0.0) { float hx = carve(kind, uv + vec2(e / vW.x, 0.0), vW, seed).x, hy = carve(kind, uv + vec2(0.0, e / vW.y), vW, seed).x; vec2 s = clamp(vec2(hx - h.x, hy - h.x) / e, -2.0, 2.0) * far; n = normalize(g - T * s.x - B * s.y); ao = mix(1.0, 0.62 + 12.0 * clamp(h.x, 0.0, 0.032), far * (kind == 0 ? 0.0 : 1.0)); }
-  if (kind == 1 || kind == 8) { // the god in the niche
+  if ((kind == 1 || kind == 8) && dist < 60.0) { // the god in the niche
     float id = floor(uv.x), pickd = hash11(id * 7.3 + seed * 31.7 + floor(vP.y) * 0.0), cell; if (kind == 1) { int a[7] = int[7](0, 1, 3, 4, 5, 8, 9); cell = float(a[int(pickd * 6.99)]); } else { int a[6] = int[6](2, 6, 7, 10, 11, 4); cell = float(a[int(pickd * 5.99)]); }
     vec2 p = vec2((fract(uv.x) - 0.5) * vW.x, uv.y * vW.y); float tall = kind == 1 ? min(vW.y * 0.93, vW.x * 1.66) : vW.y * 1.32; vec2 q = vec2(p.x / (tall * 0.5) + 0.5, (p.y - 0.03 * vW.y) / tall);
     if (q.x > 0.01 && q.x < 0.99 && q.y > 0.012 && q.y < 0.99 && h.x < 0.01) {
@@ -189,7 +191,7 @@ void main() {
       // strings of light laid over the body: round its edge, and along its heights like the lines on a map
       { float b = max(px, tall * 0.0045); vec2 bx = vec2(b / (tall * 3.0), 0.0), by = vec2(0.0, b / (tall * 2.0)); float z0 = textureGrad(uDeep, at, bx * 1.6, by * 1.6).r; vec2 dz = vec2(textureGrad(uDeep, at + bx, bx * 1.6, by * 1.6).r, textureGrad(uDeep, at + by, bx * 1.6, by * 1.6).r) - z0; float s_ = max(length(dz) / b, 1e-3);
         float m = max(px, tall * 0.013); vec2 mx = vec2(m / (tall * 3.0), 0.0), my = vec2(0.0, m / (tall * 2.0)); float y0 = textureGrad(uDeep, at, mx * 2.0, my * 2.0).r, ys = max(length(vec2(textureGrad(uDeep, at + mx, mx * 2.0, my * 2.0).r, textureGrad(uDeep, at + my, mx * 2.0, my * 2.0).r) - y0) / m, 1e-3); // the inner ones smoother
-        const float K = 4.0; float lev = y0 * K + 0.35, room = 1.0 / (K * ys), thin = 0.0011 + 0.0007 * tall; body = on;
+        const float K = 4.0; float lev = y0 * K + 0.35, room = 1.0 / (K * ys), thin = 0.0011 + 0.0007 * tall; body = on; tallness = q.y; who = 7.0 + mod(id * 3.0 + floor(which(d) + 0.5) * 4.0, 11.0);
         fig = max(line(abs(z0 - 0.10) / s_, thin * 1.35, px), 0.7 * line(abs(fract(lev) - 0.5) / (K * ys), thin, px) * smoothstep(5.0, 11.0, room / px) * smoothstep(0.12, 0.2, z0)) * smoothstep(34.0, 14.0, dist); }
 #endif
     }
@@ -200,20 +202,33 @@ void main() {
   ao *= mix(0.55, 1.0, smoothstep(0.0, 0.6, vP.y)) * mix(0.6, 1.0, smoothstep(8.6, 6.6, vP.y));
   vec3 col = lit(base, vP, n, g, clamp(ao, 0.0, 1.25), 0.05);
 #ifdef STRINGS
-  // the fine lines in the stone: a light goes up each, as its channel sounds
-  float pil = floor(which(d) + 0.5), ear = uEar[int(mod(pil * 5.0, 24.0))], rise = pow(0.5 + 0.5 * cos(TAU * (vP.y * 0.22 - uGone * 0.02 - uTime * 0.12 + seed)), 6.0);
-  float ln = line(h.y, 0.0028, px) * far, power = (0.05 + 0.10 * rise + ear * ear * (0.55 + 1.1 * rise)) * (0.25 + 0.75 * uLive);
+  // the fine lines in the stone: each course is a channel, low ones at the foot and high ones in the crown
+  float ahead = -vP.z, high = clamp((vP.y + (0.5 - uv.y) * vW.y) / 8.0, 0.0, 1.0) * 23.0, bar = 1.0;
+#ifdef BEAM
+  high = vO.w > 0.5 ? (abs(vP.x) < 5.0 ? 15.0 : vP.y < 2.0 ? 2.0 : 20.0) : abs(vP.x) / 7.2 * 23.0; // across the hall: the whole spectrum, from the middle out
+#endif
+  vec2 a_ = heard(high, ahead, ${REACH.toFixed(1)});
+#ifndef BEAM
+  if (kind == 4 || kind == 5) bar = mix(0.22, 1.0, smoothstep(0.10, -0.10, uv.y - 0.1 - 1.05 * a_.x)); // fills up like a meter
+#endif
+  float ln = line(h.y, 0.0028, px) * far, power = (0.045 + (0.85 * a_.x * a_.x + 1.25 * a_.y) * bar) * (0.25 + 0.75 * uLive);
   // the grid the kick sends: even rings and uprights, a finer one inside
   float edge, w = wave(d, edge), rows = abs(fract(vP.y / 0.16) - 0.5) * 0.16, per = vO.w * 48.0, gird = max(length(vec2(dFdx(vO.w), dFdy(vO.w))), 1e-6), ups = abs(fract(per) - 0.5) / 48.0 / gird * px, pu = px;
-  float grid = max(line(0.08 - rows, 0.0032, px), line(max(0.0, 0.5 / 48.0 / gird * px - ups), 0.0032, pu)), fine = max(line(abs(fract(vP.y / 0.04) - 0.5) * 0.04, 0.0012, px), line(abs(fract(per * 4.0) - 0.5) / 192.0 / gird * px, 0.0012, pu)) * smoothstep(16.0, 6.0, dist);
+  float grid = max(line(0.08 - rows, 0.0032, px), line(max(0.0, 0.5 / 48.0 / gird * px - ups), 0.0032, pu)), fine = max(line(abs(fract(vP.y / 0.04) - 0.5) * 0.04, 0.0012, px), line(abs(fract(per * 4.0) - 0.5) / 192.0 / gird * px, 0.0012, pu)) * smoothstep(16.0, 6.0, dist), web = max(line(abs(fract(vP.y / 0.032) - 0.5) * 0.032, 0.0011, px), line(abs(fract(per * 5.0) - 0.5) / 240.0 / gird * px, 0.0011, pu));
   if (abs(g.y) > 0.97) grid = fine = 0.0; // not on the ledges
 #ifdef BEAM
   grid = fine = 0.0; ln *= 0.8;
 #endif
   grid *= 1.0 - 0.9 * body; fine *= 1.0 - 0.9 * body;
-  float own_ = uEar[int(mod(pil * 5.0 + 11.0, 24.0))], climb = pow(0.5 + 0.5 * cos(TAU * (vP.y * 0.55 - uTime * 0.16 + seed * 3.0)), 5.0); // a light that climbs the body
+  // cells of the grid that the hats fill in, others each time
+  float cell_ = 0.0, fill = 0.0; if (uFlip > 0.0 && dist < 40.0) { cell_ = hash21(vec2(floor(per + 0.5) + seed * 50.0, floor(vP.y / 0.16 + 0.5)) + uTick * 1.37); float tick = heard(20.0 + floor(cell_ * 97.0 - 3.0 * floor(cell_ * 32.333)), ahead, ${REACH.toFixed(1)}).y; fill = step(0.93, cell_) * tick * step(abs(g.y), 0.97) * (1.0 - body) * smoothstep(40.0, 16.0, dist); }
+#ifdef BEAM
+  fill = 0.0;
+#endif
+  vec2 note = heard(who, ahead, ${REACH.toFixed(1)}); float risen = smoothstep(0.08, -0.08, tallness - 0.12 - note.x); // the melody goes up the body
   float facing = 0.35 + 0.65 * abs(dot(g, normalize(uEye - vP)));
-  vec3 lum = mix(AMBER, GOLD, 0.45 + 0.4 * ear) * ln * power * 0.9 + (mix(AMBER, vec3(1.0, 0.80, 0.42), sat(edge)) * grid * (0.42 * w + 0.75 * edge) + AMBER * fine * 0.22 * w) * facing + mix(GOLD, vec3(1.0, 0.86, 0.55), 0.5) * fig * (0.10 + 0.22 * climb + own_ * own_ * (0.6 + 0.8 * climb) + 0.55 * edge * uLive) * (0.25 + 0.75 * uLive);
+  vec3 pale = vec3(1.0, 0.86, 0.55), lum = mix(mix(AMBER, GOLD, 0.35 + 0.65 * high / 23.0), pale, 0.45 * a_.y) * ln * power + (mix(AMBER, vec3(1.0, 0.80, 0.42), sat(edge)) * grid * (0.21 * w + 0.60 * edge) + AMBER * fine * 0.11 * w + mix(GOLD, pale, 0.4) * fill * (0.035 + 0.9 * web)) * facing
+    + mix(GOLD, pale, 0.4 + 0.5 * note.y) * fig * (0.06 + 0.25 * note.x + 0.75 * note.x * note.x * risen + 1.35 * note.y) * (0.25 + 0.75 * uLive);
   col += lum / uExp * 1.7;
 #endif
   gl_FragColor = vec4(show(haze(col, vP)), 1.0);
@@ -230,13 +245,12 @@ void main() { // one unbroken sheet of dark marble, polished until it is a mirro
   vec3 c = lit(base, vP, vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), ao, 0.0);
   // the grid laid on it: even lines, and lights that stream along them, each line with a channel of its own
   float edge, w = wave(d, edge), cell = 0.44, lane = floor(vP.x / cell + 0.5), row = floor(d / cell + 0.5), lx = abs(vP.x - lane * cell), lz = abs(d - row * cell);
-  float ex = uEar[int(mod(abs(lane) * 5.0 + 1.0, 24.0))], ez = uEar[int(mod(row * 7.0 + 3.0, 24.0))], h1 = hash11(lane * 3.7 + 0.5), h2 = hash11(row * 1.3 + 0.7), away = h1 > 0.35 ? 1.0 : -1.0;
-  float f1 = fract(away * d / (9.0 + 8.0 * h1) - uTime * (1.1 + 0.8 * h1) + h1 * 7.0), f2 = fract((h2 > 0.5 ? 1.0 : -1.0) * vP.x / 7.0 - uTime * (0.45 + 0.4 * h2) + h2 * 9.0);
-  float s1 = pow(f1, 7.0) * smoothstep(1.0, 0.985, f1), s2 = pow(f2, 9.0) * smoothstep(1.0, 0.975, f2) * step(0.62, h2);
-  float g1 = line(lx, 0.0030, px), g2 = line(lz, 0.0030, py) * smoothstep(0.30, 0.08, py), halo1 = exp(-lx * lx / 0.0011), halo2 = exp(-lz * lz / 0.0011) * smoothstep(0.12, 0.03, py), fade = smoothstep(120.0, 25.0, dist), live = 0.25 + 0.75 * uLive;
+  vec2 a1 = heard(min(23.0, abs(lane) * 1.5), -vP.z, 2.0), a2 = heard(13.0 + mod(row, 5.0), -vP.z, 2.0); // each long line is a channel, and its sounds shoot off along it from the runner's feet
+  float g1 = line(lx, 0.0030, px), g2 = line(lz, 0.0030, py) * smoothstep(0.30, 0.08, py), halo1 = 0.6 * exp(-lx * lx / 0.0011), halo2 = exp(-lz * lz / 0.0011) * smoothstep(0.12, 0.03, py), fade = smoothstep(120.0, 25.0, dist), live = 0.25 + 0.75 * uLive;
   float fine = max(line(abs(fract(vP.x / 0.11 + 0.5) - 0.5) * 0.11, 0.0011, px), line(abs(fract(d / 0.11 + 0.5) - 0.5) * 0.11, 0.0011, py)) * smoothstep(12.0, 4.0, dist);
-  float p1 = s1 * (0.30 + 1.5 * ex), p2 = s2 * (0.20 + 1.1 * ez), still_ = 0.045 + 0.16 * w + 0.60 * edge;
-  vec3 hot = vec3(1.0, 0.86, 0.55), lum = mix(AMBER, GOLD, 0.6) * max(g1, g2) * still_ + mix(GOLD, hot, sat(s1)) * (g1 + 0.10 * halo1) * p1 * 1.25 + mix(GOLD, hot, 0.4) * (g2 + 0.10 * halo2) * p2 + AMBER * fine * 0.16 * w;
+  float p1 = 0.45 * a1.x * a1.x * a1.x + 1.65 * a1.y, p2 = 0.18 * a2.x * a2.x + 0.85 * a2.y, still_ = 0.04 + 0.10 * w + 0.60 * edge;
+  float tile = hash21(vec2(floor(vP.x / cell), floor(d / cell)) + uTick * 0.73), glowing = step(0.90, tile) * heard(3.0 + floor(fract(tile * 57.0) * 6.0), -vP.z, 2.0).y * smoothstep(0.25, 0.06, py); // squares of it, on the bass notes
+  vec3 hot = vec3(1.0, 0.86, 0.55), lum = mix(AMBER, GOLD, 0.6) * max(g1, g2) * still_ + mix(GOLD, hot, sat(a1.y)) * (g1 + 0.12 * halo1) * p1 + mix(GOLD, hot, 0.4) * (g2 + 0.10 * halo2) * p2 + AMBER * fine * 0.08 * w + GOLD * glowing * (0.02 + 0.5 * max(line(abs(fract(vP.x / 0.088) - 0.5) * 0.088, 0.0012, px), line(abs(fract(d / 0.088) - 0.5) * 0.088, 0.0012, py)));
   c += lum * live * fade / uExp * 1.5;
   // what it gives back
   vec2 at = gl_FragCoord.xy / uRes + (vec2(noise2(q * 1.1), noise2(q * 1.1 + 31.0)) - 0.5) * 0.0015 * calm; float fres = pow(1.0 - max(-V.y, 0.0), 4.0), k = mix(0.46, 0.90, fres) * (0.90 + 0.10 * cloud);
@@ -254,22 +268,15 @@ void main() { // coffers, a lotus in each
   vec3 col = lit(base, vP, n, g, ao, 0.0);
   // strings of light in the ceiling: round every coffer and every petal, and long ones down the whole hall
   vec3 V = normalize(vP - uEye); float px = dist * 1.15 / min(uRes.x, uRes.y) / 1.5, py = px / max(0.10, V.y), pw = mix(px, py, 0.6), row = floor(q.y), colm = floor(q.x);
-  float ear = uEar[int(mod(row * 5.0 + abs(colm + 0.0) * 3.0, 24.0))], sq = abs(e - 0.385), wd = a.x > a.y ? px : py;
+  float sq = abs(e - 0.385), wd = a.x > a.y ? px : py;
   float petal = abs(r - pet) * 0.8, inner = abs(r - 0.13 - 0.03 * cos(an * 12.0)), eye_ = abs(r - 0.05), star = abs(abs(f.x) + abs(f.y) - 0.52) * 0.707;
   float close = smoothstep(46.0, 14.0, dist), l1 = line(petal, 0.0026, pw), l2 = max(line(inner, 0.0019, pw), line(eye_, 0.0019, pw)) * smoothstep(20.0, 9.0, dist), l3 = line(sq, 0.0024, wd), l4 = line(star, 0.0017, pw) * smoothstep(24.0, 10.0, dist) * step(e, 0.385);
   float runs = line(abs(a.x - 0.5), 0.0034, px) + 0.8 * line(abs(a.x - 0.462), 0.0022, px); // along the hall
-  float lane = uEar[int(mod(abs(floor(q.x + 0.5)) * 4.0 + 2.0, 24.0))], go = pow(0.5 + 0.5 * cos(TAU * (d / 11.0 - uTime * 0.55 + 0.31 * floor(q.x + 0.5))), 10.0), edge, w = wave(d, edge);
-  float bloom = pow(0.5 + 0.5 * cos(TAU * (row * 0.13 + colm * 0.37 - uTime * 0.11)), 4.0), live = 0.25 + 0.75 * uLive;
-  vec3 lum = mix(AMBER, GOLD, 0.45 + 0.4 * ear) * (max(l1, l2) + 0.55 * max(l3, l4)) * close * (0.06 + 0.10 * bloom + ear * ear * (0.65 + 0.8 * bloom) + 0.30 * w + 0.55 * edge) + mix(GOLD, vec3(1.0, 0.84, 0.5), 0.4) * runs * smoothstep(95.0, 30.0, dist) * (0.07 + go * (0.25 + 0.9 * lane) + 0.3 * lane * lane + 0.5 * edge);
+  float edge, w = wave(d, edge), live = 0.25 + 0.75 * uLive, out_ = abs(colm + 0.5 - 0.5); vec2 a1 = heard(11.0 + mod(out_ * 3.0 + mod(row, 3.0), 13.0), -vP.z, ${REACH.toFixed(1)}), a2 = heard(23.0 - mod(abs(floor(q.x + 0.5)), 6.0), -vP.z, 2.0); // a flower to a channel, the upper half of them; the long lines are the hats
+  vec3 pale = vec3(1.0, 0.86, 0.55), lum = mix(GOLD, pale, 0.5 * a1.y) * (max(l1, l2 * (0.3 + 1.2 * a1.y)) + 0.55 * max(l3, l4)) * close * (0.05 + 0.85 * a1.x * a1.x + 1.25 * a1.y + 0.20 * w + 0.40 * edge) + mix(GOLD, pale, 0.5) * runs * smoothstep(95.0, 30.0, dist) * (0.05 + 0.5 * a2.x * a2.x + 1.4 * a2.y + 0.4 * edge);
   col += lum * live / uExp * 1.5;
   gl_FragColor = vec4(show(haze(col, vP)), 1.0);
 }`;
-
-// the sky by the sun's height (degrees): overhead, low, the sun's own light, how wide the eye is open
-const DAY = [
-  [-16, [0.0035, 0.0065, 0.018], [0.010, 0.016, 0.034], [0, 0, 0], 2.7], [-10, [0.006, 0.013, 0.038], [0.028, 0.036, 0.070], [0, 0, 0], 2.4], [-5, [0.020, 0.042, 0.115], [0.20, 0.125, 0.12], [0, 0, 0], 2.2],
-  [-1, [0.07, 0.115, 0.25], [0.62, 0.30, 0.15], [0, 0, 0], 1.6], [1.5, [0.10, 0.17, 0.36], [0.92, 0.45, 0.19], [2.4, 0.74, 0.17], 1.15], [6, [0.14, 0.27, 0.56], [0.94, 0.66, 0.40], [4.6, 2.4, 1.0], 0.80], [16, [0.15, 0.33, 0.74], [0.80, 0.80, 0.78], [6.2, 4.6, 3.0], 0.58], [46, [0.15, 0.34, 0.82], [0.72, 0.82, 0.92], [6.8, 5.9, 4.8], 0.52],
-];
 
 export default {
   name: "Corridor",
@@ -280,9 +287,9 @@ export default {
   build(THREE, scene, U, state) {
     const at = (f) => new URL(`../../../data/temple/${f}`, import.meta.url).href;
     const pic = (f, wrap) => new THREE.TextureLoader().loadAsync(at(f)).then((t) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = 8; return t; });
-    const v3 = () => ({ value: new THREE.Vector3() }), own = { uFlip: { value: 1 }, uMirror: { value: null }, uGone: { value: 0 }, uExp: { value: 1 }, uNight: { value: 1 }, uEar: { value: new Array(24).fill(0) }, uWave: { value: [9, 9, 9, 9] }, uFrom: { value: [0, 0, 0, 0] }, uGlow: { value: new Array(KEPT).fill(0) }, uEye: v3(), uSun: v3(), uSunC: v3(), uMoon: v3(), uHi: v3(), uLo: v3(), uCam: { value: new THREE.Matrix3() }, uStone: { value: null }, uStoneN: { value: null }, uGods: { value: null }, uDeep: { value: null } };
-    own.uMoon.value.set(-0.72, 0.42, -0.62).normalize();
-    Object.assign(state, { own, hi: new Float32Array(24).fill(0.3), lo: new Float32Array(24), scene, eye: new THREE.Camera() });
+    const v3 = () => ({ value: new THREE.Vector3() }), own = { uFlip: { value: 1 }, uMirror: { value: null }, uGone: { value: 0 }, uExp: { value: 2.7 }, uPast: { value: null }, uLate: { value: 0 }, uTick: { value: 0 }, uWave: { value: [9, 9, 9, 9] }, uFrom: { value: [0, 0, 0, 0] }, uGlow: { value: new Array(KEPT).fill(0) }, uEye: v3(), uMoon: v3(), uHi: { value: new THREE.Vector3(0.0035, 0.0065, 0.018) }, uLo: { value: new THREE.Vector3(0.010, 0.016, 0.034) }, uCam: { value: new THREE.Matrix3() }, uStone: { value: null }, uStoneN: { value: null }, uGods: { value: null }, uDeep: { value: null } };
+    state.past = new Uint8Array(24 * 4 * PAST); own.uPast.value = Object.assign(new THREE.DataTexture(state.past, 24, PAST, THREE.RGBAFormat, THREE.UnsignedByteType), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
+    Object.assign(state, { own, hi: new Float32Array(24).fill(0.3), lo: new Float32Array(24), ear: new Float32Array(24), hit: new Float32Array(24), slow: new Float32Array(24), rest: new Float32Array(24), seen: new Float32Array(48), late: 0, scene, eye: new THREE.Camera() });
     const pause = () => new Promise((r) => setTimeout(r, 0)), uniforms = { ...U, ...own }, HEAD = PRELUDE.replace("varying vec2 vUv;", "");
     const attr = (g, d) => { for (const [k, a, n] of [["position", d.P, 3], ["normal", d.N, 3], ["aO", d.O, 4], ["aW", d.W, 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(d.X), 1)); return g; };
     const mat = (x, fs, vs = VERT, def = {}) => new THREE.ShaderMaterial({ uniforms: { ...uniforms, uRowX: { value: x } }, defines: def, vertexShader: `${HEAD}${COMMON}uniform float uRowX;\n${vs}`, fragmentShader: `${HEAD}${COMMON}${FRAG}${fs}`, side: THREE.DoubleSide });
@@ -308,12 +315,24 @@ export default {
   },
   frame(_, U, L, sec, state, renderer) {
     const own = state.own; if (!own || !state.ready) return;
-    const live = U.uLive.value, prog = U.uProg.value, ear = own.uEar.value;
+    const live = U.uLive.value, prog = U.uProg.value, { ear, hit, slow, rest, seen, past } = state;
     for (let b = 0; b < 24; b += 1) { // each channel against its own last few seconds
       const v = spectrum.values[b] || 0, k = Math.min(1, sec / 3.5);
       state.hi[b] = Math.max(v, state.hi[b] + (v - state.hi[b]) * k); state.lo[b] = Math.min(v, state.lo[b] + (v - state.lo[b]) * k);
-      const x = clamp((v - state.lo[b]) / Math.max(0.09, state.hi[b] - state.lo[b])), goal = x * x * (3 - 2 * x) * live;
-      ear[b] += (goal - ear[b]) * (1 - Math.exp(-sec / (goal > ear[b] ? 0.06 : 0.25)));
+      const x = clamp((v - state.lo[b]) / Math.max(0.09, state.hi[b] - state.lo[b])), goal = x * x * (3 - 2 * x) * live, fall = 0.17 - 0.004 * b;
+      ear[b] = Math.max(goal, ear[b] * Math.exp(-sec / fall)); // up at once, down like a struck string
+      rest[b] -= sec; const jump_ = x - slow[b]; slow[b] += (x - slow[b]) * (1 - Math.exp(-sec / 0.07)); hit[b] *= Math.exp(-sec / (0.15 - 0.003 * b));
+      const own_ = b < 5 || (L.sinceKick ?? 9) > 0.07 ? 1 : 0.4;
+      if (jump_ > 0.16 && rest[b] < 0 && live > 0.5) { hit[b] = Math.max(hit[b], own_ * clamp(0.35 + 1.3 * jump_)); rest[b] = 0.09; if (b === 21) own.uTick.value = (own.uTick.value + 1) % 64; }
+    }
+    if (L.beat && live > 0.5) for (let b = 0; b < 3; b += 1) hit[b] = Math.max(hit[b], 0.9); // the kick, from the map: exact
+    // what is shown: up within two or three frames, and when many sound together each gives way a little, so the hall never flashes
+    { let all = 0; for (let b = 0; b < 24; b += 1) all += hit[b]; const room = 1 / Math.max(1, (all / 5) ** 0.7), up = 1 - Math.exp(-sec / 0.022);
+      for (let b = 0; b < 24; b += 1) { const a = ear[b], h = hit[b] * room; seen[b] = a > seen[b] ? seen[b] + (a - seen[b]) * up : a; seen[24 + b] = h > seen[24 + b] ? seen[24 + b] + (h - seen[24 + b]) * up : h; } }
+    { // the past moves on by whole sixtieths; what is left over is uLate
+      state.late += sec * 60; const n = Math.min(PAST, Math.floor(state.late)); state.late -= n; if (n > 0) past.copyWithin(24 * 4 * n, 0, 24 * 4 * (PAST - n));
+      for (let i = 0; i < Math.max(1, n); i += 1) for (let b = 0; b < 24; b += 1) { const o = (i * 24 + b) * 4; past[o] = seen[b] * 255; past[o + 1] = seen[24 + b] * 255; }
+      own.uLate.value = state.late; own.uPast.value.needsUpdate = true;
     }
     // the run: one speed, on its own clock; the music never touches it
     if (state.last === undefined || Math.abs(prog - state.last) > 0.01) { state.gone = 90 + prog * LONG * SPEED; own.uWave.value.fill(9); }
@@ -322,19 +341,16 @@ export default {
     const w = own.uWave.value; for (let i = 0; i < 4; i += 1) w[i] += sec;
     if (L.beat && live > 0.5) { state.next = ((state.next ?? -1) + 1) % 4; w[state.next] = 0; own.uFrom.value[state.next] = gone; }
     own.uEye.value.set(0, 1.78 + 0.015 * Math.sin((t * TAU) / 7.3), 0); own.uCam.value.identity(); // straight ahead, at the far end of the hall
-    // the hour: night for half the track, the sun on the horizon at its middle, then up
-    const el = prog < 0.5 ? -16 * clamp((0.5 - prog) / 0.19) : 46 * ((prog - 0.5) / 0.5) ** 1.12, i = Math.max(0, Math.min(DAY.length - 2, DAY.findIndex((d) => d[0] > el) - 1)), A = DAY[i], B = DAY[i + 1], f = clamp((el - A[0]) / (B[0] - A[0])), a = (el * Math.PI) / 180;
-    own.uHi.value.set(...A[1].map((v, k) => mix(v, B[1][k], f))); own.uLo.value.set(...A[2].map((v, k) => mix(v, B[2][k], f))); own.uSunC.value.set(...A[3].map((v, k) => mix(v, B[3][k], f))); own.uExp.value = mix(A[4], B[4], f);
-    own.uSun.value.set(Math.cos(a) * 0.80, Math.sin(a), -Math.cos(a) * 0.60); own.uNight.value = 1 - ss(-9, 1, el);
+    { const a = -0.86 + 0.26 * prog; own.uMoon.value.set(Math.sin(a) * 0.9, 0.42 + 0.06 * prog, -Math.cos(a) * 0.9).normalize(); } // the moon, drifting
     // which pillars stand where
     for (const s of [...state.near, ...state.far, state.outer, state.cross]) s.n = 0;
     const first = Math.floor(n) - 1;
     for (let k = first; k <= first + AHEAD; k += 1) { // the nearest first, so what they hide is never worked out
       const z = gone - place(k); let ty = Math.floor(rnd(k, 1) * TYPES); if (ty === Math.floor(rnd(k - 1, 1) * TYPES)) ty = (ty + 5) % TYPES;
       const set = (k - first < NEAR ? state.near : state.far)[ty], seed = rnd(k, 2), size = 0.9 + 0.2 * rnd(k, 3);
-      // how much light its strings give: its own channel, and the kick's light going by
-      const ch = ear[(((k * 5) % 24) + 24) % 24]; let pass = 0; for (let i = 0; i < 4; i += 1) { const o = place(k) - own.uFrom.value[i] - 3 - w[i] * 34; pass += Math.exp((-o * o) / 14) * Math.exp(-w[i] * 0.6) * ss(0, 0.2, w[i]); }
-      own.uGlow.value[((k % KEPT) + KEPT) % KEPT] = 0.35 + live * (0.9 * ch * ch + 1.3 * Math.min(1, pass));
+      // how much its strings warm the stone: the bass line, and the kick going by
+      const age = Math.min(PAST - 1, Math.floor((Math.max(0, place(k) - gone - REACH) / PACE) * 60)) * 96; let low = 0, pass = 0; for (let b = 2; b < 7; b += 1) low += past[age + b * 4] / 1275; for (let i = 0; i < 4; i += 1) { const o = place(k) - own.uFrom.value[i] - REACH - w[i] * PACE; pass += (o > 0 ? Math.exp((-o * o) / 3) : Math.exp(o / 9)) * Math.exp(-w[i] * 0.9) * ss(0, 0.07, w[i]); }
+      own.uGlow.value[((k % KEPT) + KEPT) % KEPT] = 0.24 + live * (0.75 * low * low + 0.20 * Math.min(1, pass));
       for (const s of [-1, 1]) { set.a.setXYZW(set.n++, z, s, seed, size); state.outer.a.setXYZW(state.outer.n++, z, s, seed, 1); }
       state.cross.a.setXYZW(state.cross.n++, z, 1, seed, 1);
     }
