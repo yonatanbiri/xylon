@@ -73,7 +73,7 @@ function swim(own, U, sec, state) {
 
 export default {
   name: "Specimen",
-  scale: 1.6,
+  scale: 1.35,
   uniforms: {
     uC: (THREE) => Array.from({ length: N }, () => new THREE.Vector4()),
     uK: (THREE) => Array.from({ length: N }, () => new THREE.Vector4()),
@@ -93,6 +93,7 @@ float gWay;   // how far this one has swum: its body moves with it
 float gIn;    // inside detail (granules, nucleus, ribs): scatters light in the body
 float gOut;   // light outside the body (cilia, spines, flagella)
 float gPx;    // one pixel
+float gSkin;  // no need to look at the insides farther out than this
 
 float angd(float a, float b) { return mod(a - b + PI, TAU) - PI; }
 float wedge(float a, float th, float w) { float d = angd(a, th); return exp(-d * d / (w * w)); }
@@ -111,7 +112,8 @@ float granules(vec2 q, float k, float seed, vec2 flow) {
 // living jelly: folds and veils drifting through it, bubbles of every size pressed together, never a pattern
 float jelly(vec2 q, float seed) {
   vec2 s = q * 1.5 + seed * 3.7;
-  vec2 w = vec2(noise3(vec3(s, gWay * 0.11)), noise3(vec3(s + 5.2, gWay * 0.11 + 4.0))) - 0.5;
+  vec2 w = 0.2 * vec2(sin(s.y * 2.6 + 1.8 * sin(s.x * 1.7 + gWay * 0.13)), sin(s.x * 2.9 + 1.6 * sin(s.y * 2.1 - gWay * 0.11) + 2.0))
+         + 0.13 * vec2(sin(s.x * 4.3 - s.y * 2.2 + gWay * 0.1), sin(s.y * 4.7 + s.x * 1.9 - gWay * 0.12));
   float a = noise3(vec3(q * 2.3 + w * 2.4 + seed, gWay * 0.09));
   float b = noise3(vec3(q * 4.9 + w * 4.2 + seed * 2.0, gWay * 0.13 + 7.0));
   float fold = pow(1.0 - abs(2.0 * a - 1.0), 5.0) * 0.6 + pow(1.0 - abs(2.0 * b - 1.0), 6.0) * 0.3;
@@ -140,7 +142,9 @@ float spindle(vec2 q, float len, float w) {
 float amoeba(vec2 q, float R, float seed, float flt) {
   float l = length(q), a = atan(q.y, q.x);
   vec2 dr2 = q / max(l, 1e-4); // round the body by direction, so its outline has no seam
-  float r = R * (0.8 + 0.16 * noise3(vec3(dr2 * 1.1 + seed, gWay * 0.16)) + 0.06 * noise3(vec3(dr2 * 3.0 + seed, gWay * 0.22)));
+  gOut = 0.0;
+  if (l > R * 2.45) return 1.0;
+  float r = 0.0;
   float bend = 0.0; // how fast the outline runs outward as we go round it
   float n = 3.0 + floor(hash11(seed + 0.5) * 3.0);
   for (int j = 0; j < 5; j++) {
@@ -154,6 +158,8 @@ float amoeba(vec2 q, float R, float seed, float flt) {
     r += wd;
     bend -= 2.0 * wd * angd(a, th) / (w * w);
   }
+  if (l > r + R * (1.03 + 0.86 * flt) + gSkin * 3.0) return 1.0; // well outside, whatever its outline does
+  r += R * (0.8 + 0.16 * noise3(vec3(dr2 * 1.1 + seed, gWay * 0.16)) + 0.06 * noise3(vec3(dr2 * 3.0 + seed, gWay * 0.22)));
   // a flat amoeba: one broad fan of membrane, ruffled at its edge
   r += flt * R * (0.6 + 0.25 * noise3(vec3(dr2 * 4.0 + seed, gWay * 0.3))) * wedge(a, seed, 1.1);
   float d = (l - r) / sqrt(1.0 + pow(bend / max(l, R * 0.3), 2.0));
@@ -163,7 +169,7 @@ float amoeba(vec2 q, float R, float seed, float flt) {
   vec2 vc = vec2(cos(seed + 2.5), sin(seed + 2.5)) * R * 0.45;
   float fill = 0.5 + 0.5 * sin(gWay * 0.5 + seed);
   float vd = length(q - vc) - R * (0.05 + 0.1 * fill * fill);
-  gIn = (jelly(q / R, seed) * 0.95 + granules(q / R, 13.0, seed, vec2(gWay * 0.12, gWay * 0.05)) * 0.28) * smoothstep(0.0, -R * 0.2, d)
+  if (d < gSkin) gIn = (jelly(q / R, seed) * 0.95 + granules(q / R, 13.0, seed, vec2(gWay * 0.12, gWay * 0.05)) * 0.28) * smoothstep(0.0, -R * 0.2, d)
       + soft(nd, R * 0.03) * 0.9 + smoothstep(R * 0.02, -R * 0.02, nd) * 0.35
       + soft(vd, R * 0.02) * 0.6;
   gOut = 0.0;
@@ -173,6 +179,8 @@ float amoeba(vec2 q, float R, float seed, float flt) {
 // a sun animalcule: a frothy round body, fine stiff spines all round
 float helio(vec2 q, float R, float seed) {
   float l = length(q), a = atan(q.y, q.x);
+  gOut = 0.0;
+  if (l > R * 3.0) return 1.0;
   float body = l - R * (1.0 + 0.05 * noise3(vec3(q / max(l, 1e-4) * 2.6 + seed, gWay * 0.15)));
   float N = 30.0;
   a += 0.02 * sin(gWay * 0.3 + l / R);
@@ -183,7 +191,7 @@ float helio(vec2 q, float R, float seed) {
   float sd = abs(l * sin(a - ak)) - 0.0007 * (1.0 - along / len);
   float spine = along > 0.0 && along < len ? soft(sd, gPx * 0.8) * (1.0 - along / len) : 0.0;
   gOut = spine * 0.75;
-  gIn = jelly(q / R * 1.15, seed) * 1.25 + organs(q / R, seed) * 0.9 + 0.1;
+  if (body < gSkin) gIn = jelly(q / R * 1.15, seed) * 1.25 + organs(q / R, seed) * 0.9 + 0.1;
   return body;
 }
 
@@ -199,7 +207,7 @@ float vase(vec2 q, float L, float seed) {
   float pa = atan(m.y, m.x);
   float pr = L * (0.05 + (0.5 * wedge(pa, 0.35, 0.18) + 0.38 * wedge(pa, -0.3, 0.16)) * grow);
   float pod = (length(m) - pr) * 0.7;
-  gIn = jelly(q / L * 2.2, seed) * 0.9 + 0.2;
+  if (d < gSkin) gIn = jelly(q / L * 2.2, seed) * 0.9 + 0.2;
   gOut = 0.0;
   return min(d, pod);
 }
@@ -215,7 +223,7 @@ float slipper(vec2 q, float L, float seed) {
   float band = smoothstep(L * 0.04, 0.0, d) * smoothstep(-gPx, gPx, d);
   float fine = 110.0 / (TAU * L * 0.3) * gPx * TAU; // the hairs' phase change across one pixel
   gOut = band * mix(hair, 0.5, smoothstep(0.6, 1.6, fine)) * 0.55;
-  gIn = jelly(q / L * 2.0, seed) * 0.9 + soft(length((q - vec2(-0.1 * L, 0.0)) * vec2(1.0, 1.6)) - L * 0.12, L * 0.02) * 0.6;
+  if (d < gSkin) gIn = jelly(q / L * 2.0, seed) * 0.9 + soft(length((q - vec2(-0.1 * L, 0.0)) * vec2(1.0, 1.6)) - L * 0.12, L * 0.02) * 0.6;
   return d;
 }
 
@@ -228,12 +236,14 @@ float euglena(vec2 q, float L, float seed) {
   float wave = L * 0.08 * sin(fx / L * 9.0 - gWay * 2.6) * smoothstep(0.0, 0.3 * L, fx);
   float fl = fx > 0.0 && fx < L * 1.2 ? soft(abs(q.y - wave) - 0.0006, gPx * 0.8) * (1.0 - fx / (L * 1.2)) : 0.0;
   gOut = fl * 0.8;
-  gIn = jelly(q / L * 2.4, seed) * 0.8 + 0.2;
+  if (d < gSkin) gIn = jelly(q / L * 2.4, seed) * 0.8 + 0.2;
   return d;
 }
 
 // a pennate diatom: a long pointed boat of glass with a midrib and fine ribs across it
 float diatom(vec2 q, float len, float seed) {
+  gOut = 0.0;
+  if (abs(q.y) > 0.17 * len + gSkin * 3.0) return 1.0;
   float x = q.x / len;
   float w = 0.17 * len * pow(max(0.0, 1.0 - x * x), 0.7);
   float d = spindle(q, len, w);
@@ -241,7 +251,7 @@ float diatom(vec2 q, float len, float seed) {
   float k = 70.0 / len;
   float fine = k * gPx;
   float rib = mix(0.5 + 0.5 * cos(q.x * k + seed), 0.5, smoothstep(0.6, 1.6, fine)) * smoothstep(0.12, 0.25, abs(u));
-  gIn = max(rib, smoothstep(0.08, 0.0, abs(u)) * 0.8);
+  if (d < gSkin) gIn = max(rib, smoothstep(0.08, 0.0, abs(u)) * 0.8);
   gOut = 0.0;
   return d;
 }
@@ -255,7 +265,7 @@ float radio(vec2 q, float r, float seed) {
   float d = skin;
   float half_ = r * 0.035 * max(0.0, 1.0 - along / len); // a glassy needle, thick at its foot
   float nd = abs(l * sin(a - ak));
-  gIn = (jelly(q / r, seed) * 1.2 + organs(q / r, seed)) * smoothstep(r * 0.02, -r * 0.08, skin) + 0.08;
+  if (d < gSkin) gIn = (jelly(q / r, seed) * 1.2 + organs(q / r, seed)) * smoothstep(r * 0.02, -r * 0.08, skin) + 0.08;
   gOut = along > 0.0 && along < len ? (soft(nd - half_, gPx) * 0.6 + smoothstep(half_ + gPx, half_ - gPx, nd) * 0.22) * smoothstep(1.0, 0.7, along / len) : 0.0;
   return d;
 }
@@ -264,6 +274,7 @@ vec3 scene(vec2 p) {
   p /= uZoom;
   gPx = 1.0 / min(uRes.x, uRes.y) / uZoom;
   float line = max(0.0011, gPx * 1.1); // the membrane: a thin bright line, with only a breath of glow
+  gSkin = line * 1.5;
   vec3 col = vec3(0.004, 0.006, 0.003);
   for (int i = 0; i < ${N}; i++) {
     vec2 c = uC[i].xy;
@@ -276,6 +287,7 @@ vec3 scene(vec2 p) {
     if (far > bound) continue;
     float whole = smoothstep(bound, bound * 0.86, far); // its light is gone before we stop looking: never a cut
     vec2 q = rot(uC[i].z) * (p - c);
+    gIn = 0.0;
     float d;
     if (kind < 0.22) d = amoeba(q, 0.06 + 0.035 * sz, seed, 0.0);
     else if (kind < 0.33) d = amoeba(q, 0.055 + 0.025 * sz, seed, 1.0);
@@ -285,6 +297,7 @@ vec3 scene(vec2 p) {
     else if (kind < 0.73) d = euglena(q, 0.055 + 0.025 * sz, seed);
     else if (kind < 0.9) d = diatom(q, 0.12 + 0.11 * sz, seed);
     else d = radio(q, 0.05 + 0.03 * sz, seed);
+    if (d > 0.9) continue;
     // darkfield: the edges and whatever is inside scatter the light; the body is nearly clear
     float edge = exp(-d * d / (line * line)) ;
     float body = smoothstep(line, -line, d);
@@ -292,7 +305,7 @@ vec3 scene(vec2 p) {
     if (kind > 0.63 && kind < 0.73) tint = mix(tint, vec3(0.4, 0.68, 0.38), 0.5); // euglena's green
     col += tint * (edge * 0.34 + body * (0.02 + 0.2 * gIn) + gOut * 0.5) * whole * uV[i];
     // the hats glint the granules: soft specks, never pixels
-    col += vec3(1.0, 0.95, 0.8) * body * specks(q * 120.0 + seed, seed + 9.0, 0.93 - 0.08 * uHats) * 0.1 * uV[i];
+    if (body > 0.0) col += vec3(1.0, 0.95, 0.8) * body * specks(q * 120.0 + seed, seed + 9.0, 0.93 - 0.08 * uHats) * 0.1 * uV[i];
     if (kind > 0.63 && kind < 0.73) col += vec3(1.0, 0.25, 0.1) * body * soft(length(q - vec2(0.7 * (0.055 + 0.025 * sz), 0.0)) - 0.004, 0.002) * 0.4 * uV[i]; // the eyespot
   }
   // motes drifting out of focus in the water, soft and faint
