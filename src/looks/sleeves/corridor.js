@@ -3,23 +3,24 @@ import { spectrum } from "../../core/spectrum.js";
 import { SPEED, MOUTH, STEP, FOCUS, RISE, rise, ride } from "./climb.js";
 
 // Corridor (Virtuart, "Tetragrammaton"): a dead straight, level hall of temple gates, one behind another, seen from the middle of it.
-// It is very tall, and nothing ever crosses overhead: the way ahead is open from the floor to the ceiling. Floor and ceiling are the same
-// black mirror, so all there is to look at stands at the sides. Every gate is a pair of pillars, each stepped like the plan of a shrine,
-// six frames deep, with a thread of light up every edge. Beside each a god stands in the wall, and wall and god are made of small square
-// blocks: far off the wall is flat, and as we come near the blocks slide out and the god is there.
-// It is nearly dark. The only light is amber, and it is the kick's: it leaves our feet along two lines in the floor and runs to the far
-// end, and what it passes lights up from below, throws its shadows, and sinks back into the dark.
+// It is tall, and all of it is centred on the eye: floor and ceiling are the same black mirror with the same lines, the eye floats halfway
+// between them, and every gate frames the same black middle, where the hall ends in the dark. A gate is stepped like the plan of a shrine,
+// six frames deep, with a thread of light along every edge; it closes only just under the ceiling, so nothing hangs into the view.
+// Beside each a god stands in the wall, level with us, and wall and god are made of small square blocks: far off the wall is flat, and as
+// we come near the blocks slide out and the god is there.
+// It is nearly dark. The only light is amber, and it is the kick's: it leaves us at the height of our eyes and along two lines in the floor,
+// and runs away down the hall, never up or across. What it passes lights up, throws its shadows, and sinks back into the dark.
 // The gods are a museum's sculptures turned into relief (Cleveland Museum of Art, CC0: analysis/temple-bake.py).
 // The run is a glide at one speed, whatever the music does; the gates stand so that we pass one on every second kick.
 // The music plays from a score (data/temple/score.bin, made by analysis/score.mjs): every note in 24 channels, struck on the frame it
 // sounds. Each channel's last few seconds are kept and read back by distance, so all light runs one way, to the far end.
 //   kick      the outer pair of lines in the floor, and with it every edge of each gate, and the light on the gods
 //   floor     the finer lines between, a channel each       gates    each of the six frames a channel, deep orange
-//   gods      the gaps between the blocks glow, low notes at the foot and high ones over the crown; the melody inside the god
+//   gods      the gaps between the blocks glow, each block its own note; the melody inside the god
 // It builds: the gates begin with two lit frames and end with six, and the gods stand further out of the wall as the track goes on.
-const TOP = 16, HALF = 2.34, SIDE = 6.3, PER = SPEED * 2 * 0.41678, GATE0 = 90 + SPEED * 177.951; // how high the hall is, half the way between the pillars, how far off its sides are; from gate to gate (two beats), and where one of them stands (measured from the kicks)
-const BAYS = 17, NEAR = 4, NX = 36, NY = 72, CELL = 0.078, PX = 3.12, PY = 0.32, SILL = 0.575; // gates drawn; those whose blocks are real; the blocks of a god across and up, their size, where they begin; how far the wall stands before the gate's inner edge
-const LONG = 232, PAST = 200, ROLL = 30, START = 1847; // the track's length; the past kept (sixtieths of a second); how fast light runs off (metres a second); when the track starts
+const TOP = 9, CROWN = TOP - 0.72, HALF = 2.34, SIDE = 7.0, PER = SPEED * 2 * 0.41678, GATE0 = 90 + SPEED * 177.951; // how high the hall is, and the way through a gate; half the way between the pillars, how far off its sides are; from gate to gate (two beats), and where one of them stands (measured from the kicks)
+const BAYS = 17, NEAR = 4, NX = 36, NY = 72, CELL = 0.1, PX = 3.14, PY = 0.9, SILL = 0.575; // gates drawn; those whose blocks are real; the blocks of a god across and up, their size, where they begin; how far the wall stands before the gate's inner edge
+const LONG = 232, PAST = 200, ROLL = 30, START = 1847, DARK = 42; // the track's length; the past kept (sixtieths of a second); how fast light runs off (metres a second); when the track starts; how far one sees (metres): beyond it is black
 const GODS = [0, 1, 9, 5, 8, 13, 17, 21, 19]; // those of the 24 that stand free: a figure one knows at a glance, not a slab
 const clamp = (x) => Math.max(0, Math.min(1, x)), ss = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 
@@ -34,13 +35,13 @@ ${RISE}
 // near the end the hall climbs, as a stairway: everything is lifted to the height of the steps under it and stays upright (from: which steps)
 vec4 clip(vec3 at, float from) { at.y = at.y * uFlip + rise(uGone - from) - uBase; vec3 v = (at - uEye) * uCam; float s = ${(FOCUS * 2).toFixed(3)} * uZoom * min(uRes.x, uRes.y), w = -v.z; return vec4(v.x * s / uRes.x, v.y * s / uRes.y, 1.0011 * w - 0.2001, w); }
 float line(float d, float w, float px) { return smoothstep(w + px * 0.75, w - px * 0.75, d) * min(1.0, 2.2 * w / px); }
-vec3 haze(vec3 c, float d) { return c * exp(-pow(d / 78.0, 1.7)); }
+vec3 haze(vec3 c, float d) { return c * exp(-pow(d / ${DARK.toFixed(1)}, 1.7)); }
 vec3 show(vec3 c) { return pow(aces(c * uExp), vec3(0.4545)); }
 // ---- the wall of blocks: how far each stands out (metres). god: which; grow: how far it has come out
 float god(float g, vec2 id) { vec2 u = (id + 0.5) / vec2(${NX}.0, ${NY}.0); return textureLod(uDeep, vec2(mod(g, 8.0) + clamp(u.x, 0.02, 0.98), 2.0 - floor(g / 8.0) + clamp(u.y, 0.012, 0.985)) / vec2(8.0, 3.0), 3.0).r; }
 float stands(float g, vec2 id, float seed, float grow, out float in_) { in_ = god(g, id); float n = hash21(id + seed * 37.0); in_ = smoothstep(0.09, 0.15, in_) * in_; return mix(0.010 + 0.17 * n * n + 0.09 * step(0.93, hash21(id * 1.7 + seed * 11.0)), 0.16 + 0.95 * max(0.0, in_ - 0.25) + 0.02 * n, step(0.10, in_)) * grow; }
 // ---- the gate: how far outside its opening a spot is (metres; under 0 is the way through). Nothing ever crosses overhead
-float opening(vec2 p) { return abs(p.x) - ${HALF}; }
+float opening(vec2 p) { return max(abs(p.x) - ${HALF}, p.y - ${CROWN.toFixed(2)}); }
 `;
 const FRAG = /* glsl */ `
 float voice(float i, float seed) { return 5.0 + mod(i * 5.0 + floor(seed * 19.0), 18.0); }
@@ -59,15 +60,15 @@ vec3 lanes(float x, float ahead, float px) {
   return (a > 2.5 ? mix(AMBER, HOT, sat(1.5 * kick)) * (g + 0.16 * halo) * 5.0 * kick : AMBER * mix(1.0, 1.5, v.y) * (g + 0.08 * halo) * 2.6 * pow(v.y, 1.5) * uDuck) * uLive + AMBER * g * 0.07;
 }
 // what the kick's light does to a spot of stone: it runs along the floor, on this side of the hall. p: where (z: minus the way ahead)
-vec3 lamp(int i, float side) { return vec3(side * ${(STEP * 3).toFixed(3)}, 0.05, -(1.2 + ${ROLL.toFixed(1)} * uWave[i])); }
+vec3 lamp(int i, float side) { return vec3(side * ${(STEP * 3).toFixed(3)}, ${(TOP / 2).toFixed(2)}, -(1.2 + ${ROLL.toFixed(1)} * uWave[i])); }
 float power(int i) { return smoothstep(0.0, 0.09, uWave[i]) * exp(-uWave[i] * 0.55) * uLive; }
-float fall(vec3 l) { float d2 = dot(l, l); return 1.0 / (d2 + 0.6) * smoothstep(9.0, 1.2, sqrt(d2)); }
+float fall(vec3 l) { float d2 = dot(l, l); return 1.0 / (d2 + 0.6) * smoothstep(11.0, 1.5, sqrt(d2)); }
 vec3 lit(vec3 p, vec3 n) { float s = 0.0, side = p.x < 0.0 ? -1.0 : 1.0; for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) { vec3 l = lamp(i, side) + vec3(0.0, 0.0, 1.8 * float(j)) - p; s += max(0.0, dot(n, normalize(l))) * fall(l) * power(i) * (j == 0 ? 0.6 : 0.4); } return vec3(1.0, 0.36, 0.075) * s * 8.0; }
 // the wall seen from afar, where a block is a pixel or two; id: which block, f: where on it (-0.5..0.5)
 vec3 seams(float ch, float in_, float ahead, float seed) { float k = kicked(ahead), v = ring(textureLod(uPast, vec2((clamp(ch, 0.5, 22.5) + 0.5) / 24.0, (max(0.0, max(0.0, ahead - 2.0) * 2.0 - uLate) + 0.5) / 200.0), 0.0).g), m = ring(rolled(voice(2.0, seed), ahead).y); return AMBER * 0.032 + (AMBER * 0.65 * v + GOLD * 0.8 * m * step(0.10, in_)) * uDuck * uLive + mix(AMBER, GOLD, 0.45) * 1.15 * k; }
 vec3 wall(vec2 q, float g, float seed, float grow, float ahead, float px) {
   vec2 c = q / ${CELL}, id = floor(c), f = abs(c - id - 0.5); float in_, h = stands(g, id, seed, grow, in_), hx = stands(g, id + vec2(1.0, 0.0), seed, grow, in_) - stands(g, id - vec2(1.0, 0.0), seed, grow, in_), hy = stands(g, id + vec2(0.0, 1.0), seed, grow, in_) - stands(g, id - vec2(0.0, 1.0), seed, grow, in_); stands(g, id, seed, grow, in_);
-  float ch = clamp(id.y / ${NY}.0, 0.0, 1.0) * 23.0, gap = smoothstep(0.40, 0.47, max(f.x, f.y)), soft = smoothstep(0.9, 0.35, px / ${CELL}); gap = mix(0.20, gap * (0.25 + 1.1 * hash21(id + 9.0)), soft) * mix(1.0, 0.22, step(0.10, in_));
+  float ch = 23.0 * hash21(id * 1.9 + 4.0), gap = smoothstep(0.40, 0.47, max(f.x, f.y)), soft = smoothstep(0.9, 0.35, px / ${CELL}); gap = mix(0.20, gap * (0.25 + 1.1 * hash21(id + 9.0)), soft) * mix(1.0, 0.22, step(0.10, in_));
   vec3 n = normalize(vec3(-hx * 3.0, -hy * 3.0, 1.0)); vec3 p = vec3(${PX} + q.x, ${PY} + q.y, -ahead);
   return seams(ch, in_, ahead, seed) * gap * 0.8 + mix(0.05, 0.17, step(0.10, in_)) * lit(p, n);
 }
@@ -81,11 +82,11 @@ varying vec3 vP, vN; flat varying vec3 vI; varying float vZ;
 void main() {
   float dist = length(vP - uEye), px = max(dist * 1.45 / min(uRes.x, uRes.y), 1e-4), ahead = -vP.z, o = opening(vP.xy); vec3 n = normalize(vN), c = vec3(0.0);
   if (n.z > 0.5) {
-    c = threads(o, ahead + 0.45 * vP.y, px, vI.x) + 0.020 * lit(vP, n);
+    c = threads(o, ahead, px, vI.x) + 0.020 * lit(vP, n);
     vec2 q = vec2(abs(vP.x) - ${PX}, vP.y - ${PY}); bool in_ = q.x > 0.0 && q.x < ${(NX * CELL).toFixed(3)} && q.y > 0.0 && q.y < ${(NY * CELL).toFixed(3)};
-    if (in_) { if (vI.z > 0.5) { vec2 id = floor(q / ${CELL}); float g_; stands(vI.y, id, vI.x, 1.0, g_); c = seams(clamp(id.y / ${NY}.0, 0.0, 1.0) * 23.0, g_, ahead, vI.x) * 0.45; } else c = wall(q, vI.y, vI.x, 0.5 + 0.5 * uAge, ahead, px); }
+    if (in_) { if (vI.z > 0.5) { vec2 id = floor(q / ${CELL}); float g_; stands(vI.y, id, vI.x, 1.0, g_); c = seams(23.0 * hash21(id * 1.9 + 4.0), g_, ahead, vI.x) * 0.45; } else c = wall(q, vI.y, vI.x, 0.5 + 0.5 * uAge, ahead, px); }
     else if (o > 0.74) { vec2 e = min(abs(q), abs(q - vec2(${(NX * CELL).toFixed(3)}, ${(NY * CELL).toFixed(3)}))); c += AMBER * (line(q.y > -0.1 && q.y < ${(NY * CELL + 0.1).toFixed(3)} ? abs(e.x - 0.06) : 9.0, 0.003, px)) * (0.05 + 1.2 * kicked(ahead)); }
-  } else { c = 0.045 * lit(vP, n); c += AMBER * 0.0025; }
+  } else { c = 0.025 * lit(vP, n); c += AMBER * 0.0025; }
   gl_FragColor = vec4(show(haze(c, dist)), 1.0);
 }`;
 // the blocks themselves, for the nearest gods. aC: which block; position: its corner (z 0 at the wall, 1 at its face)
@@ -105,9 +106,9 @@ void main() {
   for (int i = 0; i < 4; i++) { // the light running past, and the shadows the blocks throw on each other
     float pw = power(i); if (pw < 0.01) continue; vec3 l = lamp(i, side) - vP; float a = fall(l); if (a < 0.002) continue; vec3 u = normalize(l); float nl = dot(n, u); if (nl <= 0.0) continue;
     float sh = 1.0; for (int j = 1; j < 11; j++) { float s = 0.045 * float(j) * (1.0 + 0.10 * float(j)); vec3 q = vL + vec3(u.x * side, u.yz) * s + vec3(0.0, 0.0, 0.004); vec2 id = floor(q.xy / ${CELL}); if (id.x < 0.0 || id.y < 0.0 || id.x > ${NX - 1}.0 || id.y > ${NY - 1}.0) break; float g_; sh = min(sh, smoothstep(-0.035, 0.012, q.z - stands(vI.x, id, vI.y, vI.z, g_))); }
-    c += vec3(1.0, 0.36, 0.075) * nl * a * pw * sh * tone * 27.0;
+    c += vec3(1.0, 0.36, 0.075) * nl * a * pw * sh * tone * 18.0;
   }
-  float ch = clamp(vC.y / ${NY}.0, 0.0, 1.0) * 23.0; vec3 s = seams(ch, vG, ahead, vI.y) * (0.15 + 1.2 * hash21(vC + 9.0));
+  float ch = 23.0 * hash21(vC * 1.9 + 4.0); vec3 s = seams(ch, vG, ahead, vI.y) * (0.15 + 1.2 * hash21(vC + 9.0));
   c += s * exp(-max(0.0, vL.z - (front ? vH : 0.0)) / 0.030) * (front ? (0.04 + 0.42 * smoothstep(0.040, 0.010, vH)) * (1.0 - step(0.10, vG)) : 0.85) + tone * GOLD * (0.9 * max(0.0, -n.x * side) + 0.15 * max(0.0, n.y)) * step(0.10, vG) * (0.03 + 0.75 * kicked(ahead)) + AMBER * 0.006 * tone * (front ? 1.0 : 2.0) * 4.0;
   gl_FragColor = vec4(show(haze(c, dist)), 1.0);
 }`;
@@ -141,11 +142,11 @@ void main() { if (uGone - vP.z > uEnd) discard; // the same black mirror as the 
   float first = ceil((ahead - uGate) / ${PER.toFixed(5)});
   for (int i = 0; i < 14; i++) { float k = first + float(i), z = uGate + k * ${PER.toFixed(5)}, s = z / ahead; if (s > end || k > ${BAYS}.0) break; if (k < 0.0) continue;
     vec2 p = vec2(v.x * s, ${(2 * TOP).toFixed(2)} - (uEye.y + v.y * s)); float o = opening(p); if (o < 0.0) continue;
-    float far = dist * s; c = threads(o, z + 0.45 * p.y, far * res, uSeeds[int(k)]); c = haze(c, far); met = true; break; }
+    float far = dist * s; c = threads(o, z, far * res, uSeeds[int(k)]); c = haze(c, far); met = true; break; }
   if (!met) { float far = dist * end; c = haze(lanes(v.x * end, ahead * end, far * res) / uExp * 1.5, far) * smoothstep(120.0, 40.0, far); }
-  gl_FragColor = vec4(pow(pow(show(c), vec3(2.2)) * vec3(1.0, 0.80, 0.62) * m, vec3(0.4545)), 1.0);
+  vec3 own_ = pow(show(haze(lanes(vP.x, ahead, dist * 1.15 / min(uRes.x, uRes.y)) * 0.45 * smoothstep(120.0, 40.0, dist) / uExp * 1.5, dist)), vec3(2.2)); // and it has the same lines itself, fainter
+  gl_FragColor = vec4(pow(own_ + pow(show(c), vec3(2.2)) * vec3(1.0, 0.80, 0.62) * m, vec3(0.4545)), 1.0);
 }`;
-const DOOR_FS = /* glsl */ `varying vec2 vQ; uniform float uDoor; void main() { vec2 a = abs(vQ); float up = vQ.y * 0.5 + 0.5, e = smoothstep(1.0, 0.35, a.x) * smoothstep(1.0, 0.25, up); gl_FragColor = vec4(show(mix(AMBER, GOLD, 0.35) * uDoor * (0.75 + 0.5 * kicked(95.0))), e * min(1.0, uDoor * 3.0)); }`; // the light at the far end
 
 export default {
   name: "Corridor",
@@ -157,7 +158,7 @@ export default {
   build(THREE, scene, U, state) {
     const at = (f) => new URL(`../../../data/temple/${f}`, import.meta.url).href;
     const pic = (f) => new THREE.TextureLoader().loadAsync(at(f)).then((t) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; });
-    const own = { uFlip: { value: 1 }, uMirror: { value: null }, uGone: { value: 0 }, uGate: { value: 0 }, uAge: { value: 0 }, uDoor: { value: 0 }, uExp: { value: 2.7 }, uPast: { value: null }, uLate: { value: 0 }, uTick: { value: 0 }, uPart: { value: new THREE.Vector4(1, 0.2, 0.3, 0.3) }, uDuck: { value: 1 }, uPing: { value: 0 }, uBase: { value: 0 }, uEnd: { value: 1e6 }, uWave: { value: [9, 9, 9, 9] }, uEye: { value: new THREE.Vector3() }, uCam: { value: new THREE.Matrix3() }, uDeep: { value: null }, uSeeds: { value: new Array(BAYS + 2).fill(0) } };
+    const own = { uFlip: { value: 1 }, uMirror: { value: null }, uGone: { value: 0 }, uGate: { value: 0 }, uAge: { value: 0 }, uExp: { value: 2.7 }, uPast: { value: null }, uLate: { value: 0 }, uTick: { value: 0 }, uPart: { value: new THREE.Vector4(1, 0.2, 0.3, 0.3) }, uDuck: { value: 1 }, uPing: { value: 0 }, uBase: { value: 0 }, uEnd: { value: 1e6 }, uWave: { value: [9, 9, 9, 9] }, uEye: { value: new THREE.Vector3() }, uCam: { value: new THREE.Matrix3() }, uDeep: { value: null }, uSeeds: { value: new Array(BAYS + 2).fill(0) } };
     state.past = new Uint8Array(24 * 4 * PAST); own.uPast.value = Object.assign(new THREE.DataTexture(state.past, 24, PAST, THREE.RGBAFormat, THREE.UnsignedByteType), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
     Object.assign(state, { own, hi: new Float32Array(24).fill(0.3), lo: new Float32Array(24), ear: new Float32Array(24), hit: new Float32Array(24), slow: new Float32Array(24), rest: new Float32Array(24), seen: new Float32Array(48), late: 0, scene, eye: new THREE.Camera() });
     // the ears: what plays now, and the last seconds of it. The terrace outside goes on with the same lights (ride.floor)
@@ -202,10 +203,10 @@ export default {
       const deep = pic("depth.jpg");
       fetch(at("score.bin")).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) state.score = new Uint8Array(b); }).catch(() => {}); // without it the live channels are listened to instead
       { // the gate: a pillar on either side, stepped back by 0.12 m six times over
-        const P = [], N = [], face = (a, b, c, d, n) => { P.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i += 1) N.push(...n); }, turn = (w) => [[HALF + w, 0], [HALF + w, TOP]];
+        const P = [], N = [], face = (a, b, c, d, n) => { P.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i += 1) N.push(...n); }, turn = (w) => [[HALF + w, 0], [HALF + w, CROWN + w], [0, CROWN + w]];
         for (const s of [-1, 1]) {
           for (let i = 0; i < 6; i += 1) { const a = turn(i * 0.12), b = turn(i * 0.12 + 0.12), z = 0.115 * i, back = i ? z - 0.115 : -0.35;
-            for (let k = 0; k < 1; k += 1) { const u = a[k], v = a[k + 1]; face([s * u[0], u[1], z], [s * b[k][0], b[k][1], z], [s * b[k + 1][0], b[k + 1][1], z], [s * v[0], v[1], z], [0, 0, 1]); face([s * u[0], u[1], z], [s * v[0], v[1], z], [s * v[0], v[1], back], [s * u[0], u[1], back], k % 2 ? [0, -1, 0] : [-s, 0, 0]); } }
+            for (let k = 0; k < 2; k += 1) { const u = a[k], v = a[k + 1]; face([s * u[0], u[1], z], [s * b[k][0], b[k][1], z], [s * b[k + 1][0], b[k + 1][1], z], [s * v[0], v[1], z], [0, 0, 1]); face([s * u[0], u[1], z], [s * v[0], v[1], z], [s * v[0], v[1], back], [s * u[0], u[1], back], k % 2 ? [0, -1, 0] : [-s, 0, 0]); } }
           const w = turn(0.72), z = SILL, up = (x0, x1, y0, y1) => face([s * x0, y0, z], [s * x1, y0, z], [s * x1, y1, z], [s * x0, y1, z], [0, 0, 1]); up(w[0][0], SIDE + 0.3, 0, TOP);
         }
         state.gates = many(P, N, null, mat(GATE_FS, GATE_VS), BAYS + 2, 3);
@@ -227,8 +228,7 @@ export default {
         state.floor = put(g, mat(FLOOR_FS, `attribute vec3 aStep; varying vec3 vP; varying vec4 vUp; void main() { float s = mod(uGone, ${STEP}); vP = position; vP.z += s; vUp = vec4(aStep.y, rise(uGone - aStep.z - s) - rise(uGone - aStep.z - s - ${STEP}), rise(uGone - aStep.x - s) - uBase, steep(uGone - aStep.z - s)); gl_Position = clip(vP, aStep.x + s); }`), 5);
       }
       // the mouth at the top: what is outside shows through it (its alpha: how much of the hall's dark still lies before it)
-      state.mouth = put(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), mat("varying float vD; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - exp(-pow(vD / 78.0, 1.7))); }", `varying float vD; void main() { vec3 at = vec3(position.x * ${(2 * SIDE).toFixed(2)}, position.y * ${TOP.toFixed(2)}, uGone - uEnd); vD = max(0.0, -at.z); gl_Position = clip(at, at.z); }`), 6);
-      state.door = put(new THREE.PlaneGeometry(2, 2), mat(DOOR_FS, `varying vec2 vQ; void main() { vQ = position.xy; vec3 at = vec3(position.x * 1.6, 7.0 + position.y * 7.0, -101.0); gl_Position = clip(at, at.z); }`, { transparent: true }), 7);
+      state.mouth = put(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), mat(`varying float vD; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - exp(-pow(vD / ${DARK.toFixed(1)}, 1.7))); }`, `varying float vD; void main() { vec3 at = vec3(position.x * ${(2 * SIDE).toFixed(2)}, position.y * ${TOP.toFixed(2)}, uGone - uEnd); vD = max(0.0, -at.z); gl_Position = clip(at, at.z); }`), 6);
       state.mirror = new THREE.WebGLRenderTarget(4, 4, { samples: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       own.uDeep.value = await deep;
       state.ready = true;
@@ -244,12 +244,11 @@ export default {
     // frames that come unevenly must not show as a stutter
     const gone = state.gone; own.uGone.value = gone; own.uAge.value = clamp((gone - 90) / (SPEED * 190));
     // the last part: up the stairs to the mouth at the top (climb.js); the eye leans back into the slope and comes level again before it.
-    // In the hall the eye floats at the height of the gods' hearts; on the stairs it comes down to a walker's height, as outside
-    const base = rise(gone), look = 0.86 * Math.atan((rise(gone + 15) - rise(gone + 1)) / 14), high = 3.05 - 1.35 * ss(MOUTH - 210, MOUTH - 90, gone); own.uBase.value = base; own.uEnd.value = MOUTH;
+    // In the hall the eye floats halfway between the two mirrors; on the stairs it comes down to a walker's height, as outside
+    const base = rise(gone), look = 0.86 * Math.atan((rise(gone + 15) - rise(gone + 1)) / 14), high = TOP / 2 - (TOP / 2 - 1.7) * ss(MOUTH - 210, MOUTH - 90, gone); own.uBase.value = base; own.uEnd.value = MOUTH;
     const w = own.uWave.value; for (let i = 0; i < 4; i += 1) w[i] += sec;
     if (L.beat && live > 0.5) { state.next = ((state.next ?? -1) + 1) % 4; w[state.next] = 0; }
     own.uEye.value.set(0, high, 0); own.uCam.value.set(1, 0, 0, 0, Math.cos(look), -Math.sin(look), 0, Math.sin(look), Math.cos(look)); // straight ahead, at the far end of the hall
-    own.uDoor.value = (0.22 + 0.30 * own.uAge.value) * (1 - ss(MOUTH - 275, MOUTH - 215, gone)); state.door.visible = own.uDoor.value > 0.002;
     { // tell the shrine where it is seen from, and through what part of the picture
       const left = MOUTH - gone, up = rise(MOUTH) - base, k = FOCUS * U.uZoom.value * Math.min(U.uRes.value.x, U.uRes.value.y), box = ride.box; box[0] = box[1] = 0; box[2] = box[3] = 1;
       if (left > 6) { const at = (y) => { const v = y + up - high, w_ = v * Math.sin(look) + left * Math.cos(look); return [0.5 + ((v * Math.cos(look) - left * Math.sin(look)) / w_) * (k / U.uRes.value.y), w_]; }, a = at(0), b = at(TOP), half = ((SIDE + 0.1) / Math.min(a[1], b[1])) * (k / U.uRes.value.x); box[0] = 0.5 - half; box[1] = a[0]; box[2] = 0.5 + half; box[3] = b[0]; }
