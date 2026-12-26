@@ -1,41 +1,53 @@
 import { spectrum } from "../../core/spectrum.js";
 import { fetchData } from "../../core/util.js";
 import { PRELUDE } from "../sleeves.js";
+import { PER, PETALS, HALLWAY, LIDS, FOCUS, way as through, entry } from "./climb.js";
 
 // Chakra (Martin Cooper, "Polivoks"): the sleeve's figure in meditation, dark as aubergine, shaped by thin electric blue light, before a slow blur of the sleeve's colours running into
 // one another. The body is a real one (MakeHuman, seated by analysis/monk-bake.mjs: legs crossed, one
 // hand in the other, the thumbs just touching).
 // We sit straight in front of him, and all through the track draw nearer, slowly, to the third eye. It is an eye in the flesh of
-// the brow, a little larger than his own two, with lids of its own; it opens as the track goes on, and inside it is deep: petal behind petal, at the far end of them
-// a spark of amber. That spark is the next track's temple (Virtuart, corridor.js), really there: in the last half minute we go in
-// between the petals and come out in its hall (MOUTHS in sleeves.js; state.box: the part of the picture it is seen in).
-// On the music: the light on the body never changes; it only breathes. In the eye 24 rays play a channel each, and the kick goes
-// down the petals as a glow. Behind, the colours run on: each kick pushes them a step further.
-const LENGTH = 239, FAR = 2.28, LENS = 4.36, DOOR = 34, K = 0.54; // seconds; how far off we begin; the lens; the temple is there for this long before the end; the third eye's size (1: a third of the brow)
+// the brow, a little larger than his own two, with lids of its own; it opens as the track goes on, and inside it is deep: one square frame behind another, at the far end of them
+// an ember. The frames stand in one line with the gates of the next track's hall (Virtuart, corridor.js), as far apart, and one camera goes
+// through them all (way in climb.js): in the last half minute we go in, each frame is sharper, darker and more golden than the last, and
+// the ninth is a gate, with the hall itself behind it (MOUTHS in sleeves.js; state.box: the part of the picture it is seen in).
+// On the music: the light on the body never changes; it only breathes. In the eye the threads and the blocks play a channel each, and the kick goes
+// down the frames as a glow. Behind, the colours run on: each kick pushes them a step further.
+const LENGTH = 239, FAR = 2.28, LENS = 4.36, DOOR = 34, K = 0.54, METRE = 66, ACROSS = (METRE * LENS) / 2 / FOCUS; // seconds; how far off we begin; the lens; the temple is there for this long before the end; the third eye's size (1: a third of the brow); the eye's measures in the hall's metres, inward and (its lens being longer) across
+const EDGE_ = through(-LIDS) + 0.075 * METRE, FIRST = HALLWAY - PETALS * PER; // where on the hall's own way the lids are, and the first petal
 const EYE = /* glsl */ `
 uniform vec3 uThird; uniform float uEar[24], uHeart, uSong, uTurn, uNear, uSight, uOpen, uDoor; // uNear: how far we are from the eye (under 0: inside it), uSight: how high we look
-const vec3 AUB = vec3(0.040, 0.0, 0.020), ICE = vec3(0.62, 0.90, 0.95), CYAN = vec3(0.02, 0.62, 0.78), DEEP = vec3(0.012, 0.030, 0.16), GOLD = vec3(1.0, 0.52, 0.12);
+const vec3 AUB = vec3(0.040, 0.0, 0.020), ICE = vec3(0.62, 0.90, 0.95), CYAN = vec3(0.02, 0.62, 0.78), DEEP = vec3(0.012, 0.030, 0.16), GOLD = vec3(1.0, 0.52, 0.12), AMBER = vec3(1.0, 0.27, 0.03), HOT = vec3(1.0, 0.49, 0.10);
 const float WIDE = 0.0265, K = ${K}; // all of the eye's own measures are for K = 1
 float lids(vec2 q) { float b = WIDE * uOpen, R = (WIDE * WIDE + b * b) / (2.0 * b); return length(vec2(q.x, abs(q.y) + R - b)) - R; } // the edge of the opening (under 0: open)
 `;
 const INSIDE = /* glsl */ `
-// down into it: way is where a sight line goes, across for each step in. Alpha: what hides the temple at the far end
+// down into it: way is where a sight line goes, across for each step in. Alpha: what hides the hall at the far end.
+// Nine frames, one behind another where the hall's gates would stand, and square from the first: that one is soft at the corners, wide and
+// blue; each is a little sharper, taller, darker and more golden than the one before, and the last is a gate: black, with threads of amber
 vec4 within(vec2 way) {
-  float gone = uNear / K; vec2 o = vec2(0.0, uSight - uThird.y) / K; float unit_ = 2.0 / (${LENS} * uZoom * min(uRes.x, uRes.y)), seen = 1.0; vec3 c = vec3(0.0);
-  for (int i = 0; i < 9; i++) {
-    float f = float(i), deep = 0.005 + 0.036 * f, dist = gone + deep; if (dist < 0.0015) continue;
-    vec2 p = o + way * dist; float r = length(p), a = atan(p.x, p.y) + (mod(f, 2.0) < 0.5 ? 1.0 : -1.0) * 0.09 * uTurn + f * 0.21, px = unit_ * dist, bow = cos(a * 12.0), hole = 0.0088 * (1.0 + 0.10 * bow + 0.10 * uSong) * (1.0 + 0.09 * f), on = smoothstep(-px, px, r - hole) * smoothstep(0.0015, 0.016, dist);
+  float gone = uNear / K; vec2 o = vec2(0.0, uSight - uThird.y) / K; float unit_ = 2.0 / (${LENS} * uZoom * min(uRes.x, uRes.y)), seen = 1.0, aim = max(0.03, gone + 0.03); vec3 c = vec3(0.0); // (the tunnel points at us, so its end is in the middle of the eye from wherever we look)
+  for (int i = 0; i < ${PETALS}; i++) {
+    float f = float(i), deep = ${((FIRST - EDGE_) / METRE).toFixed(5)} + ${(PER / METRE).toFixed(5)} * f, dist = gone + deep; if (dist < 0.0015) continue;
+    float t = f / ${(PETALS - 1).toFixed(1)}, gate = smoothstep(0.25, 0.94, t), form = smoothstep(0.0, 0.85, t), px = unit_ * dist; // how far it has turned into a gate: its stone, its outline
+    vec2 p = o * dist / aim + way * dist, half_ = mix(vec2(0.0092, 0.0112), vec2(${(2.34 / ACROSS).toFixed(5)}, ${(4.14 / ACROSS).toFixed(5)}), form), e = abs(p + vec2(0.0, ${(0.36 / ACROSS).toFixed(5)} * form)) - half_; float soft = 0.0050 * (1.0 - form) * (1.0 - form);
+    vec2 m = max(e + soft, 1e-7); float big = max(m.x, m.y), sharp_ = 2.0 + 22.0 * form * form; // how square its corners are: 2 is round
+    float out_ = (form > 0.96 ? max(e.x, e.y) + soft : big * pow(1.0 + pow(min(m.x, m.y) / big, sharp_), 1.0 / sharp_) + min(max(e.x, e.y) + soft, 0.0)) - soft, on = smoothstep(-px, px, out_) * smoothstep(0.0015, 0.008, dist);
     if (on > 0.001) {
-      float s = fract(a / TAU) * 24.0, w = uEar[(int(s) + i * 5) % 24], ray = abs(fract(s) - 0.5) * TAU / 24.0 * r, out_ = r - hole, near_ = exp(-out_ / 0.0030), t = f / 8.0, beat = uHeart * exp(-abs(f - 1.5) * 0.25);
-      vec3 cold = mix(vec3(0.05, 0.26, 0.86), vec3(0.62, 0.05, 0.16), smoothstep(0.15, 0.6, t)), lit = mix(cold, GOLD, smoothstep(0.55, 1.0, t)), hot = mix(ICE, vec3(1.0, 0.80, 0.50), smoothstep(0.35, 0.9, t));
-      float vein = smoothstep(1.5 * px, 0.3 * px, ray) * smoothstep(0.0, 0.0016, out_) * exp(-out_ / (0.006 + 0.020 * w)), rim = smoothstep(2.2 * px, 0.6 * px, abs(out_ - 1.4 * px)), rim2 = smoothstep(1.4 * px, 0.2 * px, abs(out_ - 0.0016 - 0.0010 * bow)) + 0.7 * smoothstep(1.4 * px, 0.2 * px, abs(out_ - 0.0040 + 0.0014 * bow)), leaf = 0.5 + 0.5 * cos(a * 12.0 + 3.1416);
-      float scale_ = 0.0; { float lr = log(max(out_, 1e-5) + 0.004) * 11.0, row = floor(lr), sa = a * 60.0 / TAU + 0.5 * mod(row, 2.0); vec2 g = vec2(fract(sa) - 0.5, fract(lr)); float e = abs(g.y - 0.35 - 0.55 * sqrt(max(0.0, 1.0 - 4.0 * g.x * g.x))); scale_ = smoothstep(1.6, 0.4, e / max(fwidth(e), 1e-5)) * step(fwidth(e), 0.4) * smoothstep(0.0, 0.002, out_) * smoothstep(0.0011, 0.0002, px); } // petals over petals, very fine
-      vec3 k = mix(DEEP, lit * 0.16, 0.55) * (0.30 + 0.9 * near_ + 0.25 * leaf) + lit * near_ * (0.16 + 0.60 * beat) + mix(lit, hot, 0.3 + 0.6 * w) * vein * (0.18 + 1.25 * w) + hot * (rim * (0.40 + 0.55 * beat) + rim2 * 0.20) + lit * scale_ * (0.10 + 0.40 * beat + 0.55 * w * w);
-      k *= exp(-max(0.0, dist - 0.05) * 1.1) * mix(1.0, 0.72, smoothstep(0.004, 0.03, out_)); c += seen * on * k;
+      float near_ = exp(-out_ / 0.0030), beat = uHeart * exp(-abs(f - 1.5) * 0.25), far = exp(-pow(dist * ${METRE.toFixed(1)} / 42.0, 1.7));
+      vec3 cold = mix(vec3(0.05, 0.26, 0.86), vec3(0.50, 0.03, 0.12), smoothstep(0.10, 0.50, t)), lit = mix(cold, AMBER, smoothstep(0.42, 0.80, t)), hot = mix(ICE, HOT, smoothstep(0.25, 0.65, t));
+      // threads along its edge, a channel each: in the first frames wide apart and all the way out to the lids, in the last the hall's own six
+      float gap_ = mix(0.00150, ${(0.12 / ACROSS).toFixed(6)}, form), n = floor(out_ / gap_ + 0.5), last = mix(17.0, 6.0, form), d = abs(out_ - n * gap_), w = uEar[(i * 5 + int(max(n, 0.0)) * 3) % 24], th = smoothstep(1.3 * px, 0.2 * px, d) * min(1.0, 0.00012 / px + 0.35 * (1.0 - gate)) * smoothstep(last + 0.6, last - 0.4 - 9.0 * (1.0 - form), n), step_ = fract(out_ / gap_);
+      // and the wall: small square blocks, that light up one by one
+      vec2 q = p * ${(ACROSS / 0.1).toFixed(1)}, id = floor(q), e2 = abs(q - id - 0.5), at = abs(p) * ${ACROSS.toFixed(1)}; float r1 = hash21(id + 9.0), r2 = hash21(id + 5.0), v = uEar[int(r2 * 23.9)], fine = smoothstep(0.9, 0.35, px * ${(ACROSS / 0.1).toFixed(1)}), stone = step(last * gap_ + 0.0004, out_), wall = mix(1.0, step(3.14, at.x) * step(at.x, 6.74) * step(at.y, 3.6), smoothstep(0.5, 0.9, form)), seam = smoothstep(0.40, 0.47, max(e2.x, e2.y)) * fine;
+      vec3 k = mix(DEEP, lit * 0.16, 0.55) * (0.26 + 0.9 * near_ + 0.30 * step_ * smoothstep(0.5, 0.1, px / gap_) * (1.0 - stone)) + lit * near_ * (0.16 + 0.60 * beat) + mix(lit, hot, 0.25 + 0.6 * w) * th * (0.16 + 0.40 * near_ + 1.15 * w + 0.35 * beat) + hot * smoothstep(2.2 * px, 0.6 * px, abs(out_ - 1.4 * px)) * (0.40 + 0.55 * beat) + lit * mix(0.35, r1, fine) * mix(0.15, 1.0, stone) * (0.05 + 0.16 * v * v) + lit * seam * stone * (0.05 + 0.30 * v * r1);
+      k *= exp(-max(0.0, dist - 0.05) * 1.1) * mix(1.0, 0.72, smoothstep(0.004, 0.03, out_));
+      vec3 g_ = (AMBER * th * mix(0.95, 0.62, smoothstep(0.6, 1.0, t)) * (0.55 + 0.6 * w) + vec3(1.0, 0.19, 0.02) * wall * stone * (seam * r1 * 0.03 + gate * 0.011 * r2) + vec3(1.0, 0.19, 0.02) * 0.0007) * 2.7 * far;
+      c += seen * on * mix(k, g_ + k * (1.0 - gate) * 0.5, smoothstep(0.0, 0.85, gate));
     }
     seen *= 1.0 - on; if (seen < 0.004) break;
   }
-  return vec4(c + seen * (1.0 - uDoor) * GOLD * (0.16 + 0.12 * uHeart) * exp(-pow(length(o + way * (gone + 0.293)) / 0.0085, 2.0)), 1.0 - seen * uDoor);
+  return vec4(c + seen * (1.0 - uDoor) * AMBER * (0.34 + 0.30 * uHeart) * exp(-pow(length((o / aim + way) * (gone + ${((HALLWAY - PER - EDGE_) / METRE).toFixed(4)})) / 0.0068, 2.0)), 1.0 - seen * uDoor);
 }
 `;
 const HEAD = PRELUDE.replace("varying vec2 vUv;", "");
@@ -80,7 +92,7 @@ const IN_FS = /* glsl */ `${HEAD}${EYE}${INSIDE}
 void main() { vec4 c = within((gl_FragCoord.xy * 2.0 - uRes) / (${LENS} * uZoom * min(uRes.x, uRes.y))); gl_FragColor = vec4(pow(max(c.rgb, 0.0), vec3(0.4545)), c.a); }`;
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // how far from the eye, by the track's clock: the same share nearer every second, and at the end in and through
-const IN = 203, AT = 0.075 * K, near = (t) => { const k = Math.log(FAR / AT) / (IN - 12); if (t < IN) return FAR * Math.exp(-k * (t < 24 ? (t * t) / 48 : t - 12)); const s = t - IN; return AT - AT * k * s - (0.318 * K + AT - AT * k * 35) * (s / 35) ** 2.2; };
+const IN = 203, AT = 0.075 * K, near = (t) => { const k = Math.log(FAR / AT) / (IN - 12); if (t < IN) return FAR * Math.exp(-k * (t < 24 ? (t * t) / 48 : t - 12)); return ((EDGE_ - through(t - LENGTH)) / METRE) * K; };
 export default {
   name: "Chakra",
   scale: 2,
@@ -101,9 +113,9 @@ export default {
     const live = U.uLive.value, ear = own.uEar.value;
     // where we are, by the track's clock (held to it gently, so no frame can jump)
     const clock = U.uProg.value * LENGTH; state.t = state.t === undefined || Math.abs(clock - state.t) > 1 ? clock : state.t + sec * live + (clock - state.t) * Math.min(1, sec * 0.8);
-    const w = near(state.t), third = own.uThird.value.y, part = Math.max(0, w) / FAR, sight = third + (0.437 - third) * part ** 1.35; own.uNear.value = w; own.uSight.value = sight; own.uWide.value = (Math.max(0.02, w) + 0.1) * 2 / LENS; own.uOpen.value = 0.16 + 0.50 * sm(8, 150, state.t); own.uDoor.value = sm(LENGTH - DOOR, LENGTH - DOOR + 5, state.t);
+    const w = near(state.t), third = own.uThird.value.y, part = Math.max(0, w) / FAR, sight = third + (0.437 - third) * part ** 1.35; own.uNear.value = w; own.uSight.value = sight; own.uWide.value = (Math.max(0.02, w) + 0.1) * 2 / LENS; own.uOpen.value = 0.16 + 0.50 * sm(8, 150, state.t); own.uDoor.value = sm(LENGTH - DOOR, LENGTH - DOOR + 12, state.t); entry.t = state.t - LENGTH;
     if (state.inner) { const in_ = w < 0.014 * K; state.inner.visible = in_; state.body.visible = !in_; }
-    { const R = U.uRes.value, k = (LENS * U.uZoom.value * Math.min(R.x, R.y)) / 2, r = 0.030 * K, away = Math.max(0.004 * K, w + 0.293 * K), up = (third - sight) / away, half = r / away; state.box = w < -0.2 * K ? null : [0.5 - (half * k) / R.x, 0.5 + ((up - half) * k) / R.y, 0.5 + (half * k) / R.x, 0.5 + ((up + half) * k) / R.y].map((v) => Math.max(0, Math.min(1, v))); }
+    { const R = U.uRes.value, k = (LENS * U.uZoom.value * Math.min(R.x, R.y)) / 2, r = 0.024 * K, last = ((HALLWAY - PER - EDGE_) / METRE) * K, away = Math.max(0.004 * K, w + last), up = (third - sight) / away, half = r / away; state.box = away < 0.05 * K ? null : [0.5 - (half * k) / R.x, 0.5 + ((up - half) * k) / R.y, 0.5 + (half * k) / R.x, 0.5 + ((up + half) * k) / R.y].map((v) => Math.max(0, Math.min(1, v))); }
     state.hi ||= new Float32Array(24).fill(0.3); state.lo ||= new Float32Array(24);
     for (let b = 0; b < 24; b += 1) { // each channel against its own last few seconds
       const v = spectrum.values[b] || 0, k = Math.min(1, sec / 3.5); state.hi[b] = Math.max(v, state.hi[b] + (v - state.hi[b]) * k); state.lo[b] = Math.min(v, state.lo[b] + (v - state.lo[b]) * k);

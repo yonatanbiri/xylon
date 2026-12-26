@@ -84,7 +84,7 @@ export default {
 | from → to | how |
 |---|---|
 | Age of Innocence → Breathe | the eye goes into one engraving until its pattern is the robot's skin (`uInto` in cave.js), the look dissolves (`dissolve()` in app.js), Sunshine draws back from that robot's chest (`OPENING` in sunshine.js) |
-| Polivoks → Tetragrammaton → Juno | through the third eye, down the hall, up the stairs: `MOUTHS`, `climb.js` |
+| Polivoks → Tetragrammaton → Juno | through the third eye, whose frames turn into the hall's gates, down the hall, up the stairs: `MOUTHS`, `climb.js` (`way`: one camera for both) |
 | Juno → Whirlrain of Fire | the fire scene opens early, far away in the dark |
 | Goa Generator → One Love | the moon sets and we sink after it toward the red disc |
 | No Escape → Spiritual Chaos | the relic crashes; one star becomes the Portal (`relic/crash.js`, `gfx/sky-arrival.js`) |

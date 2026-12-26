@@ -8,7 +8,7 @@ Start here, whichever agent you are. Then read `ARCHITECTURE.md` (how it fits to
 PORT=8766 python3 server.py    # then http://127.0.0.1:8766/
 ```
 
-There is no build and no test suite; `node --check <file>` catches syntax errors, and the real test is looking. In the page's console: `xylon.state()`, `xylon.reload()` (keeps the look, the time and the play state), `xylon.log()`. To see a moment, set the `<audio>` element's `currentTime` to seconds into the mix; track starts are in `data/tracks.json`.
+There is no build and no test suite; `node --input-type=module --check < <file>` catches syntax errors (a plain `--check` misses some in modules), and the real test is looking. In the page's console: `xylon.state()`, `xylon.reload()` (keeps the look, the time and the play state), `xylon.log()`. To see a moment, set the `<audio>` element's `currentTime` to seconds into the mix; track starts are in `data/tracks.json`.
 
 Before calling a change done, check it:
 1. playing, at several moments of the track, by eye, at full size;

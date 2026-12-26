@@ -14,3 +14,12 @@ float steep(float d) { return ${STEEP.toFixed(3)} * (smoothstep(0.0, ${IN.toFixe
 // where the eye is, for whoever draws what lies outside: on (the hall is being drawn), how far the mouth still is, how
 // high the eye stands over the terrace, how far it looks up, and the part of the picture the mouth takes (0..1)
 export const ride = { on: false, left: 0, high: 1.7, look: 0, box: [0, 0, 1, 1], listen: null, floor: null }; // and the hall's ears, and the lights of its floor
+
+// The way in, shared with the third eye (chakra.js): the eye's frames and the hall's gates are one tunnel, one behind another at the same
+// distance, and we go through it with one camera. way(t): how far we are, t seconds into the hall's track; before it (t under 0) we start from
+// almost standing, at the lids, and are at the hall's own speed when its track begins.
+export const PER = SPEED * 2 * 0.41678, GATE0 = 90 + SPEED * 177.951; // from gate to gate (two beats), and where one of them stands (measured from the kicks)
+export const LIDS = 36, SLOW = 0.1044; // seconds before the hall's track when we are at the lids, and how fast then (metres a second)
+export const way = (t) => { if (t >= 0) return 90 + t * SPEED; const l = Math.min(LIDS, -t), u = 1 - l / LIDS; return 90 + SLOW * t - (SPEED - SLOW) * LIDS * ((1 - u ** 6) - (5 / 7) * (1 - u ** 7)); };
+export const PETALS = 9, HALLWAY = GATE0 - PER * Math.round((GATE0 - 75) / PER); // how many of them are still the eye's; where the first that is a gate stands
+export const entry = { t: null }; // the eye's clock, while the hall is seen from inside it

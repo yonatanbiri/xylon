@@ -1,6 +1,6 @@
 import { PRELUDE } from "../sleeves.js";
 import { spectrum } from "../../core/spectrum.js";
-import { SPEED, MOUTH, STEP, FOCUS, RISE, rise, ride } from "./climb.js";
+import { SPEED, MOUTH, STEP, FOCUS, RISE, rise, ride, PER, GATE0, HALLWAY, way, entry } from "./climb.js";
 
 // Corridor (Virtuart, "Tetragrammaton"): a dead straight, level hall of temple gates, one behind another, seen from the middle of it.
 // It is tall, and all of it is centred on the eye: floor and ceiling are the same black mirror with the same lines, the eye floats halfway
@@ -18,7 +18,7 @@ import { SPEED, MOUTH, STEP, FOCUS, RISE, rise, ride } from "./climb.js";
 //   floor     the finer lines between, a channel each       gates    each of the six frames a channel, deep orange
 //   gods      the gaps between the blocks glow, each block its own note; the melody inside the god
 // It builds: the gates begin with two lit frames and end with six, and the gods stand further out of the wall as the track goes on.
-const TOP = 9, CROWN = TOP - 0.72, HALF = 2.34, SIDE = 7.0, PER = SPEED * 2 * 0.41678, GATE0 = 90 + SPEED * 177.951; // how high the hall is, and the way through a gate; half the way between the pillars, how far off its sides are; from gate to gate (two beats), and where one of them stands (measured from the kicks)
+const TOP = 9, CROWN = TOP - 0.72, HALF = 2.34, SIDE = 7.0; // how high the hall is, and the way through a gate; half the way between the pillars, how far off its sides are
 const BAYS = 17, NEAR = 4, NX = 36, NY = 72, CELL = 0.1, PX = 3.14, PY = 0.9, SILL = 0.575; // gates drawn; those whose blocks are real; the blocks of a god across and up, their size, where they begin; how far the wall stands before the gate's inner edge
 const LONG = 232, PAST = 200, ROLL = 30, START = 1847, DARK = 42; // the track's length; the past kept (sixtieths of a second); how fast light runs off (metres a second); when the track starts; how far one sees (metres): beyond it is black
 const GODS = [0, 1, 9, 5, 8, 13, 17, 21, 19]; // those of the 24 that stand free: a figure one knows at a glance, not a slab
@@ -51,7 +51,8 @@ vec3 threads(float o, float ahead, float px, float seed) {
   float i = floor(o / 0.12 + 0.5); if (i > 6.0 || o < -0.03) return vec3(0.0);
   float d = abs(o - i * 0.12), on = smoothstep(0.0, 0.12, uAge * 1.05 + 0.30 - i / 6.0), k = kicked(ahead), v = ring(rolled(voice(i, seed), ahead).y) * uDuck * uLive;
   float g = line(d, 0.0060, px) + 0.10 * exp(-d * d / 0.0005);
-  return g * (AMBER * 0.10 * (0.4 + 0.6 * on) + AMBER * 1.5 * v * on + mix(AMBER, HOT, sat(1.5 * k)) * 2.0 * k * (0.30 + 0.70 * on));
+  float in_ = smoothstep(${(HALLWAY + 34).toFixed(1)}, ${(HALLWAY - 4).toFixed(1)}, uGone + ahead); // the first gates still have the light of the eye we came through, each less than the one before
+  return g * (AMBER * 0.62 * in_ * in_ + AMBER * 0.10 * (0.4 + 0.6 * on) + AMBER * 1.5 * v * on + mix(AMBER, HOT, sat(1.5 * k)) * 2.0 * k * (0.30 + 0.70 * on));
 }
 // the lines in the floor: the outer pair is the kick, the finer ones between them a channel each. The ceiling shows them as well
 vec3 lanes(float x, float ahead, float px) {
@@ -139,7 +140,7 @@ varying vec3 vP; uniform float uSeeds[${BAYS + 2}];
 void main() { if (uGone - vP.z > uEnd) discard; // the same black mirror as the floor. It shows the gates and the floor's lines, upside down
   vec3 v = vP - uEye; float dist = length(v), up = v.y / dist, fres = pow(1.0 - up, 4.0), m = mix(0.16, 0.62, fres) * (1.0 - sat(steep(uGone - vP.z) / 0.3)); vec3 c = vec3(0.0); if (m < 0.01 || uFlip < 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
   float ahead = -vP.z, end = (${(2 * TOP).toFixed(2)} - uEye.y) / v.y, res = 1.45 / min(uRes.x, uRes.y); bool met = false; // (how many times as far the ray goes until it is down at the floor)
-  float first = ceil((ahead - uGate) / ${PER.toFixed(5)});
+  float first = max(0.0, ceil((ahead - uGate) / ${PER.toFixed(5)}));
   for (int i = 0; i < 14; i++) { float k = first + float(i), z = uGate + k * ${PER.toFixed(5)}, s = z / ahead; if (s > end || k > ${BAYS}.0) break; if (k < 0.0) continue;
     vec2 p = vec2(v.x * s, ${(2 * TOP).toFixed(2)} - (uEye.y + v.y * s)); float o = opening(p); if (o < 0.0) continue;
     float far = dist * s; c = threads(o, z, far * res, uSeeds[int(k)]); c = haze(c, far); met = true; break; }
@@ -239,10 +240,10 @@ export default {
     const live = U.uLive.value, prog = U.uProg.value;
     state.listen(U, L, sec, prog);
     // the run: one speed, on its own clock; the music never touches it
-    if (state.last === undefined || Math.abs(prog - state.last) > 0.01) { state.gone = 90 + prog * LONG * SPEED; own.uWave.value.fill(9); }
-    state.last = prog; state.step = state.step === undefined ? sec : state.step + (Math.min(sec, 0.1) - state.step) * 0.2; { const late = 90 + prog * LONG * SPEED - state.gone; state.gone += state.step * SPEED * live * (1 + Math.max(-0.04, Math.min(0.04, late * 0.02))); } // (kept true to the track by a hair, so the top comes on the drop)
+    if (state.last === undefined || Math.abs(prog - state.last) > 0.01) { state.at_ = prog * LONG; own.uWave.value.fill(9); }
+    state.last = prog; state.step = state.step === undefined ? sec : state.step + (Math.min(sec, 0.1) - state.step) * 0.2; { const late = prog * LONG - state.at_; state.at_ += state.step * live * (1 + Math.max(-0.04, Math.min(0.04, late * 0.144))); if (prog < 0 && entry.t !== null) state.at_ = entry.t; entry.t = null; } // (kept true to the track by a hair, so the top comes on the drop)
     // frames that come unevenly must not show as a stutter
-    const gone = state.gone; own.uGone.value = gone; own.uAge.value = clamp((gone - 90) / (SPEED * 190));
+    const gone = way(state.at_); own.uGone.value = gone; own.uAge.value = clamp((gone - 90) / (SPEED * 190));
     // the last part: up the stairs to the mouth at the top (climb.js); the eye leans back into the slope and comes level again before it.
     // In the hall the eye floats halfway between the two mirrors; on the stairs it comes down to a walker's height, as outside
     const base = rise(gone), look = 0.86 * Math.atan((rise(gone + 15) - rise(gone + 1)) / 14), high = TOP / 2 - (TOP / 2 - 1.7) * ss(MOUTH - 210, MOUTH - 90, gone); own.uBase.value = base; own.uEnd.value = MOUTH;
@@ -254,7 +255,7 @@ export default {
       if (left > 6) { const at = (y) => { const v = y + up - high, w_ = v * Math.sin(look) + left * Math.cos(look); return [0.5 + ((v * Math.cos(look) - left * Math.sin(look)) / w_) * (k / U.uRes.value.y), w_]; }, a = at(0), b = at(TOP), half = ((SIDE + 0.1) / Math.min(a[1], b[1])) * (k / U.uRes.value.x); box[0] = 0.5 - half; box[1] = a[0]; box[2] = 0.5 + half; box[3] = b[0]; }
       Object.assign(ride, { on: true, left, high: high - up, look }); state.through = left < 0.25; }
     // which gates stand where, the nearest first, so what they hide is never worked out
-    const first = Math.ceil((gone - GATE0 - 1.2) / PER), G = state.gates, B = state.blocks; G.n = B.n = 0; own.uGate.value = GATE0 + first * PER - gone;
+    const first = Math.max(Math.round((HALLWAY - GATE0) / PER), Math.ceil((gone - GATE0 - 1.2) / PER)), G = state.gates, B = state.blocks; G.n = B.n = 0; own.uGate.value = GATE0 + first * PER - gone;
     for (let i = 0; i <= BAYS; i += 1) { const k = first + i, z = gone - GATE0 - k * PER, g = GODS[((k * 5) % GODS.length + GODS.length) % GODS.length], seed = ((k * 0.61803) % 1 + 1) % 1, real = i < NEAR; own.uSeeds.value[i] = seed;
       if (GATE0 + k * PER > MOUTH - 0.5) continue; G.a.setXYZW(G.n++, z, seed, g, real ? 1 : 0); if (real) for (const s of [-1, 1]) B.a.setXYZW(B.n++, z, s, g, seed); }
     for (const s of [G, B]) { s.g.instanceCount = s.n; s.a.needsUpdate = true; }

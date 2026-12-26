@@ -33,7 +33,7 @@ Black, and amber from deep orange to yellow. No white. Far more dark than light.
 
 ## In and out
 
-In: through the third eye. Out: up the stair, through the mouth, no cut.
+In: through the third eye, whose square frames become the first gates; those still hold a little of its light. Out: up the stair, through the mouth, no cut.
 
 ## Is it in sync?
 
