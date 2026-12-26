@@ -45,6 +45,8 @@ src/looks/            one file per look, parts in a folder of the same name; ind
   archive/            the V1s, opened only with ?v1
 src/ui/               ident, dock, timeline, panels, keys, lock screen, event log
 data/                 tracks, music map, scores, baked models and textures; CREDITS.txt beside what needs one
+data/channels/        every track in the same 24 channels: how loud each is 40 times a second (NN.bin), every note (NN.notes.bin), and index.json: when each
+                      channel plays, how loud, and where in the beat it sits. Made by analysis/channels.mjs, whose head explains the format. The seed (track 21) is grown and lit by it
 analysis/             offline scripts that make data/ (Node or plain Python 3)
 narrative/            a file per track: what happens when, what the music moves, whether it is in sync
 ```

@@ -61,7 +61,7 @@ Four things come back all the way through:
 
 **[20. Painful Stories](narrative/20-painful-stories.md)** (Mindsphere, 1:14:20). *The land.* Low flight through a country of black steps with light along their edges. Each kick is a swell that runs away down the valley; at each drop the land stands up higher, to a canyon.
 
-**[21. The Secret](narrative/21-the-secret.md)** (Earthbound, 1:19:13). *The lift.* Straight up an endless steel shaft, one landing a bar. Pure anticipation.
+**[21. The Secret](narrative/21-the-secret.md)** (Earthbound, 1:19:13). *The seed.* Under the ground, one seed with a crack of light. Its roots are the twenty-four channels: each grows as its own sound plays. A whole world of them by the end; then a shoot climbs, breaks the surface, and the secret was the sun.
 
 **[22. Four Dimensional](narrative/22-four-dimensional.md)** (Elixir, 1:23:14). *The valley and the sun.* We race down a real desert valley at dusk toward a small far sun. From the middle on it grows, until it stands huge behind the mountains; we leave the ground, fall into it, and for the last seconds skim its surface under its arches.
 
@@ -85,9 +85,9 @@ Four things come back all the way through:
 
 | | Tracks |
 |---|---|
-| Builds by the track's own clock, first second to last | 1, 2, 4, 5, 7, 8, 9, 11, 14, 17, 18, 20, 22, 27, 28, 29 |
+| Builds by the track's own clock, first second to last | 1, 2, 4, 5, 7, 8, 9, 11, 14, 17, 18, 20, 21, 22, 27, 28, 29 |
 | Opens or ends on the clock, plays freely between | 6, 10, 19, 24, 25 |
-| Answers the music, but does not build | 3, 12, 13, 15, 16, 21, 23, 26 |
+| Answers the music, but does not build | 3, 12, 13, 15, 16, 23, 26 |
 
 Sync, still to mend:
 

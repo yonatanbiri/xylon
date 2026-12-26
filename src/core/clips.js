@@ -37,7 +37,7 @@ const CLIPS = [
   { artist: "Infinite Zen", title: "Goa Generator (Live Mix)", look: "zen", name: "moon", length: 163 },
   { artist: "Electric Universe", title: "One Love", look: "ember-v2", name: "sleeve", length: 22 },
   { artist: "Mindsphere", title: "Painful Stories", look: "sleeves", name: "terrace", length: 293 },
-  { artist: "Earthbound", title: "The Secret", look: "sleeves", name: "shaft", length: 241 },
+  { artist: "Earthbound", title: "The Secret", look: "sleeves", name: "seed", length: 241 },
   { artist: "Elixir", title: "Four Dimensional", look: "sleeves", name: "playa", length: 251 },
   { artist: "Amanite FX", title: "Alfalfa", look: "sleeves", name: "cabinet", length: 206 },
   { artist: "Beyond Third Spring", title: "No Escape", look: "relic-v2", name: "track", length: 184 },
