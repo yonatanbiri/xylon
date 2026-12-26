@@ -31,7 +31,7 @@ Four things come back all the way through:
 
 **[7. Polivoks](narrative/07-polivoks.md)** (Martin Cooper, 26:48). *The third eye.* A figure in meditation, aubergine dark, edged by thin electric blue. Nothing moves but breath, colour, and us: for four minutes we come nearer to the eye in the brow. It opens, petal behind petal, and at the bottom is a spark of amber. We go through.
 
-**[8. Tetragrammaton](narrative/08-tetragrammaton.md)** (Virtuart, 30:47). *The temple.* A dead straight, level hall of stepped temple gates between two black mirrors. It is nearly dark and all the light is amber: on every kick it leaves our feet, runs down two lines in the floor to the far end, and lights the gods that slide out of the walls block by block. Then the floor rises into a stair, the kick stops, and on the drop we come out on the summit before Juno's head.
+**[8. Tetragrammaton](narrative/08-tetragrammaton.md)** (Virtuart, 30:47). *The temple.* A dead straight, level hall of stepped temple gates, 16 metres high and open overhead, between two black mirrors. It is nearly dark and all the light is amber: on every kick it leaves our feet, runs down two lines in the floor to the far end, and lights the gods that slide out of the walls block by block. Then the floor rises into a stair, the kick stops, and on the drop we come out on the summit before Juno's head.
 
 **[9. Juno Transportation](narrative/09-juno-transportation.md)** (Zig Zag, 34:39). *The head.* The stair opens on a summit above the clouds, and in the shrine is one lacquered head with four faces, turning at one speed. Every half minute each face slowly becomes somebody else. Total concentration, after the run.
 

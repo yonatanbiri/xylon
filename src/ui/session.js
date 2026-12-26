@@ -37,7 +37,7 @@ export function createSession(app, transport) {
     previoustrack: () => transport.step(-1),
     nexttrack: () => transport.step(1),
     seekto: (details) => {
-      if (Number.isFinite(details.seekTime)) el.currentTime = details.seekTime;
+      if (Number.isFinite(details.seekTime)) app.audio.jump(details.seekTime);
       position();
     },
   };

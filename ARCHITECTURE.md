@@ -28,7 +28,7 @@ styles/               tokens.css (type, spacing, inks, timings), base, component
 src/main.js           wires everything; window.xylon (state(), reload(), log())
 src/core/             no DOM and no drawing, app.js apart
   app.js              frame loop, looks, adaptive resolution, the dissolve between two looks
-  audio.js            playback from <audio>, fades, stall recovery, sync nudge
+  audio.js            playback from <audio>, fades, stall recovery, sync nudge; every jump goes through jump()
   music.js            the music map: kicks, bands, sections, drops
   listen.js           analyser + map → levels
   spectrum.js         24 log bands, 28 Hz to 16 kHz: the "24 channels" every scene talks about

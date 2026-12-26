@@ -10,9 +10,9 @@ export function createTransport(app) {
 
   const seekToTrack = (index) => {
     const track = tracks.list[index];
-    if (track && Number.isFinite(el.duration)) el.currentTime = Math.max(0, track.start);
+    if (track) app.audio.jump(Math.max(0, track.start));
   };
-  const step = (delta) => seekToTrack(Math.max(0, Math.min(tracks.list.length - 1, tracks.indexAt(el.currentTime || 0) + delta)));
+  const step = (delta) => seekToTrack(Math.max(0, Math.min(tracks.list.length - 1, tracks.indexAt(app.audio.position()) + delta)));
 
   function syncPlay() {
     const playing = app.audio.wanted;

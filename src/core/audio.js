@@ -9,6 +9,9 @@
 // ([ / ] keys) saved per machine.
 // Pause and play ramp the volume over a few frames so the sound never clicks or catches, and a
 // watchdog reopens a stream that stalls or drops, at the moment it stopped.
+// A jump (another track, the timeline) goes through jump(): on an iPhone, in every browser, the old sound
+// would go on until the new place has loaded, while the picture is there at once. So it is stopped first.
+// Only one tab plays: when another XYLON tab starts, this one pauses.
 
 import { spectrum } from "./spectrum.js";
 import { store } from "./util.js";
@@ -18,6 +21,8 @@ export const VISUAL_LEAD = 0.03; // s: show hits slightly early to cancel displa
 const SYNC_KEY = "zenon:syncOffset";
 const FADE_OUT = 0.14; // s
 const FADE_IN = 0.2; // s
+const HUSH = 0.35; // s of the new place played unheard after a jump, where the last of the old sound could still slip out
+const JUMP_LIMIT = 6000; // ms a jump may take before the stream is opened afresh at that moment
 const STALL_LIMIT = 9000; // ms without progress, while it should be playing, before the stream is reopened
 
 // iOS keeps element volume at 1 (the hardware buttons own it): there pause and play are the system's own
@@ -61,6 +66,10 @@ export function createAudio(el, onWant = () => {}) {
   let lastReopen = 0;
   let onReopened = null;
   let reopens = 0;
+  let jumpTo = -1; // while a jump is under way, where to
+  let jumpedAt = 0;
+  let awaited = -1; // the place a jump went to, until the sound really runs on from there
+  let hushed = -1; // unheard until the playhead is past here
 
   function setGain(g) {
     gain = g;
@@ -70,8 +79,14 @@ export function createAudio(el, onWant = () => {}) {
   // mute through `muted` as well, which iOS honours even though it ignores volume
   function setLevel(value) {
     level = Math.max(0, Math.min(1, value));
-    el.muted = level === 0;
+    el.muted = level === 0 || hushed >= 0;
     setGain(gain);
+  }
+
+  function unhush() {
+    if (hushed < 0) return;
+    hushed = -1;
+    el.muted = level === 0;
   }
 
   // raised-cosine ramp of the fade; immediate when hidden (timers are slowed) or where volume is fixed
@@ -144,16 +159,17 @@ export function createAudio(el, onWant = () => {}) {
 
   // the stream dropped or stalled: load it again and carry on from the same moment
   function reopen() {
-    const at = reopenAt >= 0 ? reopenAt : el.currentTime || 0;
+    const at = reopenAt >= 0 ? reopenAt : jumpTo >= 0 ? jumpTo : el.currentTime || 0;
     log("stream-reopen", { pos: Math.round(at * 100) / 100, error: el.error && el.error.code, ready: el.readyState, network: el.networkState });
     lastReopen = performance.now();
     lastProgressAt = lastReopen;
     reopenAt = at;
+    jumpTo = awaited = -1;
     if (onReopened) el.removeEventListener("loadedmetadata", onReopened);
     onReopened = () => {
       onReopened = null;
-      log("stream-reopened", { pos: Math.round(at * 100) / 100 });
-      el.currentTime = at;
+      log("stream-reopened", { pos: Math.round(reopenAt * 100) / 100 });
+      el.currentTime = reopenAt; // (it may have been moved meanwhile)
       reopenAt = -1;
       if (want) start().catch(() => {});
     };
@@ -196,7 +212,8 @@ export function createAudio(el, onWant = () => {}) {
     // the stream opens after the page has loaded (index.html); a play before that opens it now
     if (!el.getAttribute("src") && el.dataset.src) el.src = el.dataset.src;
     want = true;
-    lastProgressAt = performance.now();
+    lastProgressAt = jumpedAt = performance.now();
+    if (tabs) tabs.postMessage({ playing: me });
     listen();
     if (reopenAt >= 0) return Promise.resolve();
     // the stream dropped while paused: reopen it, and play once it is back
@@ -213,7 +230,56 @@ export function createAudio(el, onWant = () => {}) {
     return start();
   }
 
+  // to another moment of the mix. Where the browser gives no copy of the sound (iPhone, Safari, Firefox) the old sound is stopped
+  // first and comes back at the new place. Not when out of sight: a paused page may not be let play again from there.
+  // Before the stream has opened there is nothing to move yet: the place is kept, and taken as soon as it has
+  function jump(t) {
+    log("jump", { from: Math.round((el.currentTime || 0) * 100) / 100, to: Math.round(t * 100) / 100, ready: el.readyState });
+    lastProgressAt = performance.now();
+    if (reopenAt >= 0) {
+      reopenAt = t;
+      return;
+    }
+    jumpTo = awaited = t;
+    jumpedAt = lastProgressAt;
+    if (el.readyState < 1) {
+      if (!el.getAttribute("src") && el.dataset.src) el.src = el.dataset.src;
+      return;
+    }
+    if (!canListen && want && !el.paused && !document.hidden) {
+      ownPause = true;
+      el.pause();
+      hushed = t + HUSH;
+      el.muted = true;
+    } else if (hushed >= 0) hushed = t + HUSH;
+    el.currentTime = t;
+  }
+  setInterval(() => {
+    if (hushed >= 0 && jumpTo < 0 && (el.currentTime > hushed || !want || document.hidden)) unhush();
+  }, 40);
+  el.addEventListener("loadedmetadata", () => {
+    if (jumpTo >= 0 && reopenAt < 0) el.currentTime = jumpTo;
+  });
+  el.addEventListener("seeked", () => {
+    if (jumpTo < 0 || el.seeking) return;
+    jumpTo = -1;
+    lastProgressAt = performance.now();
+    if (want && el.paused) start().catch(() => {});
+  });
+
+  // one tab at a time
+  const tabs = typeof window.BroadcastChannel === "function" ? new BroadcastChannel("xylon") : null;
+  const me = Math.random();
+  if (tabs)
+    tabs.onmessage = (event) => {
+      if (!event.data || event.data.playing === me || !want) return;
+      log("other-tab-plays");
+      pause();
+      onWant();
+    };
+
   function pause() {
+    awaited = -1;
     log("pause-request", { pos: Math.round((el.currentTime || 0) * 100) / 100 });
     want = false;
     if (el.paused) return;
@@ -255,6 +321,7 @@ export function createAudio(el, onWant = () => {}) {
     if (t === lastTime) return;
     lastTime = t;
     lastProgressAt = performance.now();
+    if (awaited >= 0 && !el.seeking && Math.abs(t - awaited) > 0.1) awaited = -1;
   });
   el.addEventListener("error", () => {
     log("stream-error", { code: el.error && el.error.code, message: el.error && el.error.message, src: (el.currentSrc || "").slice(0, 80), want });
@@ -277,6 +344,10 @@ export function createAudio(el, onWant = () => {}) {
     if (!want || el.ended) return;
     const now = performance.now();
     const since = now - lastReopen;
+    if ((jumpTo >= 0 && now - jumpedAt > JUMP_LIMIT) || (awaited >= 0 && now - jumpedAt > STALL_LIMIT)) {
+      reopen();
+      return;
+    }
     if (el.error ? since > 4000 : since > STALL_LIMIT && now - lastProgressAt > STALL_LIMIT && el.readyState < 3) reopen();
   }, 1000);
   document.addEventListener("visibilitychange", () => {
@@ -303,13 +374,14 @@ export function createAudio(el, onWant = () => {}) {
     },
     // playhead, held steady while a dropped stream is reopened
     position() {
-      return reopenAt >= 0 ? reopenAt : el.currentTime || 0;
+      return reopenAt >= 0 ? reopenAt : jumpTo >= 0 ? jumpTo : el.currentTime || 0;
     },
     audibleTime() {
       return this.position() + VISUAL_LEAD + syncMs / 1000;
     },
     play,
     pause,
+    jump,
     toggle() {
       return want ? (pause(), Promise.resolve()) : play();
     },

@@ -90,7 +90,7 @@ try {
     app.intro = 0;
     bodyState("live", true);
     const apply = () => {
-      audioEl.currentTime = resume.t;
+      if (app.audio.position() < 0.5) audioEl.currentTime = resume.t; // (unless a track was picked meanwhile)
       log("resume", { pos: Math.round(resume.t), playing: resume.playing });
       if (resume.playing) app.play().catch(() => {});
     };

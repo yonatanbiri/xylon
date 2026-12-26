@@ -48,7 +48,7 @@ export function createTimeline(app) {
     showTime((Number(seek.value) / 1000) * duration());
   });
   seek.addEventListener("change", () => {
-    if (duration()) el.currentTime = (Number(seek.value) / 1000) * duration();
+    if (duration()) app.audio.jump((Number(seek.value) / 1000) * duration());
     seeking = false;
   });
   el.addEventListener("loadedmetadata", syncDuration);
