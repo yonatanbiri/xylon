@@ -7,6 +7,7 @@
 // its band with an edge as wide as the pixel (so the edges stay clean at full resolution), and the heart's
 // glow is the closed-form integral of a gaussian along the ray between the hits.
 export default {
+  still: 1,
   name: "Cyclone",
   scale: 2,
   fs: /* glsl */ `

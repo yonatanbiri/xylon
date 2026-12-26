@@ -1,0 +1,3 @@
+The figure in meditation (monk.bin, made by analysis/monk-bake.mjs)
+
+Body: MakeHuman base mesh, skeleton and shape targets, www.makehumancommunity.org, CC0. Changed here: shaped, seated, smoothed.

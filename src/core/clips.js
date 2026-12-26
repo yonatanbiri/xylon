@@ -26,10 +26,10 @@ const CLIPS = [
   { artist: "Virtuart", title: "Tetragrammaton", look: "sleeves", name: "corridor", length: 232 },
   { artist: "Zig Zag", title: "Juno Transportation", look: "sleeves", name: "gilded", length: 241 },
   { artist: "Underhead", title: "Whirlrain of Fire", look: "sleeves", name: "firewhirl", length: 245 },
-  { artist: "X-Cabs", title: "Infectious (Remix)", look: "sleeves", name: "bubbles", length: 112 },
+  { artist: "X-Cabs", title: "Infectious (Remix)", look: "sleeves", name: "pearls", length: 112 },
   { artist: "Ohm Mind", title: "Ultimate State Of Consciousness", look: "fold-v2", name: "track", length: 296 },
   { artist: "Phushmataha", title: "Diu", look: "prism-v2", name: "track", length: 213 },
-  { artist: "Space Tribe", title: "Tantra Mantra", look: "sleeves", name: "totem", length: 208 },
+  { artist: "Space Tribe", title: "Tantra Mantra", look: "sleeves", name: "tantra", length: 208 },
   { artist: "Holymen", title: "Desert Storm", look: "holy-men", name: "storm", length: 266 },
   { artist: "Ohm Mind", title: "Doors of Imagination", look: "fold-v2", name: "track", length: 157 },
   { artist: "Bamboo Forest", title: "Sadhu", look: "sleeves", name: "bamboo", length: 241 },
@@ -43,7 +43,7 @@ const CLIPS = [
   { artist: "Charm", title: "Spiritual Chaos", look: "portal-v2", name: "track", length: 269 },
   { artist: "Slinky Wizard", title: "Wizard", look: "sleeves", name: "membrane", length: 187 },
   { artist: "Future Prophecy", title: "Vertigo", look: "canopy-v2", name: "vertigo", length: 295 },
-  { artist: "Man With No Name", title: "Seratonin Sunrise (MVO Mix)", look: "sleeves", name: "paper", length: 278 },
+  { artist: "Man With No Name", title: "Seratonin Sunrise (MVO Mix)", look: "sleeves", name: "outline", length: 278 },
   { artist: "Xervana", title: "Specimen", look: "sleeves", name: "specimen", length: 316 },
 ];
 

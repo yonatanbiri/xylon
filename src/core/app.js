@@ -2,8 +2,9 @@
 // Each frame: levels (map at the audible time + live texture) -> rest (0 playing, 1 paused/silent)
 // -> look.frame -> track change -> "tick" for the UI. Looks swap with setLook(id).
 // Render scale: full device resolution (up to 2x) unless the device can't keep up. While playing,
-// frames slower than ~40 fps step the canvas resolution down until they aren't; a step that doesn't
-// help (a 30 fps cap, a busy processor) is undone and the scale stays put. A new look starts sharp.
+// frames slower than ~50 fps step the canvas resolution down until they aren't; a step that doesn't
+// help (a 30 fps cap, a busy processor) is undone and the scale stays put. A new look starts sharp, and so does
+// each track (they differ in weight), unless it was already found to need less.
 
 import { createAudio } from "./audio.js";
 import { createMusic } from "./music.js";
@@ -15,7 +16,7 @@ import { clamp, clamp01 } from "./util.js";
 import { log, describeError } from "./log.js";
 
 const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
-const SLOW_FRAME = 25; // ms: median frame time that counts as falling behind
+const SLOW_FRAME = 20; // ms: median frame time that counts as falling behind
 const JUDGE_FRAMES = 90;
 import { frameTime } from "../gfx/gpu-guard.js";
 import { LOOKS, lookById } from "../looks/index.js";
@@ -40,7 +41,7 @@ export function createApp({ stage, audioEl }) {
     music: createMusic(),
     tracks: createTracks(),
     settings: createSettings(),
-    view: { width: 1, height: 1, dpr: 1, pxW: 1, pxH: 1 },
+    view: { width: 1, height: 1, dpr: 1, pxW: 1, pxH: 1, quality: 1 }, // quality: the step the resolution is at, for looks that choose their own
     frameDt: 1,
     rest: audioEl.paused ? 1 : 0,
     intro: 1, // 1 until the first play: the looks hear a slow heartbeat instead of the mix
@@ -64,19 +65,46 @@ export function createApp({ stage, audioEl }) {
 
   // floor: the lowest level the session has been pushed to by the GPU guard (lost contexts, stalls); a new
   // look starts there instead of at full resolution
-  const perf = { level: 0, floor: 0, locked: false, pending: false, before: 0, frames: [] };
+  const perf = { level: 0, floor: 0, locked: false, pending: false, before: 0, from: 0, frames: [], known: new Map(), key: "" };
+  const judged = () => { // what this look and track turned out to need: taken up again when they come back
+    const key = `${app.look && app.look.id}/${app.tracks ? app.tracks.current : -1}`;
+    if (key === perf.key) return false;
+    if (perf.key && !perf.pending) perf.known.set(perf.key, { level: perf.level, locked: perf.locked });
+    const was = perf.known.get(key);
+    Object.assign(perf, { key, level: Math.max(perf.floor, was ? was.level : 0), locked: !!was && was.locked, pending: false });
+    perf.frames.length = 0;
+    return true;
+  };
   let lookStart = 0;
   const baseDpr = () => Math.min(window.devicePixelRatio || 1, 2);
+
+  // one look gives way to another while the mix plays: the last picture of the first stays on top and melts into the second, so
+  // nothing cuts or flashes. (It can only be copied right after it was drawn, which is when a new track is noticed.)
+  let drawn = false;
+  function dissolve() {
+    if (!drawn || audioEl.paused || document.hidden) return;
+    const from = [...document.querySelectorAll("canvas.stage")].filter((c) => !c.hidden && c.width > 1).pop();
+    if (!from) return;
+    const over = document.createElement("canvas");
+    over.width = from.width; over.height = from.height;
+    over.className = "stage stage-gl";
+    over.setAttribute("aria-hidden", "true");
+    over.style.pointerEvents = "none";
+    try { over.getContext("2d").drawImage(from, 0, 0); } catch (error) { return; }
+    [...document.querySelectorAll("canvas.stage")].pop().insertAdjacentElement("afterend", over);
+    const gone = () => over.remove();
+    if (over.animate) over.animate([{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 1700, easing: "ease-in-out" }).finished.then(gone, gone);
+    else gone();
+  }
 
   app.setLook = (id) => {
     const look = lookById(id) || LOOKS[0];
     if (app.look === look) return;
     app.switching = !!app.engine; // a switch, not the page's first look (that one rises out of the loader)
-    if (app.engine) app.engine.dispose();
-    Object.assign(perf, { level: perf.floor, locked: false, pending: false });
+    if (app.engine) { dissolve(); app.engine.dispose(); }
     lookStart = performance.now();
-    perf.frames.length = 0;
     app.look = look;
+    judged();
     app.applySettings();
     log("look", { id: look.id });
     app.engine = look.create(app);
@@ -115,7 +143,7 @@ export function createApp({ stage, audioEl }) {
     const dpr = Math.max(1, baseDpr() * SCALES[perf.level]);
     const changed = width !== v.width || height !== v.height || dpr !== v.dpr;
     if (!changed && !force) return;
-    Object.assign(v, { width, height, dpr, pxW: Math.floor(width * dpr), pxH: Math.floor(height * dpr) });
+    Object.assign(v, { width, height, dpr, pxW: Math.floor(width * dpr), pxH: Math.floor(height * dpr), quality: dpr / baseDpr() });
     if (stage.width !== v.pxW || stage.height !== v.pxH) {
       stage.width = v.pxW;
       stage.height = v.pxH;
@@ -151,6 +179,7 @@ export function createApp({ stage, audioEl }) {
 
   const onTrack = (index, first) => {
     log("track", { index, number: app.tracks.list[index] && app.tracks.list[index].number, pos: Math.round(app.audio.position()) });
+    if (judged()) resize();
     app.engine.track(index, first);
     app.emit("track", index, first);
   };
@@ -183,8 +212,15 @@ export function createApp({ stage, audioEl }) {
       const kept = median <= perf.before * 0.9;
       log("render-scale", { level: perf.level, scale: SCALES[perf.level], before: Math.round(perf.before), after: Math.round(median), kept });
       if (!kept) {
-        perf.level -= 1;
-        perf.locked = true;
+        // frames are shown on the screen's own beat, so a step can help and not show yet: one more before giving up
+        const more = perf.level + 1;
+        if (perf.level === perf.from + 1 && more < SCALES.length && baseDpr() * SCALES[more] >= 1) {
+          perf.level = more;
+          perf.pending = true;
+        } else {
+          perf.level = perf.from;
+          perf.locked = true;
+        }
         resize(true);
       }
       return;
@@ -197,6 +233,7 @@ export function createApp({ stage, audioEl }) {
       return;
     }
     perf.before = median;
+    perf.from = perf.level;
     perf.level = next;
     perf.pending = true;
     resize(true);
@@ -244,7 +281,9 @@ export function createApp({ stage, audioEl }) {
     } catch (error) {
       crashed("look", error, now);
     }
+    drawn = true;
     app.tracks.update(app.audio.position(), onTrack);
+    drawn = false;
     app.emit("tick", levels);
   }
 

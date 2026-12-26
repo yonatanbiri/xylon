@@ -291,11 +291,11 @@ export function makeDancer(THREE, meta, geos, skin) {
   // the feet (ankles first, then toes) with their height above the floor at rest, for grounding
   root.updateMatrixWorld(true);
   const at = new THREE.Vector3();
-  const feet = ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase"].map((name) => {
-    const bone = bones[meta.bones.indexOf(name)];
-    return { bone, rest: bone.getWorldPosition(at).y, x: 0, z: 0, h: 0 };
+  const feet = [["LeftFoot"], ["RightFoot"], ["LeftToeBase"], ["RightToeBase"], ["LeftLeg", 0.07], ["RightLeg", 0.07], ["LeftHand", 0.05], ["RightHand", 0.05], ["Hips", 0.13]].map(([name, r]) => {
+    const bone = bones[meta.bones.indexOf(name)]; // a knee, a hand or the seat can come down too: how thick it is there
+    return { bone, rest: r ?? bone.getWorldPosition(at).y, x: 0, z: 0, h: 0 };
   });
-  return { root, arm, bones, animated, hips: animated[0], feet, skin };
+  return { root, arm, bones, animated, hips: animated[0], stand: animated[0].position.y, feet, skin };
 }
 
 // ---------- sky ----------
@@ -921,10 +921,10 @@ transformed.y += uBend * (transformed.x * transformed.x) * 0.22 + sin(uSwim - s 
 // where things stand (metres; the camera looks down -z)
 export const STAGE = {
   dancers: [
-    { x: -1.3, z: 1.25 }, // ice, big in the left foreground
-    { x: -0.35, z: -1.4 }, // yellow, further back
-    { x: 0.85, z: 0.7 }, // mosaic, big in the right foreground
-    { x: 2.25, z: -1.6 }, // magenta, in front of the right speaker
+    { x: -1.85, z: 1.2 }, // ice, big in the left foreground
+    { x: -0.95, z: -1.6 }, // yellow, further back
+    { x: 0.95, z: 0.7 }, // mosaic, big in the right foreground
+    { x: 2.55, z: -1.5 }, // magenta, in front of the right speaker
   ],
   speakers: [
     { x: -3.7, z: -5.8, yaw: 0.32, scale: 1.0, layout: "left" },

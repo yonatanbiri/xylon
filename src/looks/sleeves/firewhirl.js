@@ -110,13 +110,21 @@ const FIGURES = [
   },
 ];
 
+// the way there, in the last half minute of the track before (s: seconds from this one's start). Black; the brightest stars
+// come out, then the rest; a spark of fire a long way off; the eye goes toward it, slower and slower, and stands before it
+// while it still burns low. With the track it rises. far: how many times farther off than at the end
+const ss = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+const arrive = (s) => ({ night: ss(-31, -19, s), spark: ss(-27, -20, s), far: 1 + 26 * (1 - Math.max(0, Math.min(1, (s + 26) / 25.5))) ** 2.6, full: ss(-1.2, 3.0, s) });
+
 const CELL = 16, GX = 48, GY = 18; // the sky's squares: how many to a unit, across, up
 
 export default {
   name: "Burning Bush",
   scale: 1.3,
+  lead: 32, // it begins before its own track, in the dark: see arrive()
   still: 1, // the view itself is set in the shader: all of the fire, with room round it
   uniforms: {
+    uFar: 1, uNight: 1, uSpark: 1, uFull: 1,
     uHigh: 1, uFlow: 3, uEye: 1, uGust: 0, uRoar: 0,
     uCh: () => new Float32Array(26),
     uBurst: (THREE) => new THREE.Vector4(),
@@ -130,6 +138,7 @@ export default {
     uEmB: (THREE) => Array.from({ length: EMBERS }, () => new THREE.Vector4()),
   },
   frame(own, U, L, sec, state, renderer) {
+    const way = arrive(U.uProg.value * 245); own.uNight.value = way.night; own.uSpark.value = way.spark; own.uFar.value = way.far; own.uFull.value = way.full;
     if (!own.uBush.value) { // the first time: the bush is grown, and the sky fetched
       const b = growBush(lib, renderer); own.uWood.value = b.wood; own.uBark.value = b.bark; own.uBush.value = plumes(lib, b.limbs);
       const none = new lib.DataTexture(new Float32Array(4), 1, 1, lib.RGBAFormat, lib.FloatType); none.needsUpdate = true; own.uStars.value = none;
@@ -141,9 +150,9 @@ export default {
     }
     if (own.uSkyOn.value > 0) own.uSkyOn.value = Math.min(1, own.uSkyOn.value + sec * 0.7);
     // how high it burns, eased over seconds, and the fire's own clock, so its pace never lurches
-    const goal = (0.9 + 0.3 * U.uHeat.value + 0.12 * U.uBuild.value + 0.12 * U.uDrop.value) * (1 - 0.22 * U.uCalm.value) * (0.72 + 0.28 * U.uLive.value);
-    state.goal = (state.goal ?? goal) + (goal - (state.goal ?? goal)) * Math.min(1, sec / 1.5);
-    state.high = (state.high ?? goal) + (state.goal - (state.high ?? goal)) * Math.min(1, sec / 2);
+    const goal = (0.9 + 0.3 * U.uHeat.value + 0.12 * U.uBuild.value + 0.12 * U.uDrop.value) * (1 - 0.22 * U.uCalm.value) * (0.72 + 0.28 * U.uLive.value) * (0.42 + 0.58 * way.full);
+    state.goal = (state.goal ?? goal) + (goal - (state.goal ?? goal)) * Math.min(1, sec / (way.full < 1 ? 0.5 : 1.5));
+    state.high = (state.high ?? goal) + (state.goal - (state.high ?? goal)) * Math.min(1, sec / (way.full < 1 ? 0.5 : 2));
     own.uHigh.value = state.high;
     // each kick: a swell that climbs the figure (four at a time), and the fire drawn faster for a moment
     const w = own.uWave.value, live = U.uLive.value, motion = U.uMotion.value;
@@ -178,7 +187,7 @@ export default {
     }
 // the fire itself: run on by this frame's time, never by more than it can follow at once
     if (!state.fire) state.fire = createFire(lib, own);
-    const pace = sec * (0.55 + live * (0.12 + 0.15 * U.uHeat.value + 1.05 * own.uGust.value)) * motion, puff = own.uGust.value, stand = (0.35 + 0.65 * live) * (0.72 + 0.32 * state.high) * (1 + 0.12 * U.uDrop.value);
+    const pace = sec * (0.55 + live * (0.12 + 0.15 * U.uHeat.value + 1.05 * own.uGust.value)) * motion, puff = own.uGust.value, stand = (0.35 + 0.65 * live) * (0.72 + 0.32 * state.high) * (1 + 0.12 * U.uDrop.value) * (0.5 + 0.5 * way.full);
     let left = state.lit ? Math.min(pace, 0.05) : 1.2; // the first time it is already burning
     state.lit = true;
     while (left > 1e-5) { const d = Math.min(left, 0.024); state.fire.step(renderer, d, puff, stand, 0.8 + 0.4 * own.uRoar.value); left -= d; }
@@ -186,10 +195,11 @@ export default {
     // the eye opens in the dark slowly, and closes sooner
     const eye = own.uEye.value || 1, want = 0.25 + 0.85 * Math.max(0, state.high - 0.55) / 0.6;
     own.uEye.value = eye + (want - eye) * Math.min(1, sec / (want < eye ? 9 : 4));
-    throwEmbers(own, U, sec, state, kick ? 1.5 + 3 * U.uHeat.value : 0);
+    throwEmbers(own, U, sec, state, kick ? (1.5 + 3 * U.uHeat.value) * way.full : 0);
   },
   fs: /* glsl */ `
 uniform sampler2D uBush, uSand, uWood, uBark, uStars; uniform float uSkyOn;
+uniform float uFar, uNight, uSpark, uFull; // the way there (arrive): how much farther off it is, how far the night has come up, the first of the fire, all of it
 uniform float uHigh, uFlow, uEye; // how high it burns; the fire's clock; how far the firelight has closed the eye
 uniform vec4 uEmA[${EMBERS}], uEmB[${EMBERS}];
 uniform float uGust, uRoar; // the kick's draught; the bass
@@ -272,25 +282,27 @@ vec3 scene(vec2 p) {
   p /= uZoom;
   float far_back = uRes.y > uRes.x ? 1.85 : 1.27; // the whole fire: a narrow screen stands farther back, so its wings are in too
   p = p * far_back + vec2(0.0, 0.205);
-  float tm = uTime, H = uHigh;
+  float tm = uTime, H = uHigh * uSpark; vec2 sky_ = p; // the sky stays where it is; whatever stands on the ground is smaller the farther off, about the horizon
+  float px0 = far_back / min(uRes.x, uRes.y) / uZoom; p = vec2(0.0, HZ) + (p - vec2(0.0, HZ)) * uFar;
   // a fire this wide breathes about once a second, and shivers a little faster: gentle, never a flash
   float flick = 0.93 + 0.075 * (noise2(vec2(uFlow * 2.2, 1.0)) - 0.5) * 2.0 + 0.035 * (noise2(vec2(uFlow * 6.0, 4.0)) - 0.5) * 2.0;
-  float px = far_back / min(uRes.x, uRes.y) / uZoom;
+  float px = px0 * uFar;
   vec2 heart = BASE + vec2(0.0, 0.13);
   float fd = length((p - heart) * vec2(1.0, 0.85));
 
   // the night: deep blue overhead, paler and greyer toward the ground where one looks through more air
-  float up = max(p.y - HZ, 0.0), air = exp(-up * 5.5);
+  float up = max(sky_.y - HZ, 0.0), air = exp(-up * 5.5);
   vec3 col = mix(vec3(0.0085, 0.0115, 0.0250), vec3(0.0400, 0.0410, 0.0530), air * air * 0.75 + 0.25 * air);
-  col *= 0.9 + 0.2 * noise2(p * vec2(1.6, 3.0) + 7.0);
-  if (p.y > HZ) {
+  col *= 0.9 + 0.2 * noise2(sky_ * vec2(1.6, 3.0) + 7.0);
+  col *= uNight * uNight;
+  if (sky_.y > HZ) {
     // what the fire's glare hides, from here: nearly all close to it, only the faint ones far off
-    float blind = uEye * (0.030 + 1.15 * exp(-fd * 5.2) + 0.16 * exp(-fd * 1.9)) * flick + 0.25 * air * air;
+    float blind = uEye * (0.030 + 1.15 * exp(-fd * 5.2) + 0.16 * exp(-fd * 1.9)) * flick + 0.25 * air * air + 1.6 * (1.0 - uNight) * (1.0 - uNight);
     float low = air, dim = 1.0 - 0.85 * air * air;
-    col += starSky(p, px, blind, low) * dim * uSkyOn;
+    col += starSky(sky_, px0, blind, low) * dim * uSkyOn * sat(uNight * 3.0);
     // and the winter Milky Way through Orion's shoulder, barely there: grains of it, dark lanes in it
-    vec2 w = p - vec2(0.02, 0.36); float way = dot(w, vec2(0.93, -0.36)), dust = fbm2(p * vec2(4.0, 3.0) + 3.0), lane = fbm2(p * 9.0 + 11.0);
-    col += vec3(0.017, 0.0185, 0.024) * exp(-way * way * 16.0) * (0.35 + 0.9 * dust) * smoothstep(0.72, 0.40, lane * 0.6 + 0.4 * dust) * smoothstep(1.05, 0.35, uEye) * smoothstep(0.35, 0.95, fd) * (1.0 - air);
+    vec2 w = sky_ - vec2(0.02, 0.36); float way = dot(w, vec2(0.93, -0.36)), dust = fbm2(sky_ * vec2(4.0, 3.0) + 3.0), lane = fbm2(sky_ * 9.0 + 11.0);
+    col += vec3(0.017, 0.0185, 0.024) * exp(-way * way * 16.0) * (0.35 + 0.9 * dust) * smoothstep(0.72, 0.40, lane * 0.6 + 0.4 * dust) * smoothstep(1.05, 0.35, uEye) * smoothstep(0.35, 0.95, fd) * (1.0 - air) * uNight;
   }
   // clean desert air scatters little: only a close warm breath round the flames, and the eye's own veil
   float aura = (0.3 * exp(-fd * 12.0) + 0.04 * exp(-fd * 4.2)) * H * flick;
@@ -299,18 +311,18 @@ vec3 scene(vec2 p) {
 
   // the desert's edge: long low dunes, one behind another, darker than the sky; the nearest just touched by the fire
   float edge = HZ - 0.004;
-  if (p.y < HZ + 0.06) {
-    float d1 = HZ + 0.004 + 0.034 * pow(dune(p.x * 1.1, 3.0), 1.8), d2 = HZ - 0.002 + 0.019 * pow(dune(p.x * 1.7 + 4.0, 8.0), 1.6);
-    vec3 far_ = vec3(0.0118, 0.0118, 0.0155), mid = vec3(0.0092, 0.0088, 0.0108) + warm * 0.010 * H * flick * exp(-abs(p.x) * 1.6) * smoothstep(edge - 0.01, d2, p.y);
-    col = mix(col, far_ + warm * aura * 0.5, sat((d1 - p.y) / (px * 1.6) + 0.5));
-    col = mix(col, mid + warm * aura * 0.5, sat((d2 - p.y) / (px * 1.4) + 0.5));
+  if (sky_.y < HZ + 0.06) {
+    float d1 = HZ + 0.004 + 0.034 * pow(dune(sky_.x * 1.1, 3.0), 1.8), d2 = HZ - 0.002 + 0.019 * pow(dune(sky_.x * 1.7 + 4.0, 8.0), 1.6);
+    vec3 far_ = vec3(0.0118, 0.0118, 0.0155) * uNight, mid = vec3(0.0092, 0.0088, 0.0108) * uNight + warm * 0.010 * H * flick * exp(-abs(sky_.x) * 1.6) * smoothstep(edge - 0.01, d2, sky_.y);
+    col = mix(col, far_ + warm * aura * 0.5, sat((d1 - sky_.y) / (px0 * 1.6) + 0.5));
+    col = mix(col, mid + warm * aura * 0.5, sat((d2 - sky_.y) / (px0 * 1.4) + 0.5));
   }
   vec3 near = col;
 
   // the sand
-  if (p.y < edge) {
-    float z = EYE / (HZ - p.y), zb = EYE / (HZ - BASE.y);
-    vec2 g = vec2(p.x * z, z);
+  if (sky_.y < edge) {
+    float z = EYE / (HZ - sky_.y), zb = EYE / (HZ - BASE.y);
+    vec2 g = vec2(sky_.x * z, z - (uFar - 1.0) * zb);
     vec4 sd = mix(texture2D(uSand, g * 3.1 / ${TILE.toFixed(2)}), texture2D(uSand, rot(0.7) * g * 1.3 / ${TILE.toFixed(2)}), 0.4); // fine grains among coarser
     // the ground's own slow swells, old footprints of the wind, seen by how they catch the low light
     float e = 0.03; vec2 gs = g * vec2(3.2, 4.6);
@@ -330,13 +342,13 @@ vec3 scene(vec2 p) {
     float rays = noise2(away * 5.0 + vec2(0.3 * sin(uFlow * 1.3), 0.3 * uFlow)) * 0.6 + noise2(away * 12.0 + vec2(9.0 - 0.3 * uFlow, 0.3 * sin(uFlow * 1.7))) * 0.4;
     rays = mix(1.0, 0.84 + 0.26 * smoothstep(0.2, 0.75, rays), smoothstep(0.03, 0.25, far) * smoothstep(1.6, 0.5, far));
     vec3 lit = vec3(1.0, 0.57, 0.27) * nl * rays * H * flick * (0.40 + 0.15 * uRoar + 0.14 * uGust) / (0.085 + d2f * 1.1);
-    vec3 night = vec3(0.034, 0.038, 0.058) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.4)))));
+    vec3 night = vec3(0.034, 0.038, 0.058) * (0.45 + 0.55 * max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.4))))) * uNight;
     vec3 earth = tone * (lit + night);
     float foot = length(vec2(g.x * 0.8, (g.y - zb) * 1.2));
     earth *= 1.0 - 0.5 * exp(-foot * foot * 160.0); // it stands in the sand
     float bit = hash21(floor(g * 85.0));
     earth += vec3(1.0, 0.27, 0.05) * step(0.95, bit) * exp(-foot * 11.0) * (0.4 + 0.6 * noise2(vec2(uFlow * 0.9, bit * 90.0))) * 0.6; // fallen embers
-    col = mix(earth, near, smoothstep(edge - 0.02, edge, p.y));
+    col = mix(earth, near, smoothstep(edge - 0.02, edge, sky_.y));
     col += warm * aura * 0.18;
   }
 
@@ -384,10 +396,10 @@ vec3 scene(vec2 p) {
   flame += vec3(0.06, 0.2, 0.85) * root * 0.34;
   col = mix(col, vec3(0.0), sat(fire * 1.1) * 0.6 * (1.0 - b0.r)); // the flame hides what stands behind it
   float veil = wd.a * mix(0.62, 0.93, smoothstep(0.3, 0.7, ahead_)); // flames pass in front of the farther branches, thin over the near ones
-  col += flame * (1.0 - veil);
+  flame *= uSpark; col += flame * (1.0 - veil);
 
   // the figures above the branches: seen through where they are thin, hiding the sky where they are thick
-  float mass, hot = figure(p, mass);
+  float mass, hot = figure(p, mass); { vec2 q_ = (p - BASE) * vec2(0.62, 1.0); float low_ = mix(smoothstep(0.17, 0.03, length(q_)), smoothstep(mix(0.17, 2.4, uFull), mix(0.03, 1.4, uFull), length(q_)), step(0.001, uFull)) * mix(0.55, 1.0, uFull) * uSpark; hot *= low_; mass *= low_; } // until the track starts it only licks round the branches
   col = mix(col, vec3(0.0), sat(mass * 0.55) * (1.0 - b0.r));
   col += sheetInk(hot * 1.12) * (1.0 - veil);
 

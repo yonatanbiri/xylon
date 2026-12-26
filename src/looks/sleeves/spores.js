@@ -3,6 +3,7 @@
 // the dark. The gills breathe with the kick, the bass sways the grove, the hats lift the spores, the pads
 // turn the colours, a drop sets every cap aglow.
 export default {
+  still: 1,
   name: "Spores",
   scale: 0.8,
   fs: /* glsl */ `

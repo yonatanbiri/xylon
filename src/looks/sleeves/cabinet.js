@@ -3,6 +3,7 @@
 // resting in a bed of dark cloth. The lamp drifts across the tray a little every bar, the kick sets the
 // glass glinting, the bass warms the light, the pads draw colour from the marbles.
 export default {
+  still: 1,
   name: "Cabinet",
   scale: 0.7,
   fs: /* glsl */ `

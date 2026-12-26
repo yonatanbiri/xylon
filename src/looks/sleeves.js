@@ -14,25 +14,29 @@
 import { threeStage, createBeat, freeScene } from "../gfx/three-stage.js";
 import { driveLook } from "../core/drive.js";
 import { SECTION } from "../core/util.js";
+import { ride } from "./sleeves/climb.js";
 
 // which scene each track opens (by track number); tracks with a world elsewhere (Holy Men, Zen, Ember) and
 // the intro have none, and show the next track's scene if Sleeves is picked by hand
 export const SLEEVES = {
   2: "liquid", 3: "spores", 4: "cave", 5: "cave", 6: "temple", 7: "chakra", 8: "corridor", 9: "gilded",
-  10: "firewhirl", 11: "bubbles", 12: "fronds", 13: "blossom", 14: "totem", 16: "fronds", 17: "bamboo",
+  10: "firewhirl", 11: "pearls", 12: "fronds", 13: "blossom", 14: "tantra", 16: "fronds", 17: "bamboo",
   20: "cyclone", 21: "shaft", 22: "playa", 23: "cabinet", 24: "chrome", 25: "torii", 26: "membrane",
-  27: "vertigo", 28: "paper", 29: "specimen",
+  27: "vertigo", 28: "outline", 29: "specimen",
 };
 const LOADERS = {
   liquid: () => import("./sleeves/liquid.js"), spores: () => import("./sleeves/spores.js"), cave: () => import("./sleeves/cave.js"),
   smoke: () => import("./sleeves/smoke.js"), temple: () => import("./sleeves/temple.js"), chakra: () => import("./sleeves/chakra.js"),
   corridor: () => import("./sleeves/corridor.js"), gilded: () => import("./sleeves/gilded.js"), firewhirl: () => import("./sleeves/firewhirl.js"),
-  bubbles: () => import("./sleeves/bubbles.js"), fronds: () => import("./sleeves/fronds.js"), blossom: () => import("./sleeves/blossom.js"),
-  totem: () => import("./sleeves/totem.js"), bamboo: () => import("./sleeves/bamboo.js"), cyclone: () => import("./sleeves/cyclone.js"),
+  pearls: () => import("./sleeves/pearls.js"), fronds: () => import("./sleeves/fronds.js"), blossom: () => import("./sleeves/blossom.js"),
+  tantra: () => import("./sleeves/tantra.js"), bamboo: () => import("./sleeves/bamboo.js"), cyclone: () => import("./sleeves/cyclone.js"),
   shaft: () => import("./sleeves/shaft.js"), playa: () => import("./sleeves/playa.js"), cabinet: () => import("./sleeves/cabinet.js"),
   chrome: () => import("./sleeves/chrome.js"), torii: () => import("./sleeves/torii.js"), membrane: () => import("./sleeves/membrane.js"),
-  vertigo: () => import("./sleeves/vertigo.js"), paper: () => import("./sleeves/paper.js"), specimen: () => import("./sleeves/specimen.js"),
+  vertigo: () => import("./sleeves/vertigo.js"), outline: () => import("./sleeves/outline.js"), specimen: () => import("./sleeves/specimen.js"),
 };
+// a hall that ends in an open mouth: the next track's scene is seen through it (where the hall's alpha is not 1) until
+// the eye has gone out (its state.through), and then it is simply there: no fade
+const MOUTHS = { corridor: "gilded", chakra: "corridor" };
 export const SCENE_IDS = Object.keys(LOADERS);
 
 // the shared head of every scene's shader: the music, the view, noise, and small tools
@@ -80,7 +84,7 @@ void main() {
 
 const COMPOSE_FS = /* glsl */ `
 uniform sampler2D uA, uB;
-uniform float uMix, uGlow, uColor, uFade;
+uniform float uMix, uGlow, uColor, uFade, uGate;
 varying vec2 vUv;
 // a scene drawn below the screen's resolution is laid in with a Catmull-Rom (sharp bicubic) upscale in five
 // taps, not a soft linear one; at full resolution it lands on the texel centres and is exact
@@ -104,11 +108,14 @@ vec3 sharp(sampler2D tex, vec2 uv) {
 }
 void main() {
   vec3 a = sharp(uA, vUv);
-  vec3 b = uMix < 0.999 ? sharp(uB, vUv) : a;
-  vec3 c = mix(b, a, uMix) * uGlow;
+  vec3 b = uMix < 0.999 || uGate > 0.5 ? sharp(uB, vUv) : a;
+  vec3 c = mix(b, a, uGate > 0.5 ? texture2D(uA, vUv).a : uMix) * uGlow;
   c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uColor);
   gl_FragColor = vec4(max(c, 0.0) * uFade, 1.0);
 }`;
+
+let white = false;
+const paper = (on) => { if (on !== white) document.body.classList.toggle("on-white", (white = on)); };
 
 export function createSleeves(app) {
   let alive = true;
@@ -128,6 +135,7 @@ export function createSleeves(app) {
   let dropS = 0;
   let punch = 0;
   let wanted = null;
+  let guest = null; // the scene seen through a mouth
   let early = 0; // a scene that opens before its own track (lead: seconds): how far the track still playing is
   const sm = { bass: 0, pad: 0, lead: 0, hats: 0, calm: 0, build: 0 };
   const ease = (k, v, up, down, sec) => (sm[k] += (v - sm[k]) * Math.min(1, sec * (v > sm[k] ? up : down)));
@@ -192,7 +200,7 @@ export function createSleeves(app) {
     const opts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, generateMipmaps: false };
     const rtA = new THREE.WebGLRenderTarget(4, 4, opts);
     const rtB = new THREE.WebGLRenderTarget(4, 4, opts);
-    const CU = { uA: { value: rtA.texture }, uB: { value: rtB.texture }, uMix: { value: 1 }, uGlow: { value: 1 }, uColor: { value: 1 }, uFade: { value: 0 } };
+    const CU = { uA: { value: rtA.texture }, uB: { value: rtB.texture }, uMix: { value: 1 }, uGlow: { value: 1 }, uColor: { value: 1 }, uFade: { value: 0 }, uGate: { value: 0 } };
     const compose = new THREE.Scene();
     const cq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: COMPOSE_FS, uniforms: CU, depthTest: false, depthWrite: false, toneMapped: false }));
     cq.frustumCulled = false;
@@ -213,7 +221,7 @@ export function createSleeves(app) {
   // retina screen), laid in with the sharp upscale in COMPOSE_FS
   function sizeFor(entry, rt) {
     const v = app.view;
-    const k = Math.min(1, (entry.mod.scale || 1.25) / Math.max(1, v.dpr)) * v.dpr;
+    const k = Math.min(v.dpr / v.quality, entry.mod.scale || 1.25) * v.quality; // its own resolution, and a step less whenever the app takes one
     const w = Math.max(2, Math.round(v.width * k));
     const h = Math.max(2, Math.round(v.height * k));
     const samples = entry.mod.samples || 0; // smooth edges for a scene built of meshes
@@ -222,8 +230,10 @@ export function createSleeves(app) {
     return rt;
   }
 
-  function draw(entry, rt, L, sec) {
+  function draw(entry, rt, L, sec, box) {
     sizeFor(entry, rt);
+    rt.scissorTest = !!box; // only the part of it that will be seen
+    if (box) { const x = Math.max(0, Math.floor(box[0] * rt.width) - 4), y = Math.max(0, Math.floor(box[1] * rt.height) - 4); rt.scissor.set(x, y, Math.max(1, Math.min(rt.width, Math.ceil(box[2] * rt.width) + 4) - x), Math.max(1, Math.min(rt.height, Math.ceil(box[3] * rt.height) + 4) - y)); }
     U.uRes.value.set(rt.width, rt.height);
     // a still scene (still: how far out it is seen from) keeps its zoom and pace: only the sliders move them
     const still = entry.mod.still, user = app.lookUser || {};
@@ -292,7 +302,11 @@ export function createSleeves(app) {
 
     // a scene may open before its track does (lead: how many seconds), its uProg counting up to 0 from below
     const after = tl.list[tl.current + 1], id_ = after && SLEEVES[after.number || tl.current + 2], lead = id_ && mods[id_] && mods[id_].lead, left = tr && tr.duration ? tr.start + tr.duration - app.audio.position() : 1e9;
-    if (lead && left < lead && left > 0 && mats[id_]) { early = Math.max(1e-6, U.uProg.value); if (wanted !== id_) want(id_); U.uProg.value = -left / after.duration; U.uTrack.value = after.number || tl.current + 2; }
+    const here = tr && sceneFor(tl.current), hall = here && MOUTHS[here] === id_ ? mats[here] : null, was = guest && guest.id;
+    if (here && MOUTHS[here] === id_ && lead && left < lead) { load(here); material(here); } // (its floor's lights go on outside)
+    const inside = here && MOUTHS[here] === id_ && (here !== "corridor" || (left > 11 && !(left < 16 && hall && hall.state.through))); guest = null;
+    if (lead && left < lead && left > 0 && mats[id_] && inside) { early = 0; if (wanted !== here) want(here); if (cur && cur === hall) { guest = mats[id_]; guest.prog = -left / after.duration; guest.track = after.number || tl.current + 2; } }
+    else if (lead && left < lead && left > 0 && mats[id_]) { early = Math.max(1e-6, U.uProg.value); if (wanted !== id_) want(id_); U.uProg.value = -left / after.duration; U.uTrack.value = after.number || tl.current + 2; }
     else { if (early && tr && wanted !== sceneFor(tl.current)) want(sceneFor(tl.current)); early = 0; }
     // the scene: the track's own; the next track's is fetched and compiled ahead
     if (!wanted) want(sceneFor(tl.current));
@@ -301,6 +315,8 @@ export function createSleeves(app) {
     if (next && (!cur || cur.id !== next.id)) {
       prev = cur;
       cur = next;
+      if (was === cur.id) prev = null; // the eye has gone out through the mouth into it
+      if (prev && MOUTHS[cur.id] === prev.id) { prev = null; cur.state.through = false; } // gone back inside: what waits outside must not be seen before the way up to it
       mixS = prev ? 0 : 1;
       U.uSeed.value = Math.random() * 10;
     }
@@ -309,6 +325,8 @@ export function createSleeves(app) {
     const r = st.renderer;
     r.toneMapping = world.THREE.NoToneMapping;
     draw(cur, world.rtA, L, sec);
+    if (guest) draw(guest, world.rtB, L, sec, cur.state.box === undefined ? ride.box : cur.state.box);
+    world.CU.uGate.value = guest ? 1 : 0;
     const fading = prev && mixS < 1;
     if (fading) draw(prev, world.rtB, L, sec);
     else prev = null;
@@ -321,6 +339,7 @@ export function createSleeves(app) {
     const tone = (e) => (e && e.mod.still ? (app.lookUser && app.lookUser.color) ?? 1 : look.color ?? 1); // a still scene's colours never swell with the music
     world.CU.uColor.value = Math.max(0, Math.min(1.8, fading ? tone(prev) + (tone(cur) - tone(prev)) * m : tone(cur)));
     world.CU.uFade.value = appear * appear * (3 - 2 * appear);
+    paper(!!(cur && cur.mod.white && mixS > 0.5 && restS < 0.5)); // a white page: the names and the buttons over it turn dark
     r.setClearColor(0x000000, 1);
     r.render(world.compose, world.camera);
   }
@@ -337,6 +356,7 @@ export function createSleeves(app) {
       return null;
     },
     dispose() {
+      paper(false);
       alive = false;
       if (st) st.show(false);
       if (world) {

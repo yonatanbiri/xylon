@@ -1,0 +1,8 @@
+The people and their dances (made into people.bin and dances.bin by analysis/people-bake.mjs and analysis/dances-bake.py)
+
+Bodies: MakeHuman base mesh, skeleton and shape targets, www.makehumancommunity.org, CC0.
+
+Dances: AIST++ Dance Motion Dataset, Google LLC, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),
+https://google.github.io/aistplusplus_dataset/. Changed here: lightly smoothed, timed by the beat, kept near one spot.
+  R. Li, S. Yang, D. A. Ross, A. Kanazawa: "AI Choreographer: Music Conditioned 3D Dance Generation with AIST++", ICCV 2021.
+  S. Tsuchida, S. Fukayama, M. Hamasaki, M. Goto: "AIST Dance Video Database", ISMIR 2019.

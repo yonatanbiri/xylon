@@ -6,13 +6,11 @@ import { driveLook } from "../core/drive.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { spectrum } from "../core/spectrum.js";
 import { clipProgress } from "../core/clips.js";
-import { createDeepSky } from "../gfx/deep-sky.js";
-import { createBud, fallAt, handoff, LOOKED_UP } from "../gfx/sky-arrival.js";
+import { handoff } from "../gfx/sky-arrival.js";
 
-// its arrival, for "Spiritual Chaos" (after Relic's crash, looking up at a clean night sky): something dark comes down out of
-// that same sky, a closed bud (gfx/sky-arrival.js), and opens on the phrase kick about two bars in, a ring of petals a kick, the dome
-// coming up out of its heart; without a music map, two bars at the track's tempo. The sky stays behind the dome and goes on losing
-// its stars and its gas through the track's first minute and a half, until only a few are left
+// its arrival, for "Spiritual Chaos" (after Relic's crash, looking up): closed, far off and very dim, it comes in close out of the
+// plain dark, and unfolds from that closed shape on the phrase kick about two bars in; without a music map, two bars at the track's
+// tempo. It is solid, with nothing behind it
 function arrivalTimes(app, track) {
   const start = track.start;
   let open = start + 6.67;
@@ -1053,7 +1051,7 @@ export function createPortalV2(app) {
     scene.add(mesh);
     const camera = new THREE.PerspectiveCamera(90, 1, 0.01, 90);
     camera.up.set(0, 1, 0);
-    world = { THREE, scene, camera, mesh, mat, geo, U, cam3, sky: null, skyK: 0, drop: { x: 0, y: 0 } };
+    world = { THREE, scene, camera, mesh, mat, geo, U, cam3 };
     if (window.xylon) window.xylon.portalV2 = world;
     const vec = (name) => U[name].value;
     const shim = {
@@ -1113,9 +1111,6 @@ export function createPortalV2(app) {
     camera.up.set(Math.sin(cam3.swayT * 0.3) * 0.25 * live, 1, 0).normalize();
     camera.lookAt(lx, ly, 0.35);
     camera.updateProjectionMatrix();
-    // arriving, it hangs off the middle of the view and comes down to it
-    camera.projectionMatrix.elements[8] -= world.drop.x;
-    camera.projectionMatrix.elements[9] -= world.drop.y;
     U.uUnit.value = Math.min(v.pxW || v.width * v.dpr, v.pxH || v.height * v.dpr) / 2;
     const r = st.renderer;
     r.toneMapping = THREE.NoToneMapping;
@@ -1123,48 +1118,10 @@ export function createPortalV2(app) {
     r.setClearColor(0x000000, 1);
     r.render(scene, camera);
   }
-  // the starry sky it comes down from: Relic's own, handed over (or a new one when the mix is joined here).
-  // The crystal is added over it, so the stars show between its facets; as it opens the sky goes dark
-  function arrivalSky(arriving, p, sec) {
-    const { THREE, scene, mat } = world;
-    if (arriving && !world.sky) {
-      const given = handoff.sky;
-      handoff.sky = null;
-      world.sky = given || createDeepSky(THREE, st.renderer);
-      if (!given) {
-        world.sky.next(4711);
-        Object.assign(handoff, { shiftX: 0, shiftY: 0, turn: 0, bright: 0.9, clean: LOOKED_UP });
-      }
-      world.skyAt = { ...handoff };
-      world.skyK = 1;
-      world.fall = createBud(THREE);
-      scene.add(world.sky.mesh, world.fall.mesh);
-      mat.transparent = true;
-      mat.blending = THREE.CustomBlending;
-      mat.blendSrc = mat.blendDst = THREE.OneFactor;
-      mat.needsUpdate = true;
-    }
-    if (!world.sky) return;
-    const since = arriveAt ? app.audio.audibleTime() - arriveAt.open : 1e3, on = !!arriveAt && clipProgress(app, "portal-v2", "track") != null;
-    world.skyK += ((on ? 1 : 0) - world.skyK) * Math.min(1, sec * 1.1);
-    const s = world.skyAt, ease = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-    s.shiftY -= sec * 0.0016 * (since < 0 ? 1 : 0.25); // the view still drifts up
-    world.sky.update({ sec, travel: sec * 3, shiftX: s.shiftX, shiftY: s.shiftY, turn: s.turn, bright: s.bright * world.skyK, clean: LOOKED_UP + (0.905 - LOOKED_UP) * ease(4, 85, since), gas: 1 - 0.55 * ease(0, 5, since) - 0.41 * ease(5, 60, since) });
-    world.fall.update({ p, since, beat: beatLenNow(), aspect: app.view.width / Math.max(1, app.view.height), kick: Math.max(0, Math.min(1, punch)), sec: audio.paused ? 0 : sec, ch: spectrum.values });
-    world.mesh.visible = !arriving; // the dome is inside it until it opens
-    if (!on && world.skyK < 0.004) endSky();
-  }
+  // Relic hands its night sky over as it ends: here it is let go of
   function endSky() {
-    if (!world || !world.sky) return;
-    const { THREE, scene, mat } = world;
-    scene.remove(world.sky.mesh, world.fall.mesh);
-    world.sky.dispose();
-    freeScene(world.fall.mesh);
-    world.sky = world.fall = null;
-    world.mesh.visible = true;
-    mat.transparent = false;
-    mat.blending = THREE.NormalBlending;
-    mat.needsUpdate = true;
+    if (handoff.sky) handoff.sky.dispose();
+    handoff.sky = null;
   }
   const flavour = createFlavour({ sat: [0.86, 0.78, 0.58], satDefault: 1 });
   const fl = flavour.cur;
@@ -1303,7 +1260,7 @@ export function createPortalV2(app) {
     const heard = app.audio.audibleTime();
     const arriving = !!arriveAt && heard >= arriveAt.start - 1 && heard < arriveAt.open;
     const arriveP = arriving ? Math.max(0, Math.min(1, (heard - arriveAt.start) / (arriveAt.open - arriveAt.start))) : 1;
-    arriveK += ((arriving ? 1 : 0) - arriveK) * Math.min(1, sec * (arriving ? 30 : 1.5));
+    arriveK += ((arriving ? 1 : 0) - arriveK) * Math.min(1, sec * (arriving ? 30 : 2.2));
     // play snaps the shared rest to 0; the field still opens back out from the pause cluster
     const wakeGoal = hold || intro || arriving ? 0 : 1;
     wake += (wakeGoal - wake) * Math.min(1, (wakeGoal < wake ? 0.1 : 0.038) * dt);
@@ -1457,15 +1414,12 @@ export function createPortalV2(app) {
     // at the bottom of each swing (and through a drop's swoop) it comes right down over you, into the dome,
     // until it covers the whole screen
     cam3.lift = hold ? cam3.lift + (cam3.amp * 0.5 - cam3.lift) * Math.min(1, sec * 0.5) : (cam3.amp + NEAR) * wave * (1 - cam3.swoop) - NEAR;
-    world.drop.x = world.drop.y = 0;
     if (arriveK > 0.001) {
-      // arriving: out of the stars, closer and closer over the two bars, then it hands over to the swing
-      const at = fallAt(arriveP);
-      cam3.lift += (0.3 + at.far - cam3.lift) * arriveK;
-      world.drop.x = at.x * arriveK;
-      world.drop.y = at.y * arriveK;
+      // arriving: from far off it comes in close over the two bars, then hands over to the swing
+      const e = arriveP * arriveP * (3 - 2 * arriveP);
+      cam3.lift += (5.5 - 5.2 * e - cam3.lift) * arriveK;
+      if (handoff.sky) endSky();
     }
-    arrivalSky(arriving, arriveP, sec);
     // drop: fly through, new inks and design, flood
     if ((L.dropFlash || 0) > 0.97 && !dropLatched && !paused) {
       cam3.swoopHold = beatLenNow() * 4;
@@ -1603,7 +1557,7 @@ export function createPortalV2(app) {
     const swell = Math.min(1.08, 0.9 + sm.pop * 0.06 + sm.gallop * 0.09);
     // Dynamic dims the glow when the music rests; the paused crystal keeps the user's own glow
     const lookGlow = look.glow + (app.lookUser.glow - look.glow) * (1 - wake);
-    const arriveDim = 1 - arriveK * (1 - (0.75 + 0.25 * arriveP));
+    const arriveDim = 1 - arriveK * (1 - (0.08 + 0.55 * Math.pow(arriveP, 1.6)));
     const glow = (dome ? 1.04 : 1.08) * (1.02 + heat * 0.16 + sm.pop * (0.14 + heat * 0.16)) * lookGlow * (1 - sceneRest * 0.3) * (intro ? 1 + (L.pulse || 0) * 0.25 : 1) * arriveDim;
     const hot = (0.22 + sm.sub * 0.22 + sm.pop * 0.35) * (1 - sceneRest * 0.5);
     const light = (0.32 + sm.lead * 0.45 + sm.hats * 0.3 + sm.pop * 0.35) * (1 - rest * 0.75);

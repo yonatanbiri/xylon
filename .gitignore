@@ -12,3 +12,4 @@ worker/.wrangler/
 covers/
 # reference images (cover art, comparison sheets): local only
 analysis/refs/
+research/trips/

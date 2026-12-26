@@ -1,23 +1,110 @@
 import { spectrum } from "../../core/spectrum.js";
+import { fetchData } from "../../core/util.js";
+import { PRELUDE } from "../sleeves.js";
 
-// Chakra (Martin Cooper, "Polivoks"): a figure in meditation, a soft, full, solid body dark as aubergine that takes its
-// shape from thin electric blue light, before a slow blur of the sleeve's colours running into one another: red, orange
-// and yellow where they burn, green at their hearts, cyan and blue where they are cold. The eyes are plain almonds of
-// light and the mouth is level, as they are there. Nothing else is on
-// it but the third eye, so that is where one looks.
-// On the music: the third eye is a flower of 24 rays, a channel each; its petals open with the lead, and the whole of it
-// swells on the kick. Every kick also starts there: a brightness leaves the eye and runs down over the body, and the
-// colours round the head warm for a moment. The bass moves the colours. The figure only breathes.
+// Chakra (Martin Cooper, "Polivoks"): the sleeve's figure in meditation, dark as aubergine, shaped by thin electric blue light, before a slow blur of the sleeve's colours running into
+// one another. The body is a real one (MakeHuman, seated by analysis/monk-bake.mjs: legs crossed, one
+// hand in the other, the thumbs just touching).
+// We sit straight in front of him, and all through the track draw nearer, slowly, to the third eye. It is an eye in the flesh of
+// the brow, a little larger than his own two, with lids of its own; it opens as the track goes on, and inside it is deep: petal behind petal, at the far end of them
+// a spark of amber. That spark is the next track's temple (Virtuart, corridor.js), really there: in the last half minute we go in
+// between the petals and come out in its hall (MOUTHS in sleeves.js; state.box: the part of the picture it is seen in).
+// On the music: the light on the body never changes; it only breathes. In the eye 24 rays play a channel each, and the kick goes
+// down the petals as a glow. Behind, the colours run on: each kick pushes them a step further.
+const LENGTH = 239, FAR = 2.28, LENS = 4.36, DOOR = 34, K = 0.54; // seconds; how far off we begin; the lens; the temple is there for this long before the end; the third eye's size (1: a third of the brow)
+const EYE = /* glsl */ `
+uniform vec3 uThird; uniform float uEar[24], uHeart, uSong, uTurn, uNear, uSight, uOpen, uDoor; // uNear: how far we are from the eye (under 0: inside it), uSight: how high we look
+const vec3 AUB = vec3(0.040, 0.0, 0.020), ICE = vec3(0.62, 0.90, 0.95), CYAN = vec3(0.02, 0.62, 0.78), DEEP = vec3(0.012, 0.030, 0.16), GOLD = vec3(1.0, 0.52, 0.12);
+const float WIDE = 0.0265, K = ${K}; // all of the eye's own measures are for K = 1
+float lids(vec2 q) { float b = WIDE * uOpen, R = (WIDE * WIDE + b * b) / (2.0 * b); return length(vec2(q.x, abs(q.y) + R - b)) - R; } // the edge of the opening (under 0: open)
+`;
+const INSIDE = /* glsl */ `
+// down into it: way is where a sight line goes, across for each step in. Alpha: what hides the temple at the far end
+vec4 within(vec2 way) {
+  float gone = uNear / K; vec2 o = vec2(0.0, uSight - uThird.y) / K; float unit_ = 2.0 / (${LENS} * uZoom * min(uRes.x, uRes.y)), seen = 1.0; vec3 c = vec3(0.0);
+  for (int i = 0; i < 9; i++) {
+    float f = float(i), deep = 0.005 + 0.036 * f, dist = gone + deep; if (dist < 0.0015) continue;
+    vec2 p = o + way * dist; float r = length(p), a = atan(p.x, p.y) + (mod(f, 2.0) < 0.5 ? 1.0 : -1.0) * 0.09 * uTurn + f * 0.21, px = unit_ * dist, bow = cos(a * 12.0), hole = 0.0088 * (1.0 + 0.10 * bow + 0.10 * uSong) * (1.0 + 0.09 * f), on = smoothstep(-px, px, r - hole) * smoothstep(0.0015, 0.016, dist);
+    if (on > 0.001) {
+      float s = fract(a / TAU) * 24.0, w = uEar[(int(s) + i * 5) % 24], ray = abs(fract(s) - 0.5) * TAU / 24.0 * r, out_ = r - hole, near_ = exp(-out_ / 0.0030), t = f / 8.0, beat = uHeart * exp(-abs(f - 1.5) * 0.25);
+      vec3 cold = mix(vec3(0.05, 0.26, 0.86), vec3(0.62, 0.05, 0.16), smoothstep(0.15, 0.6, t)), lit = mix(cold, GOLD, smoothstep(0.55, 1.0, t)), hot = mix(ICE, vec3(1.0, 0.80, 0.50), smoothstep(0.35, 0.9, t));
+      float vein = smoothstep(1.5 * px, 0.3 * px, ray) * smoothstep(0.0, 0.0016, out_) * exp(-out_ / (0.006 + 0.020 * w)), rim = smoothstep(2.2 * px, 0.6 * px, abs(out_ - 1.4 * px)), rim2 = smoothstep(1.4 * px, 0.2 * px, abs(out_ - 0.0016 - 0.0010 * bow)) + 0.7 * smoothstep(1.4 * px, 0.2 * px, abs(out_ - 0.0040 + 0.0014 * bow)), leaf = 0.5 + 0.5 * cos(a * 12.0 + 3.1416);
+      float scale_ = 0.0; { float lr = log(max(out_, 1e-5) + 0.004) * 11.0, row = floor(lr), sa = a * 60.0 / TAU + 0.5 * mod(row, 2.0); vec2 g = vec2(fract(sa) - 0.5, fract(lr)); float e = abs(g.y - 0.35 - 0.55 * sqrt(max(0.0, 1.0 - 4.0 * g.x * g.x))); scale_ = smoothstep(1.6, 0.4, e / max(fwidth(e), 1e-5)) * step(fwidth(e), 0.4) * smoothstep(0.0, 0.002, out_) * smoothstep(0.0011, 0.0002, px); } // petals over petals, very fine
+      vec3 k = mix(DEEP, lit * 0.16, 0.55) * (0.30 + 0.9 * near_ + 0.25 * leaf) + lit * near_ * (0.16 + 0.60 * beat) + mix(lit, hot, 0.3 + 0.6 * w) * vein * (0.18 + 1.25 * w) + hot * (rim * (0.40 + 0.55 * beat) + rim2 * 0.20) + lit * scale_ * (0.10 + 0.40 * beat + 0.55 * w * w);
+      k *= exp(-max(0.0, dist - 0.05) * 1.1) * mix(1.0, 0.72, smoothstep(0.004, 0.03, out_)); c += seen * on * k;
+    }
+    seen *= 1.0 - on; if (seen < 0.004) break;
+  }
+  return vec4(c + seen * (1.0 - uDoor) * GOLD * (0.16 + 0.12 * uHeart) * exp(-pow(length(o + way * (gone + 0.293)) / 0.0085, 2.0)), 1.0 - seen * uDoor);
+}
+`;
+const HEAD = PRELUDE.replace("varying vec2 vUv;", "");
+const VS = /* glsl */ `${HEAD}${EYE}
+attribute float aOpen; attribute float aEye; varying vec3 vN, vQ, vV; varying float vOpen, vEye;
+void main() {
+  float br = 0.5 + 0.5 * sin(uTurn * 0.55), chest = exp(-pow((position.y - 0.47) / 0.12, 2.0) - pow(position.x / 0.16, 4.0)), belly = exp(-pow((position.y - 0.27) / 0.11, 2.0) - pow(position.x / 0.15, 4.0));
+  vec3 p = position + normal * (0.0050 * chest + 0.0065 * belly) * br * smoothstep(-0.05, 0.08, position.z); // it breathes, and that is all it does
+  vQ = p; vN = normal; vOpen = aOpen; vEye = aEye; float w = uThird.z + uNear - p.z, s = ${LENS} * uZoom * min(uRes.x, uRes.y), y = p.y - uSight; vV = vec3(-p.x, -y, w); gl_Position = vec4(p.x * s / uRes.x, y * s / uRes.y, (w * 5.004 - 0.04) / 4.996, w);
+}`;
+const FS = /* glsl */ `${HEAD}${EYE}${INSIDE}
+varying vec3 vN, vQ, vV; varying float vOpen, vEye; uniform vec3 uPair;
+float ridge(vec2 q) { // the flesh round the third eye: full lids, and a fold over and under them
+  float d = lids(q), ang = atan(q.y, q.x) * 24.0; float lid = 0.0030 * exp(-pow((d - 0.0036) / 0.0034, 2.0)), fold = -0.0016 * exp(-pow((d - 0.0098) / 0.0016, 2.0)) * smoothstep(0.004, 0.016, abs(q.y)); return lid + fold - 0.00045 * pow(0.5 + 0.5 * cos(ang), 10.0) * smoothstep(0.012, 0.018, d) * exp(-max(0.0, d - 0.016) / 0.020);
+}
+void main() {
+  vec3 n = normalize(vN), v = normalize(vV); float w = vV.z, px = w * 2.0 / (${LENS} * uZoom * min(uRes.x, uRes.y)), ao = smoothstep(0.05, 0.95, vOpen), front = step(0.0, vN.z) * step(0.0, vQ.z);
+  if (vEye > 0.5) { // almonds of light, a quiet blue ring in each
+    vec2 q = vec2(vQ.x - sign(vQ.x) * uPair.x, vQ.y - uPair.y); float r = length(q) / 0.0062, s = px / 0.0062, a = atan(q.x, q.y); vec3 c = ICE * 0.80, ring = mix(vec3(0.03, 0.22, 0.60), vec3(0.25, 0.70, 0.86), smoothstep(1.0, 0.45, r) * (0.6 + 0.4 * noise2(vec2(a * 14.0, r * 2.0)))) ; c = mix(c, ring, smoothstep(1.0 + s, 1.0 - s, r)); c *= 1.0 - 0.6 * smoothstep(0.14 + s, 0.0, abs(r - 0.98)); c = mix(c, vec3(0.006, 0.02, 0.07), smoothstep(0.42 + s, 0.42 - s, r)); c = mix(c, ICE, 0.9 * smoothstep(0.15 + s, 0.10, length(q / 0.0062 - vec2(-0.30, 0.34)))); c *= mix(0.45, 1.0, smoothstep(0.0050, -0.001, q.y)); // the upper lid's shade
+    c *= 0.55 + 0.45 * smoothstep(0.0, 0.5, vOpen); gl_FragColor = vec4(pow(c, vec3(0.4545)), 1.0); return;
+  }
+  vec2 q = (vQ.xy - uThird.xy) / K; float d = lids(q), pe = px / K, by = front * smoothstep(0.075, 0.045, length(q));
+  if (front > 0.5 && d < -pe && abs(q.x) < WIDE) { gl_FragColor = within(-vV.xy / vV.z); float edge = smoothstep(-0.0030, 0.0, d); gl_FragColor.rgb *= 1.0 - 0.8 * edge * (1.0 - uDoor); gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.0), vec3(0.4545)); return; }
+  if (by > 0.0) { float e = max(0.0003, pe), h0 = ridge(q); vec2 g = vec2(ridge(q + vec2(e, 0.0)) - h0, ridge(q + vec2(0.0, e)) - h0) / e; n = normalize(n - vec3(g, 0.0) * by * 1.25); }
+  { float near_ = smoothstep(0.9, 0.2, w); if (near_ > 0.0) { vec3 a = vQ * 1300.0; n = normalize(n + (vec3(noise3(a), noise3(a + 17.0), noise3(a + 41.0)) - 0.5) * 0.035 * near_); } } // the grain of skin, close by
+  vec3 r = reflect(-v, n); float nv = max(dot(n, v), 0.0);
+  vec3 key = normalize(vec3(-0.55, 0.62, 0.62)), c = AUB * (0.35 + 0.95 * ao); // form: cold light from above, warm from the other side, and every hollow dark
+  c += vec3(0.050, 0.020, 0.135) * pow(max(dot(n, key), 0.0), 1.7) * ao * 0.50 + vec3(0.085, 0.004, 0.026) * pow(max(dot(n, normalize(vec3(0.80, -0.05, 0.42))), 0.0), 1.5) * ao * 0.55 + vec3(0.010, 0.030, 0.090) * max(n.y, 0.0) * ao * 0.5;
+  float gloss = pow(max(dot(r, key), 0.0), 26.0) * 0.045 + pow(max(dot(r, key), 0.0), 90.0) * 0.10; c += vec3(0.40, 0.55, 1.0) * gloss * ao;
+  // the sleeve's thin blue light: along every edge, and in every fold where flesh meets flesh
+  float fr = pow(1.0 - nv, 3.6 + 2.0 * smoothstep(1.0, 0.25, w)) * smoothstep(0.10, 0.45, vOpen) * (1.0 - 0.80 * front * smoothstep(0.100, 0.045, length(q))), fold = smoothstep(0.52, 0.16, vOpen) * smoothstep(0.02, 0.16, vOpen); c += mix(vec3(0.05, 0.30, 0.86), ICE, 0.22 + 0.55 * fr) * (fr * 1.05 * (0.55 + 0.45 * ao) + 0.055 * fold);
+  if (by > 0.0) { // the third eye's light in the flesh round it: it shines through the lids, lies in the folds, and runs out along 24 fine lines, a channel each
+    float a = atan(q.x, q.y), s = fract(a / TAU) * 24.0, w_ = uEar[int(s)], ray = abs(fract(s) - 0.5) * TAU / 24.0 * length(q), out_ = max(d, 0.0);
+    c += vec3(0.10, 0.34, 1.0) * (exp(-out_ / 0.0030) * (0.10 + 0.16 * uHeart) + exp(-out_ / 0.016) * (0.022 + 0.035 * uHeart)) * (0.4 + 0.6 * max(dot(n, normalize(vec3(-q, 0.012))), 0.0));
+    c += mix(vec3(0.05, 0.36, 1.0), ICE, 0.25 + 0.6 * w_) * smoothstep(0.00022 + pe, 0.0, ray) * smoothstep(0.0110, 0.0150, d) * exp(-max(0.0, d - 0.013) / (0.004 + 0.016 * w_)) * (0.10 + 0.75 * w_) * by;
+    c += ICE * smoothstep(0.00035 + pe, 0.0, abs(d)) * (0.40 + 0.35 * uHeart);
+  }
+  gl_FragColor = vec4(pow(max(c, 0.0), vec3(0.4545)), 1.0);
+}`;
+// once we are inside: only the eye, over the whole picture
+const IN_FS = /* glsl */ `${HEAD}${EYE}${INSIDE}
+void main() { vec4 c = within((gl_FragCoord.xy * 2.0 - uRes) / (${LENS} * uZoom * min(uRes.x, uRes.y))); gl_FragColor = vec4(pow(max(c.rgb, 0.0), vec3(0.4545)), c.a); }`;
+const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// how far from the eye, by the track's clock: the same share nearer every second, and at the end in and through
+const IN = 203, AT = 0.075 * K, near = (t) => { const k = Math.log(FAR / AT) / (IN - 12); if (t < IN) return FAR * Math.exp(-k * (t < 24 ? (t * t) / 48 : t - 12)); const s = t - IN; return AT - AT * k * s - (0.318 * K + AT - AT * k * 35) * (s / 35) ** 2.2; };
 export default {
   name: "Chakra",
-  scale: 1.35,
+  scale: 2,
+  samples: 4,
   still: 1,
-  uniforms: { uWave: () => [9, 9, 9, 9], uEar: () => new Array(24).fill(0), uHeart: 0, uSong: 0, uFlow: 0, uTurn: 0 },
+  uniforms: { uThird: (T) => new T.Vector3(0, 0.75, 0.13), uPair: (T) => new T.Vector3(0.043, 0.7, 0), uNear: FAR, uSight: 0.45, uOpen: 0.3, uDoor: 0, uWide: 1, uEar: () => new Array(24).fill(0), uHeart: 0, uSong: 0, uFlow: 0, uTurn: 0 },
+  build(THREE, scene, U, state) {
+    const quad = scene.children[0], own = quad.material.uniforms; quad.material.depthTest = quad.material.depthWrite = false; quad.renderOrder = -1;
+    fetchData("data/polivoks/monk.bin", "arrayBuffer").then((b) => {
+      const [n, nb, m] = new Uint32Array(b, 0, 3), at = 16, open = at + ((n * 6 + 3) & ~3), idx = open + ((n + 3) & ~3), P = new Float32Array(new Int16Array(b, at, n * 3)).map((x) => x / 30000), g = new THREE.BufferGeometry(), eye = new Float32Array(n).fill(1, nb); let y = 0; for (let i = nb; i < n; i += 1) y += P[i * 3 + 1] / (n - nb);
+      g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("aOpen", new THREE.BufferAttribute(new Uint8Array(b, open, n), 1, true)); g.setAttribute("aEye", new THREE.BufferAttribute(eye, 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, idx, m), 1)); g.computeVertexNormals();
+      let ex = 0; for (let i = nb; i < n; i += 1) ex += Math.abs(P[i * 3]) / (n - nb); own.uPair.value.set(ex, y, 0); const ty = y + 0.053; let tz = 0; for (let i = 0; i < nb; i += 1) if (Math.abs(P[i * 3]) < 0.006 && Math.abs(P[i * 3 + 1] - ty) < 0.006) tz = Math.max(tz, P[i * 3 + 2]); own.uThird.value.set(0, ty, tz);
+      const inner = state.inner = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: IN_FS, depthTest: false, depthWrite: false, toneMapped: false })); inner.frustumCulled = false; inner.renderOrder = 5; inner.visible = false; scene.add(inner);
+      const body = state.body = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, vertexShader: VS, fragmentShader: FS, toneMapped: false })); body.frustumCulled = false; scene.add(body); state.ready = true;
+    }).catch(() => {});
+  },
   frame(own, U, L, sec, state) {
-    const w = own.uWave.value, live = U.uLive.value, ear = own.uEar.value;
+    const live = U.uLive.value, ear = own.uEar.value;
+    // where we are, by the track's clock (held to it gently, so no frame can jump)
+    const clock = U.uProg.value * LENGTH; state.t = state.t === undefined || Math.abs(clock - state.t) > 1 ? clock : state.t + sec * live + (clock - state.t) * Math.min(1, sec * 0.8);
+    const w = near(state.t), third = own.uThird.value.y, part = Math.max(0, w) / FAR, sight = third + (0.437 - third) * part ** 1.35; own.uNear.value = w; own.uSight.value = sight; own.uWide.value = (Math.max(0.02, w) + 0.1) * 2 / LENS; own.uOpen.value = 0.16 + 0.50 * sm(8, 150, state.t); own.uDoor.value = sm(LENGTH - DOOR, LENGTH - DOOR + 5, state.t);
+    if (state.inner) { const in_ = w < 0.014 * K; state.inner.visible = in_; state.body.visible = !in_; }
+    { const R = U.uRes.value, k = (LENS * U.uZoom.value * Math.min(R.x, R.y)) / 2, r = 0.030 * K, away = Math.max(0.004 * K, w + 0.293 * K), up = (third - sight) / away, half = r / away; state.box = w < -0.2 * K ? null : [0.5 - (half * k) / R.x, 0.5 + ((up - half) * k) / R.y, 0.5 + (half * k) / R.x, 0.5 + ((up + half) * k) / R.y].map((v) => Math.max(0, Math.min(1, v))); }
     state.hi ||= new Float32Array(24).fill(0.3); state.lo ||= new Float32Array(24);
-    for (let i = 0; i < 4; i += 1) w[i] += sec;
-    if (L.beat && live > 0.5) { state.next = ((state.next ?? -1) + 1) % 4; w[state.next] = 0; }
     for (let b = 0; b < 24; b += 1) { // each channel against its own last few seconds
       const v = spectrum.values[b] || 0, k = Math.min(1, sec / 3.5); state.hi[b] = Math.max(v, state.hi[b] + (v - state.hi[b]) * k); state.lo[b] = Math.min(v, state.lo[b] + (v - state.lo[b]) * k);
       const x = Math.max(0, Math.min(1, (v - state.lo[b]) / Math.max(0.09, state.hi[b] - state.lo[b]))) ** 1.6 * live; ear[b] = x > ear[b] ? ear[b] + (x - ear[b]) * (1 - Math.exp(-sec / 0.015)) : x + (ear[b] - x) * Math.exp(-sec / 0.13);
@@ -25,11 +112,11 @@ export default {
     const soft = (k, goal, s) => { own[k].value += (goal - own[k].value) * (1 - Math.exp(-sec / s)); };
     soft("uHeart", U.uPunch.value * live, U.uPunch.value > own.uHeart.value ? 0.02 : 0.2);
     soft("uSong", U.uLead.value * live, 0.2);
-    own.uFlow.value += sec * live * (0.05 + 0.16 * U.uBass.value + 0.07 * U.uHeat.value) * U.uMotion.value;
+    own.uFlow.value += sec * live * (0.04 + 0.12 * U.uBass.value + 0.06 * U.uHeat.value + 1.25 * own.uHeart.value) * U.uMotion.value;
     own.uTurn.value += sec * live * U.uMotion.value;
   },
   fs: /* glsl */ `
-uniform float uWave[4], uEar[24], uHeart, uSong, uFlow, uTurn; // uWave: seconds since each of the last four kicks
+uniform float uFlow, uWide, uSight, uNear;
 const vec3 AUB = vec3(0.040, 0.0, 0.020), MAR = vec3(0.20, 0.006, 0.050), RED = vec3(0.80, 0.010, 0.022), ORA = vec3(0.92, 0.20, 0.010), YEL = vec3(0.94, 0.72, 0.02), GRN = vec3(0.16, 0.62, 0.05);
 const vec3 CYAN = vec3(0.02, 0.62, 0.78), BLUE = vec3(0.020, 0.13, 0.55), ICE = vec3(0.62, 0.90, 0.95), NAVY = vec3(0.010, 0.020, 0.13);
 // the colours behind: one soft field, bent slowly by itself, with nothing sharp anywhere in it
@@ -44,84 +131,12 @@ vec3 ink(float h, float m) { // from the cold through maroon and red to the burn
 }
 vec3 field(vec2 p) { // looked at through a wide soft lens
   vec3 c = vec3(0.0); vec2 bend; for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708 + 0.6; vec2 f = fold(p + 0.05 * vec2(cos(a), sin(a)), bend); c += ink(smoothstep(0.20, 0.76, f.x), smoothstep(0.25, 0.75, f.y)); }
-  return c * 0.25 * (0.80 + 0.12 * uBass) + (hash21(gl_FragCoord.xy) - 0.5) * 0.004;
+  return c * 0.25 * 0.84 + (hash21(gl_FragCoord.xy) - 0.5) * 0.004;
 }
-float ell(vec3 p, vec3 c, vec3 r) { p -= c; float a = length(p / r), b = length(p / (r * r)); return a * (a - 1.0) / max(b, 1e-4); }
-float cap(vec3 p, vec3 a, vec3 b, float r0, float r1) { vec3 u = p - a, v = b - a; float h = clamp(dot(u, v) / dot(v, v), 0.0, 1.0); return length(u - v * h) - mix(r0, r1, h); }
-float head(vec3 p, vec3 q) { // q: p folded at the middle
-  float d = ell(q, vec3(0.0, 0.316, 0.0), vec3(0.116, 0.124, 0.122)); d = smin(d, ell(q, vec3(0.0, 0.250, 0.022), vec3(0.100, 0.074, 0.094)), 0.050);
-  d = smin(d, ell(q, vec3(0.0, 0.432, -0.012), vec3(0.050, 0.034, 0.050)), 0.030);
-  d = smin(d, ell(q, vec3(0.056, 0.268, 0.066), vec3(0.043, 0.038, 0.038)), 0.034); // full cheeks
-  d = smin(d, cap(q, vec3(0.018, 0.334, 0.113), vec3(0.088, 0.330, 0.074), 0.008, 0.005), 0.020); // brows
-  d = smax(d, -ell(q, vec3(0.050, 0.309, 0.132), vec3(0.034, 0.016, 0.026)), 0.016); // the hollows of the eyes
-  d = smin(d, ell(q, vec3(0.049, 0.307, 0.092), vec3(0.033, 0.0155, 0.022)), 0.004); // plain eyes
-  d = smin(d, cap(q, vec3(0.0, 0.330, 0.115), vec3(0.0, 0.280, 0.139), 0.008, 0.0135), 0.013); d = smin(d, ell(q, vec3(0.014, 0.275, 0.126), vec3(0.011, 0.009, 0.014)), 0.007); // nose
-  float lip = min(smin(ell(q, vec3(0.010, 0.2462, 0.1050), vec3(0.027, 0.0056, 0.0135)), ell(q, vec3(0.0, 0.2455, 0.1060), vec3(0.012, 0.0050, 0.013)), 0.003), ell(q, vec3(0.0, 0.2362, 0.1040), vec3(0.029, 0.0068, 0.0145))); d = smin(d, lip, 0.004); // a level mouth
-  d = smin(d, ell(q, vec3(0.0, 0.203, 0.082), vec3(0.030, 0.018, 0.024)), 0.022); // chin
-  float ear = ell(q, vec3(0.121, 0.292, -0.004), vec3(0.013, 0.040, 0.026)); ear = smax(ear, -ell(q, vec3(0.133, 0.294, 0.004), vec3(0.010, 0.026, 0.015)), 0.005); ear = smin(ear, ell(q, vec3(0.121, 0.238, 0.002), vec3(0.010, 0.026, 0.013)), 0.010);
-  return smin(d, ear, 0.008);
-}
-float body(vec3 p) {
-  float br = sin(uTurn * 0.55); vec3 q = vec3(sqrt(p.x * p.x + 1e-6), p.yz);
-  float far = length(p - vec3(0.0, 0.31, 0.0)) - 0.20, d = 1.0; if (far < 0.05) d = head(p, q); else d = far + 0.05;
-  float neck = cap(q, vec3(0.0, 0.215, -0.008), vec3(0.0, 0.125, -0.022), 0.066, 0.078); neck += 0.0028 * smoothstep(0.7, 1.0, cos((p.y - 0.17 - 0.12 * p.x * p.x) * 330.0)) * smoothstep(0.012, 0.02, p.y - 0.125) * step(0.0, p.z); // its three folds
-  d = smin(d, neck, 0.018); if (p.y > 0.27) return d;
-  float t = ell(q, vec3(0.0, 0.010, -0.005), vec3(0.236 + 0.003 * br, 0.172, 0.128 + 0.004 * br)); t = smin(t, ell(q, vec3(0.0, -0.185, 0.030), vec3(0.226, 0.190, 0.158 + 0.004 * br)), 0.10); // a full round belly
-  t = smin(t, ell(q, vec3(0.105, 0.020, 0.060), vec3(0.105, 0.082, 0.054)), 0.070); t = smin(t, cap(q, vec3(0.04, 0.135, -0.022), vec3(0.235, 0.070, -0.016), 0.064, 0.078), 0.075); // sloping shoulders
-  t = smin(t, length(q - vec3(0.272, 0.050, -0.010)) - 0.086, 0.085);
-  float arm = cap(q, vec3(0.300, 0.030, -0.008), vec3(0.366, -0.160, 0.020), 0.081, 0.074); arm = smin(arm, cap(q, vec3(0.366, -0.166, 0.024), vec3(0.128, -0.290, 0.168), 0.072, 0.036), 0.050); t = smin(t, arm, 0.030); // round soft arms
-  d = smin(d, t, 0.030);
-  if (p.y < -0.22) { // the lap and the hands in it
-    float leg = cap(q, vec3(0.110, -0.350, 0.0), vec3(0.405, -0.392, 0.080), 0.112, 0.098); leg = smin(leg, cap(p, vec3(0.400, -0.402, 0.100), vec3(-0.080, -0.396, 0.200), 0.080, 0.046), 0.050); leg = smin(leg, cap(p, vec3(-0.400, -0.405, 0.100), vec3(0.060, -0.428, 0.225), 0.080, 0.048), 0.045); leg = smin(leg, ell(q, vec3(0.0, -0.390, 0.02), vec3(0.20, 0.09, 0.15)), 0.05); leg = smin(leg, ell(p, vec3(-0.150, -0.372, 0.196), vec3(0.082, 0.026, 0.040)), 0.022); leg = smin(leg, ell(q, vec3(0.300, -0.385, 0.130), vec3(0.120, 0.060, 0.080)), 0.05);
-    d = smin(d, leg, 0.020);
-    float h = ell(p, vec3(0.014, -0.318, 0.194), vec3(0.082, 0.020, 0.044)); h = smin(h, ell(p, vec3(-0.014, -0.340, 0.196), vec3(0.086, 0.018, 0.048)), 0.008); h = smin(h, cap(q, vec3(0.120, -0.292, 0.170), vec3(0.075, -0.316, 0.188), 0.030, 0.022), 0.018);
-    for (int i = 0; i < 4; i++) { float k = float(i); h = smin(h, cap(p, vec3(0.034, -0.309 - 0.002 * k, 0.176 + 0.0165 * k), vec3(-0.060 + 0.007 * abs(k - 1.4), -0.313 - 0.002 * k, 0.176 + 0.0165 * k), 0.0095, 0.0078), 0.0028); }
-    h = smin(h, cap(q, vec3(0.066, -0.302, 0.196), vec3(0.030, -0.284, 0.204), 0.0125, 0.0100), 0.008); h = smin(h, cap(q, vec3(0.030, -0.284, 0.204), vec3(0.003, -0.279, 0.205), 0.0100, 0.0085), 0.004);
-    d = smin(d, h, 0.005);
-  }
-  return d;
-}
-vec3 grad(vec3 p, float e) { vec2 k = vec2(1.0, -1.0); return normalize(k.xyy * body(p + k.xyy * e) + k.yyx * body(p + k.yyx * e) + k.yxy * body(p + k.yxy * e) + k.xxx * body(p + k.xxx * e)); }
-const vec3 EYE = vec3(0.0, 0.390, 0.095); // the third eye
-vec3 scene(vec2 p) {
-  p /= uZoom; vec2 p0 = p; p = p * 1.24 + vec2(0.0, 0.070);
-  float yaw = 0.46 * sin(uTurn * 0.115), pit = 0.05 + 0.05 * sin(uTurn * 0.083 + 1.0); mat2 A = rot(yaw), B = rot(pit);
-  vec3 ro = vec3(0.0, 0.0, 2.6), rd = normalize(vec3(p.x, p.y + 0.0, -2.6)); ro.yz = B * ro.yz; rd.yz = B * rd.yz; ro.xz = A * ro.xz; rd.xz = A * rd.xz; ro.y += 0.0;
-  vec3 col = vec3(0.0); float t = 1.95, near_ = 9.0, hit = 0.0, px = 1.24 / min(uRes.x, uRes.y); // march only where the figure can be
-  if (abs(p.x) < 0.86 && p.y > -0.80) {
-    vec3 q = ro;
-    for (int i = 0; i < 104; i++) {
-      q = ro + rd * t; float d = body(q); near_ = min(near_, d); if (d < px * 0.35) { hit = 1.0; break; } t += d * 0.92; if (t > 3.35) break;
-    }
-    if (hit > 0.5) {
-      vec3 n = grad(q, 0.0024), v = -rd, r = reflect(rd, n); float nv = max(dot(n, v), 0.0), fr = pow(1.0 - nv, 3.0), ao = clamp(0.35 + 9.0 * (body(q + n * 0.035)) + 5.0 * (body(q + n * 0.09)), 0.0, 1.0); ao = clamp(ao * 0.75, 0.0, 1.0);
-      float crease = smoothstep(0.02, 0.22, 1.0 - dot(grad(q, 0.0060), n)); // where the form turns sharply: the sleeve draws its lines there
-      float far = length(q - EYE), run = 0.0; for (int i = 0; i < 4; i++) run += exp(-pow((far - 0.05 - uWave[i] * 1.5) / 0.075, 2.0)) * exp(-uWave[i] * 1.9); run *= uLive;
-      float tooth = 0.6 + 0.8 * noise3(q * 520.0) * (0.6 + 0.8 * noise3(q * 80.0));
-      vec3 key = normalize(vec3(-0.55, 0.75, 0.55)), c = AUB * (0.5 + 0.9 * ao); // form, from cold light above and the colours behind
-      c += vec3(0.012, 0.045, 0.22) * pow(max(dot(n, key), 0.0), 2.6) * ao * 0.42 + vec3(0.022, 0.001, 0.010) * max(dot(n, normalize(vec3(0.8, -0.1, 0.3))), 0.0) * ao;
-      c += vec3(0.25, 0.55, 0.95) * pow(max(dot(r, key), 0.0), 60.0) * 0.16 * ao; vec2 bend; c += ink(smoothstep(0.16, 0.86, fold(r.xy * 1.2 + p * 0.3, bend).x), 0.5) * fr * 0.22;
-      vec3 line = mix(vec3(0.05, 0.30, 0.86), ICE, sat(0.25 + 0.8 * run)); float power_ = 0.62 + 0.10 * uPad + 1.9 * run;
-      c += vec3(0.03, 0.16, 0.42) * (0.10 + 0.55 * uHeart + 0.25 * uSong) * exp(-far * far / 0.022) * (0.4 + 0.6 * ao) + vec3(0.02, 0.10, 0.26) * run * max(nv, 0.2) * ao; // what the eye throws on the face, and each kick going down
-      c += line * (pow(fr, 1.25) * 1.25 + 0.16 * crease) * power_ * (0.75 + 0.25 * ao);
-      // the third eye
-      float front = step(0.0, q.z), er = 0.0400 * (0.90 + 0.30 * uSong + 0.22 * uHeart); vec2 eq = (q.xy - EYE.xy) / er; float el = length(eq);
-      if (el < 2.6 && front > 0.5) { // a flower of rays round a small bright eye, each ray a channel, turning slowly
-        float a = atan(eq.x, eq.y) + 0.10 * uTurn, s = fract(a / TAU) * 24.0, w = uEar[int(s)], ray = abs(fract(s) - 0.5) * TAU / 24.0 * el, len = 0.98 + 0.75 * w; float pw = px * 0.9 / er;
-        float rays = smoothstep(0.020 + pw, 0.006, ray) * smoothstep(0.52, 0.60, el) * smoothstep(len, len - 0.25, el), pet = 0.50 + 0.30 * uSong * 0.6 + 0.10 * cos(a * 8.0), rim = smoothstep(0.05 + pw, 0.02, abs(el - pet)), pet2 = smoothstep(0.045 + pw, 0.02, abs(el - 0.33 - 0.07 * cos(a * 8.0 + 3.1416)));
-        c += mix(vec3(0.10, 0.45, 1.0), ICE, sat(w + 0.3)) * rays * (0.22 + 0.95 * w) + mix(CYAN, ICE, 0.5) * (rim + 0.7 * pet2) * (0.55 + 0.8 * uSong) + ICE * smoothstep(0.17 + pw, 0.12, el) * (0.7 + 0.9 * uHeart) + vec3(0.05, 0.20, 0.60) * exp(-el * el * 1.6) * (0.35 + 0.9 * uSong);
-      }
-      // the eyes: plain almonds of light, nothing in them; the mouth, a level line
-      vec2 eye = vec2(abs(q.x) - 0.049, q.y - 0.3075); float lid = 0.0118 * (1.0 - pow(abs(eye.x) / 0.0305, 2.0)), al = smoothstep(0.0012, -0.0012, abs(eye.y + 0.002 * eye.x / 0.03) - lid) * step(abs(eye.x), 0.0305) * step(0.05, q.z);
-      c = mix(c, ICE * (0.80 + 0.12 * uSong), al); c = mix(c, vec3(0.05, 0.28, 0.80), 0.8 * step(0.05, q.z) * smoothstep(0.0016, 0.0006, abs(abs(eye.y) - lid - 0.0012)) * step(abs(eye.x), 0.033));
-      vec2 m = q.xy - vec2(0.0, 0.2415); float mw = step(0.06, q.z) * smoothstep(0.037, 0.034, abs(m.x)); float mx = abs(m.x) / 0.037, up_ = 0.0088 * sqrt(max(1.0 - mx * mx, 0.0)) * (1.0 - 0.22 * exp(-m.x * m.x / 0.00003)), lo_ = 0.0108 * pow(max(1.0 - mx * mx, 0.0), 0.8), in_ = m.y > 0.0 ? smoothstep(0.0012, -0.0012, m.y - up_) : smoothstep(0.0012, -0.0012, -m.y - lo_); c = mix(c, c * 0.6 + line * 0.34 * (0.45 + 0.55 * nv), mw * in_); c = mix(c, ICE * 0.75, mw * smoothstep(0.0013, 0.0004, abs(m.y)));
-      col = c * mix(1.0, 0.0, smoothstep(-0.36, -0.50, q.y) * 0.75);
-    }
-  }
-  if (hit < 0.5) { // the colours deepen round the body, its outline laid over them softly; they warm round the head on the kick
-    float e = length(p - vec2(0.0, 0.33)); col = field(p0) * (1.0 - 0.55 * exp(-near_ * 16.0)) * (1.0 + 0.45 * uHeart * exp(-e * e / 0.10)); col = mix(col, vec3(0.10, 0.26, 0.55), sat(1.0 - near_ / (px * 1.2)) * 0.8);
-  }
-  return pow(max(col, 0.0), vec3(0.4545));
+float oval(vec2 p, vec2 c, vec2 r) { p -= c; float a = length(p / r); return a * (a - 1.0) / max(length(p / (r * r)), 1e-4); }
+vec3 scene(vec2 p) { // the colours deepen round the body, so that it stands clear of them
+  if (uNear < ${(0.014 * K).toFixed(5)}) return vec3(0.0); p /= uZoom; vec2 q = vec2(p.x * uWide, p.y * uWide + uSight) - vec2(0.0, 0.443); float d = smin(smin(oval(q, vec2(0.0, 0.30), vec2(0.075, 0.105)), oval(q, vec2(0.0, 0.02), vec2(0.205, 0.215)), 0.16), oval(q, vec2(0.0, -0.30), vec2(0.365, 0.085)), 0.16);
+  return pow(max(field(p) * (1.0 - 0.52 * smoothstep(0.20, -0.10, d)), 0.0), vec3(0.4545));
 }
 `,
 };

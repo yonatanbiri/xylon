@@ -4,6 +4,7 @@
 // (the doors meet your eye on the downbeat), the kick lights the lamps, a build quickens the climb, and at
 // a drop the doors part as they pass and light pours out of the floor beyond.
 export default {
+  still: 1,
   name: "Shaft",
   scale: 0.9,
   fs: /* glsl */ `

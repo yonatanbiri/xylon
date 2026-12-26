@@ -3,6 +3,7 @@
 // The grove sways with the bass, the kick knocks a shiver through the leaves, the hats rustle them, the
 // pads thin the mist, a drop lets the morning sun into it.
 export default {
+  still: 1,
   name: "Bamboo",
   scale: 1.0,
   fs: /* glsl */ `

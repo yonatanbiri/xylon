@@ -1,34 +1,23 @@
-// Specimen's living matter: one tiny cell that divides, and divides again, into a ball of cells; more swim in
-// and join it; on the first drop the ball draws out into a body, and the body goes on evolving to the end of
-// the track: its skin hardens into scales from the head back, wings unfold, food gathers in it as in the cells
-// round it, then a crest, a frill, clawed legs, a fringe of cilia, branching antlers, a lit line down each
-// flank, a second pair of wings on the second drop, reaching arms, gills, a great tail with an eye on every
-// plume, spines, a third eye; and last it carries a pearl before it, which is one tiny cell, and begins to
-// divide. Every part of it is a living cell, and each kind of part moves on its own channel of the spectrum
-// (ear, listed in specimen.js); its strokes keep the beat.
-// All of it follows the track's progress, so any moment can be reached directly. Its colours are the
-// sleeve's and the same as the other cells' (olive, sage, moss, amber, rust, oxblood, plum, bone), and each
-// cell keeps its own; the music moves its parts and the gloss along its skin, never its size.
-// A division goes as a real one does: the cell rounds up and its nucleus dissolves, the chromosomes line up
-// across the middle and part, the cell draws out long, a furrow closes round its waist, the last thread lets
-// go, and the two settle against each other. The volume never changes, each daughter keeps its mother's
-// insides and only slowly becomes itself, and no two cells keep quite the same time.
-// The whole growth of the ball is worked out once, beforehand, and played back between its moments, so it is
-// the same at any frame rate.
-const DIVIDE = [0.036, 0.086, 0.13, 0.17, 0.207, 0.243, 0.278, 0.312, 0.345]; // when the 1, 2, 4... cells begin to divide
-const LASTS = [0.045, 0.039, 0.034, 0.031, 0.028, 0.026, 0.025, 0.024, 0.024]; // how long each takes
-const LOOSE = DIVIDE.map((d, i) => Math.max(0, (DIVIDE[i + 1] || d + 0.034) - d - LASTS[i])); // how far they fall out of step
-const BORN = 1 << DIVIDE.length; // 512 come from the first; the rest swim in
+// Specimen's living matter: one creature, from its first cell to the last sound. The first cell already is the whole animal.
+// It divides into a front and a back, those into four in a row, eight, sixteen: a little chain that swims; and every
+// cell goes on dividing where it is, over the whole body at once, the two daughters moving apart to their own places,
+// so the same animal is always there, only finer and finer, till each cell is one scale of its skin. Nothing joins it from
+// outside, and at no time is it a heap of cells. What it grows after that buds out of the body: legs, wings, a crest, a frill, a fringe
+// of cilia, a second pair of wings, reaching arms, gills, a great tail with an eye on every plume, spines, a third eye.
+// The family is worked out once (family(): the finished skin halved again and again, always across its longer
+// side); when each cell divides is in seconds of the track, on a beat (SPLIT). Every kind of part moves on its own channel of the
+// spectrum (ear, listed in specimen.js), and its strokes keep the beat. Any moment can be reached directly.
+// The first divisions go as real ones do: the nucleus dissolves, the chromosomes line up across the middle and part, a
+// furrow closes round the waist, the last thread lets go; each daughter keeps its mother's insides and only slowly becomes itself.
+// Its colours are the sleeve's (olive, sage, moss, amber, rust, oxblood, plum, bone).
+const BEAT = 0.4722, DROP = 57.88; // the beat, and when the first drop lands (seconds into the track)
+const SPLIT = [8, 18, 27, 35, 42, 48, 53, DROP, 64, 72, 82, 94, 104]; // when the 1, 2, 4, 8... cells begin to divide
+const LASTS = [9, 8, 7, 6, 5, 4.2, 3.8, 4.5, 6, 8, 10, 10, 10]; // how long each takes
 const TAU = Math.PI * 2;
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 const smoother = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10); };
-const apart = (f) => 2 * smoother(0.14, 0.88, f); // how far two daughters' middles are, in radii, f through the division
-const shrink = (d) => Math.cbrt(4 / 3 / (8 / 3 - ((4 + d) * (2 - d) * (2 - d)) / 12)); // their radius, so the volume of both stays the mother's
 const rnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
-
-// the story runs ahead of the track: quick to begin with, so the creature is there by a third of the way
-const story = (T) => 1 - (1 - T) ** 2.32; // the ball begins to draw out on the first drop
 
 // the sleeve's colours
 const OX = [0.31, 0.085, 0.055], PLUM = [0.33, 0.17, 0.19], CRIM = [0.47, 0.2, 0.18], RUST = [0.55, 0.31, 0.14], AMBER = [0.7, 0.54, 0.24];
@@ -73,7 +62,7 @@ function anatomy() {
     }
   }
   for (const s of [-1, 1]) {
-    add({ ahead: 0.108, x: s * 0.054, z: 0.16, r: 0.0205, kind: 2, part: 2, turn: s * 0.32, ink: AMBER }); // the eyes, standing out at the sides
+    add({ ahead: 0.108, x: s * 0.054, z: 0.16, r: 0.0205, kind: 2, part: 2, turn: s * 0.32, ink: AMBER, from: 0.16, over: 0.06 }); // the eyes, standing out at the sides
     for (let i = 0; i < 15; i += 1) { const a = (i / 15) * TAU; add({ ahead: 0.108 + 0.0235 * Math.cos(a), x: s * (0.054 + 0.0225 * Math.sin(a)), z: 0.158, r: 0.0052, long: 1.5, turn: s * (a + 1.57), ink: i % 2 ? BONE : mix(OX, RUST, 0.3), part: 3, from: 0.27 + 0.003 * i, over: 0.05, shine: 0.6 }); } // each in its ring of beads
     for (let i = 0; i < 8; i += 1) { const f = i / 7; add({ ahead: 0.15 - 0.105 * f, x: s * (0.029 + 0.024 * f), z: 0.151, r: 0.0088 + 0.0012 * Math.sin(f * 3), long: 1.7, turn: Math.PI - s * (0.1 + 0.35 * f), ink: mix(BONE, AMBER, f * 0.6), part: 3, kind: -1, from: 0.28 + 0.01 * f, over: 0.05 }); } // brows
     add({ ahead: 0.2, x: s * 0.017, z: 0.152, r: 0.0056, long: 1.5, turn: s * 0.6, ink: DARK, part: 3, shine: 0.9, from: 0.27, over: 0.06 }); // nostrils
@@ -113,8 +102,6 @@ function anatomy() {
   for (let q = 0; q < 17; q += 1) for (let i = 0; i < 9; i += 1) { const f = (i + 0.5) / 9, on = q % 2 === 0; add({ u: 0.985, z: 0.004 - 0.0004 * Math.abs(q - 8), r: 0.0125 * (i ? 1.1 - 0.35 * f : 0.6), long: 5.2 - f, ink: ramp(on ? [PLUM, RUST, AMBER] : [OLIV, MOSS, SAGE], f), part: 7, k: f, q: q / 16 - 0.5, kind: 1, from: (on ? 0.52 : 0.68) + 0.1 * f + 0.05 * Math.abs(q / 16 - 0.5), over: 0.12, shine: 0.5 }); }
   // the third eye, on the brow
   add({ ahead: 0.052, x: 0, z: 0.165, r: 0.0145, kind: 2, part: 2, turn: 0, ink: PERI, from: 0.7, over: 0.08, third: 1 });
-  // and the pearl it carries before it: a cell again, that comes to divide
-  for (let i = 0; i < 2; i += 1) add({ ahead: 0.37, z: 0.16, r: 0.034, ink: mix(SILV, BONE, 0.4), part: 12, k: i, from: 0.8, over: 0.1, shine: 1 });
   // what it has eaten: balls of algae and amber grains, drifting down inside it as they do in the cells
   for (let i = 0; i < 46; i += 1) { const f = i / 46, h = rnd(i, 11); add({ u: f, x: (rnd(i, 12) - 0.5) * 1.15, r: 0.0085 + 0.0075 * h, ink: h < 0.42 ? MOSS : h < 0.7 ? AMBER : h < 0.87 ? RUST : OX, part: 14, k: f, from: 0.29 + 0.45 * rnd(i, 13), over: 0.03, shine: 0.7 }); }
   // the heart, behind the shoulders: three chambers
@@ -142,14 +129,38 @@ function anatomy() {
 }
 const BODY = anatomy();
 export const CELLS = BODY.length;
-const COME = BODY.findIndex((c) => c.from); // those before it are born of the first or swim in; the rest grow out of the body
-// when each takes its place, on the story's clock: the body from the shoulders out, then the head
-const DELAY = BODY.map((c, i) => (c.part === 0 ? 0.42 + 0.13 * c.u : 0.45) + 0.03 * rnd(i, 8));
+const COME = BODY.findIndex((c) => c.from); // those before it are the skin, the last daughters of the first cell; the rest grow out of the body
+
+// the family: the finished skin halved again and again, always across its longer side. s: how far back from the neck; x, z:
+// across and up; r, long: the size and shape of a cell that covers all its daughters will
+function family() {
+  const nodes = [], cells = BODY.slice(0, COME).map((b, i) => ({ i, b, s: b.u * LONG - b.ahead, x: b.x, a: b.part ? b.x : Math.atan2(b.x, b.z) * girth(b.u) }));
+  const grow = (own, depth, mum) => {
+    const n = own.length, id = nodes.length, mean = (f) => own.reduce((v, c) => v + f(c), 0) / n, span = (k) => { let a = 1e9, b = -1e9; for (const c of own) { a = Math.min(a, c[k]); b = Math.max(b, c[k]); } return b - a; };
+    const leaf = n === 1 ? own[0].b : null, S1 = span("s"), A1 = span("a"), round = mean((c) => (c.b.part ? 0.066 : girth(c.b.u)));
+    const wide = Math.min(round * 1.04, A1 * 0.56 + 0.008), v = rnd(id, 7), o = nodes[mum];
+    const node = {
+      depth, mum, kids: null, leaf, head: mean((c) => (c.b.part ? 1 : 0)), s: mean((c) => c.s), x: mean((c) => c.x), z: mean((c) => c.b.z), nx: mean((c) => c.b.nx), ink: [0, 1, 2].map((q) => mean((c) => c.b.ink[q])),
+      r: leaf ? leaf.r * 1.1 : wide, long: leaf ? leaf.long : Math.max(0.85, Math.min(3.4, (S1 * 0.58 + 0.006) / wide)), shine: 0.7,
+      seed: o ? o.seed + (v - 0.5) * 1.1 : 4.3, tint: o ? 0.2 + 0.6 * rnd(id, 9) : 0.55, start: 1e9, lasts: 1, at: { s: 0, x: 0, z: 0, nx: 0, r: 0, long: 1, seed: 0, tint: 0, ink: [0, 0, 0], turn: 0 },
+    };
+    nodes.push(node);
+    if (n > 1) {
+      const d = Math.min(depth, SPLIT.length - 1), gap = (SPLIT[d + 1] || SPLIT[d] + 10) - SPLIT[d], loose = depth < 2 ? 0 : depth < 6 ? Math.max(0, gap - LASTS[d] * 0.75) : gap * 0.95;
+      const t = SPLIT[d] + loose * rnd(id, 20); node.start = Math.max(o ? o.start + o.lasts * (depth < 6 ? 1 : 0.6) : 0, DROP + Math.round((t - DROP) / BEAT) * BEAT); node.lasts = LASTS[d];
+      const key = S1 >= A1 ? "s" : "a"; own.sort((p, q) => p[key] - q[key]);
+      node.kids = [grow(own.slice(0, n >> 1), depth + 1, id), grow(own.slice(n >> 1), depth + 1, id)];
+    }
+    return id;
+  };
+  grow(cells, 0, -1);
+  return nodes;
+}
 
 const VS = /* glsl */ `
 attribute vec4 aAt, aIs, aBro, aHow, aInk;
 uniform vec2 uRes;
-uniform float uZoom, uFar;
+uniform float uZoom;
 varying vec2 vQ;
 varying vec4 vIs, vBro, vHow, vInk;
 void main() {
@@ -159,7 +170,7 @@ void main() {
   if (aIs.z < -0.98) vQ *= 0.81; else if (aIs.z > 0.98 && aIs.z < 1.5) vQ *= vec2(0.81, 0.66); // no more than its shape needs
   float c = cos(aHow.x), s = sin(aHow.x);
   vec2 q = vec2(vQ.x * aHow.y, vQ.y) * aAt.w;
-  vec2 p = (aAt.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y)) * uZoom * uFar;
+  vec2 p = (aAt.xy + vec2(c * q.x - s * q.y, s * q.x + c * q.y)) * uZoom;
   gl_Position = vec4(p * 2.0 * min(uRes.x, uRes.y) / uRes, 0.0, 1.0);
 }`;
 const fsFor = (prelude) => `${prelude.replace("varying vec2 vUv;", "")}
@@ -291,9 +302,8 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
   const attr = (name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(CELLS * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
   const at = attr("aAt"), is = attr("aIs"), bro = attr("aBro"), how = attr("aHow"), inkA = attr("aInk");
   geo.instanceCount = 0;
-  const uFar = { value: 1 }; // how far the view has drawn back
   const mat = new THREE.ShaderMaterial({
-    vertexShader: VS, fragmentShader: fsFor(prelude), uniforms: { ...U, uFar }, depthTest: false, depthWrite: false, toneMapped: false, transparent: true,
+    vertexShader: VS, fragmentShader: fsFor(prelude), uniforms: { ...U }, depthTest: false, depthWrite: false, toneMapped: false, transparent: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // the light is already weighed by its own coverage
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -301,165 +311,57 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
   mesh.renderOrder = 1;
   scene.add(mesh);
 
-  // the family: who divides when, and whose daughter each cell is
-  const level = Array.from({ length: BORN }, (_, i) => (i === 0 ? -1 : 31 - Math.clz32(i)));
-  const starts = Array.from({ length: BORN }, (_, i) => DIVIDE.map((d, q) => (q > level[i] ? d + LOOSE[q] * rnd(i, 20 + q) : 0)));
-  const mum = level.map((l, i) => (i ? i - (1 << l) : 0));
-  const birth = Array.from({ length: CELLS }, (_, i) => (i === 0 ? -1 : i < BORN ? starts[mum[i]][level[i]] : 0.33 + 0.17 * ((i - BORN) / (COME - BORN))));
-  const phase = (i, q, p) => clamp((p - starts[i][q]) / LASTS[q]);
-  const sizeOf = (i, p) => { // its radius, the first cell's being 1
-    let r = 1;
-    if (i) r = Math.pow(2, -level[i] / 3) * shrink(apart(phase(mum[i], level[i], p)));
-    for (let q = level[i] + 1; q < DIVIDE.length && p > starts[i][q]; q += 1) r *= shrink(apart(phase(i, q, p)));
-    return r;
-  };
-  // each keeps its mother's insides and drifts only slowly to its own
-  const nature = Array.from({ length: CELLS }, () => ({ seed: 0, tint: 0, ds: 0, dt: 0, t: 0 }));
-  const drift = (i, p) => smooth(nature[i].t, nature[i].t + 0.07, p);
-  for (let i = 0; i < CELLS; i += 1) {
-    const c = nature[i];
-    if (i === 0) { c.seed = 4.3; c.tint = 0.55; } else if (i >= BORN) { c.seed = rnd(i, 7) * 17 + 1; c.tint = 0.2 + 0.6 * rnd(i, 9); } else {
-      const o = nature[mum[i]], k = drift(mum[i], birth[i]);
-      c.seed = o.seed + o.ds * k; c.tint = o.tint + o.dt * k; c.ds = (rnd(i, 7) - 0.5) * 1.1; c.dt = 0.2 + 0.6 * rnd(i, 9) - c.tint;
-      c.t = birth[i] + LASTS[level[i]] * 0.6;
-    }
-  }
-
-  // the ball's growth, worked out once: apart where they overlap, together toward the middle, a pair held by
-  // its waist while it divides. A few milliseconds at a time, or all at once if it is needed now
-  const FROM = 0.03, STEP = 0.002, KEYS = 205, SUB = 4;
-  const keys = new Float32Array(KEYS * BORN * 3);
-  function* grow() {
-    const X = new Float32Array(BORN), Y = new Float32Array(BORN), Z = new Float32Array(BORN), R = new Float32Array(BORN), W = new Float32Array(BORN);
-    const A = Array.from({ length: BORN }, () => null);
-    for (let k = 1; k < KEYS; k += 1) {
-      for (let b = 0; b < SUB; b += 1) {
-        const p = FROM + (k - 1 + (b + 1) / SUB) * STEP;
-        let n = 1;
-        while (n < BORN && p > DIVIDE[level[n]]) n = Math.min(BORN, n * 2);
-        for (let i = 0; i < n; i += 1) {
-          W[i] = i && p < birth[i] ? 0 : 1;
-          if (!W[i]) continue;
-          R[i] = sizeOf(i, p);
-          if (!i) continue;
-          const m = mum[i], f = phase(m, level[i], p);
-          if (!A[i]) { // across the way its mother last divided, and along the ball's skin
-            const l = level[i];
-            let a;
-            if (l === 0) a = [Math.cos(0.35), Math.sin(0.35), 0.05];
-            else if (l === 1) a = [-Math.sin(0.35), Math.cos(0.35), m ? -0.5 : 0.5];
-            else {
-              const o = A[m], v = [X[m] + 0.5 * R[m] * (rnd(i, 1) - 0.5), Y[m] + 0.5 * R[m] * (rnd(i, 2) - 0.5), Z[m] + 0.5 * R[m] * (rnd(i, 4) - 0.5)];
-              a = [o[1] * v[2] - o[2] * v[1], o[2] * v[0] - o[0] * v[2], o[0] * v[1] - o[1] * v[0]];
-            }
-            const g = Math.hypot(...a) || 1;
-            A[i] = A[m] = a.map((v) => v / g);
-            X[i] = X[m]; Y[i] = Y[m]; Z[i] = Z[m];
-          }
-          if (f < 1) {
-            const g = apart(f) * R[i], a = A[i], cx = (X[i] + X[m]) / 2, cy = (Y[i] + Y[m]) / 2, cz = (Z[i] + Z[m]) / 2;
-            // its neighbours may turn it a little as they part
-            let ex = X[i] - X[m], ey = Y[i] - Y[m], ez = Z[i] - Z[m];
-            const e = Math.hypot(ex, ey, ez);
-            if (e > 0.4 * R[i]) { a[0] += 0.1 * (ex / e - a[0]); a[1] += 0.1 * (ey / e - a[1]); a[2] += 0.1 * (ez / e - a[2]); const q = Math.hypot(...a); a[0] /= q; a[1] /= q; a[2] /= q; }
-            ex = (a[0] * g) / 2; ey = (a[1] * g) / 2; ez = (a[2] * g) / 2;
-            X[i] = cx + ex; Y[i] = cy + ey; Z[i] = cz + ez; X[m] = cx - ex; Y[m] = cy - ey; Z[m] = cz - ez;
-            W[i] = Math.min(1, apart(f));
-          }
-        }
-        const pull = (STEP / SUB) * 110;
-        for (let i = 0; i < n; i += 1) { X[i] -= X[i] * pull; Y[i] -= Y[i] * pull; Z[i] -= Z[i] * pull; }
-        for (let i = 0; i < n; i += 1) {
-          if (!W[i]) continue;
-          for (let j = i + 1; j < n; j += 1) {
-            const w = (R[i] + R[j]) * 0.87, dx = X[i] - X[j];
-            if (dx > w || dx < -w || !W[j]) continue;
-            const dy = Y[i] - Y[j], dz = Z[i] - Z[j], q = dx * dx + dy * dy + dz * dz;
-            if (q > w * w || q < 1e-12 || (mum[j] === i && phase(i, level[j], p) < 1)) continue;
-            const dd = Math.sqrt(q), g = ((w - dd) / dd) * 0.16 * W[i] * W[j];
-            X[i] += dx * g; Y[i] += dy * g; Z[i] += dz * g; X[j] -= dx * g; Y[j] -= dy * g; Z[j] -= dz * g;
-          }
-        }
-      }
-      for (let i = 0; i < BORN; i += 1) {
-        let o = i; while (o && FROM + k * STEP < birth[o]) o = mum[o]; // the unborn wait where their mothers are
-        const at = (k * BORN + i) * 3; keys[at] = X[o]; keys[at + 1] = Y[o]; keys[at + 2] = Z[o];
-      }
-      yield;
-    }
-    const old = keys.slice(), row = BORN * 3; // and what is left of the jostling smoothed away
-    for (let k = row * 2; k < keys.length - row * 2; k += 1) keys[k] = (old[k - 2 * row] + 4 * old[k - row] + 6 * old[k] + 4 * old[k + row] + old[k + 2 * row]) / 16;
-  }
-  let growing = grow();
-  const some = () => {
-    const t = performance.now();
-    while (growing && performance.now() - t < 5) if (growing.next().done) growing = null;
-    if (growing) setTimeout(some, 12);
-  };
-  setTimeout(some, 60);
-  const spot = [0, 0, 0];
-  const where = (i, p) => { // between its moments, on a smooth curve
-    const f = Math.max(0, Math.min(KEYS - 1.001, (p - FROM) / STEP)), k = Math.floor(f), t = f - k;
-    const a = Math.max(0, k - 1), d = Math.min(KEYS - 1, k + 2);
-    for (let q = 0; q < 3; q += 1) {
-      const v = (g) => keys[(g * BORN + i) * 3 + q], p0 = v(a), p1 = v(k), p2 = v(k + 1), p3 = v(d);
-      spot[q] = p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
-    }
-  };
-  const ballAt = (p) => (0.0035 + 0.045 * smooth(0, 0.055, p) + 0.034 * smooth(0.05, 0.2, p) + 0.085 * smooth(0.15, 0.42, p)) * 1.35;
-
-  let last = -1, T = 0, mid = 0, way = 0, pace = 0.5, flap = 0, song = 0, slide = 0, beats = 0, push = 0, kicked = 0;
-  const BALL = [[0.8, 0.79, 0.6], [0.78, 0.7, 0.5], [0.7, 0.62, 0.52]], young = [0, 0, 0]; // the ball is of the same clear jelly as the other cells
-  const G = { x: 0, y: 0 };
-  const order = Array.from({ length: CELLS }, (_, i) => i);
-  const S = Array.from({ length: CELLS }, () => ({ x: 0, y: 0, z: 0, r: 0, turn: 0, long: 1, light: 1, solid: 1, w: 0 }));
+  const FAMILY = family(), own = BODY.map((_, i) => rnd(i, 7) * 17 + 1);
+  const pass = (list_, x) => { let i = 0; while (i < list_.length - 2 && x > list_[i + 1][0]) i += 1; const [a, p] = list_[i], [b, q] = list_[i + 1]; return p + (q - p) * clamp((x - a) / (b - a)); };
+  const cellsAt = (x) => { let v = 0; for (let d = 0; d < SPLIT.length; d += 1) v += smooth(SPLIT[d], SPLIT[d] + LASTS[d], x); return v; }; // how many times it has doubled
+  const along = (x) => pass([[0, 0.15], [1, 0.27], [2, 0.44], [3, 0.74], [4, 1]], x); // how far it is drawn out: a cell, a bean, a worm
+  let E = 0, T = 0, t = 0, mid = 0, way = 0, pace = 0.5, flap = 0, song = 0, slide = 0, beats = 0, push = 0, kicked = 0;
+  const JELLY = [[0.8, 0.79, 0.6], [0.78, 0.7, 0.5], [0.7, 0.62, 0.52]]; // while it is young it is clear jelly
+  const list = [];
+  const S = Array.from({ length: CELLS }, () => ({ x: 0, y: 0, z: 0, r: 0, turn: 0, long: 1, light: 1, solid: 1, nx: 0, ny: 0, bx: 0, by: 0, f: 0, seed: 0, kind: 0, shine: 0, open: 1, moult: 0, ink: [0, 0, 0] }));
   const SP = 150, sx = new Float64Array(SP), sy = new Float64Array(SP), sz = new Float64Array(SP), tx = new Float64Array(SP), ty = new Float64Array(SP);
-  const CORE = 45 / (SP - 1); // the body is drawn out of the ball from here, both ways along the spine
 
-  // the way it swims: a long wandering curve; the body follows where the head has been
-  const path = (t, hx, hy) => {
-    const r = 0.54 + 0.05 * Math.sin(t * 0.37 + 1), a = t * 0.8 + 0.35 * Math.sin(t * 0.29);
-    const wide = Math.min(Math.min(hx, hy * 1.7) * 0.96, (hx - room) * 1.75), tall = Math.min(Math.min(hy, hx * 1.7) * 0.9, (hy - room) * 1.75); // however wide its wings, all of it stays in view
-    return [wide * (r * Math.cos(a) + 0.05 * Math.sin(a * 2 + 0.6)), tall * (r * Math.sin(a) + 0.09 * Math.sin(a * 2)), 0.1 * Math.sin(t * 0.61)];
+  // the way it swims: a long wandering loop, as large as its own body asks, so it lies open and never crosses itself; the
+  // body follows where the head has been, and the view keeps the whole of it in the middle
+  const path = (q, big, wide) => {
+    const a = q * 0.8 + 0.22 * Math.sin(q * 0.29), A = big * (0.86 + 0.05 * Math.sin(q * 0.23)), B = big * (0.47 + 0.05 * Math.sin(q * 0.31 + 2)), x = A * (Math.cos(a) + 0.07 * Math.cos(a * 2 + 0.6)), y = B * (Math.sin(a) + 0.12 * Math.sin(a * 2 + 0.4));
+    return wide ? [x, y, 0.1 * Math.sin(q * 0.61)] : [-y, x, 0.1 * Math.sin(q * 0.61)];
   };
+  const eye = { x: 0, y: 0, k: 1 };
 
-  let lash = 0, room = 0;
-  function frame(sec, far = 1) {
-    uFar.value = far;
+  let lash = 0;
+  function frame(sec, clock, goal, big, jump) { // clock: seconds into the track; goal: how far its limbs have come; big: its size on the screen
     const live = U.uLive.value;
     for (let b = 0, n = Math.max(1, Math.ceil(sec * 120)); b < 24; b += 1) for (let k = 0; k < n; k += 1) { const h = sec / n; going[b] += ((heard[b] - ear[b]) * 324 - going[b] * 36) * h; ear[b] += going[b] * h; }
     const m = Math.min(U.uRes.value.x, U.uRes.value.y) || 1;
-    const hx = U.uRes.value.x / m / 2 / U.uZoom.value / far, hy = U.uRes.value.y / m / 2 / U.uZoom.value / far;
-    const goal = U.uProg.value, jump = Math.abs(goal - last) > 0.006 || last < 0;
-    last = goal;
+    const hx = U.uRes.value.x / m / 2 / U.uZoom.value, hy = U.uRes.value.y / m / 2 / U.uZoom.value;
     // the player's clock ticks unevenly: the story follows it through two soft springs
     const soft = 1 - Math.exp(-sec / 0.22);
-    if (jump) { mid = goal; T = goal; } else { mid += (goal - mid) * soft; T += (mid - T) * soft; }
-    const prog = story(T); // T: how far into the track; prog: how far into the first part of the story
-    if (growing && prog > FROM) { while (!growing.next().done); growing = null; }
+    if (jump) { mid = goal; E = goal; t = clock; } else { mid += (goal - mid) * soft; E += (mid - E) * soft; t = Math.abs(clock - t) > 1 ? clock : t + sec * live + (clock - t) * Math.min(1, sec * 0.8); }
     pace += ((0.35 + 0.8 * U.uBass.value + 0.5 * U.uHeat.value) * (0.12 + 0.88 * live) - pace) * Math.min(1, sec / 3);
     song += (Math.max(U.uLead.value, U.uPad.value * 0.8) * live - song) * Math.min(1, sec / 1.2);
     slide += sec * (0.05 + 0.22 * pace);
     // its strokes keep the beat: the wave down its body takes four, a stroke of the wings two or four
     if (jump) beats = U.uBeats.value; else beats += (U.uBeats.value - beats) * (1 - Math.exp(-sec / 0.12));
     push += (Math.max(ear[1], 0.8 * U.uPunch.value) - push) * (1 - Math.exp(-sec / 0.09));
-    way += sec * pace * (0.45 + 1.35 * push); // each stroke carries it on, and it glides
+    way += sec * pace * (0.45 + 1.35 * push) * (1 - 0.35 * E) * (0.4 + 0.6 * smooth(8, 58, t)); // each stroke carries it on, and it glides
     kicked += ((1 - 0.65 * U.uCalm.value) * live - kicked) * Math.min(1, sec / 1.2);
     const stroke = beats + 0.13 * kicked * Math.sin((beats - 0.06) * TAU); // it pushes off on each kick and glides till the next
     flap = stroke * Math.PI * 0.5;
     const wave = stroke * Math.PI * 0.5;
     lash += sec * (2 + 15 * ear[22]) * (0.1 + 0.9 * live);
-    const ball = ballAt(prog);
+    { const bar = beats / 4, f = bar - Math.floor(bar); T = E + 0.005 * kicked * (1 - (1 - f) ** 3 - f) * clamp((1 - E) * 12); } // its limbs grow by the bar, most of each step on its first beat
     // the spine: the head's way, walked back along by even steps
-    const t0 = way * 0.42 + 2.2, drawn = smoother(0.38, 0.5, prog), big = 0.74 + 0.1 * smooth(0.28, 0.5, T) + 0.66 * clamp((T - 0.42) / 0.58) ** 1.25; // it grows to the end
-    room = 0.06 + big * (0.1 + 0.45 * smooth(0.44, 0.72, T));
-    if (prog > 0.37) {
-      let tt = t0, [px, py, pz] = path(tt, hx, hy), k = 1, run = 0;
+    const t0 = way * 0.42 + 2.2;
+
+    const wide = hx >= hy; big *= eye.k;
+    {
+      let tt = t0, [px, py, pz] = path(tt, big, wide), k = 1, run = 0;
       sx[0] = px; sy[0] = py; sz[0] = pz;
       const step = (LONG * big) / (SP - 1);
       for (let g = 0; g < 2400 && k < SP; g += 1) {
         tt -= 0.004;
-        const [qx, qy, qz] = path(tt, hx, hy);
+        const [qx, qy, qz] = path(tt, big, wide);
         const d = Math.hypot(qx - px, qy - py);
         run += d;
         while (run >= step && k < SP) { run -= step; const b = run / d; sx[k] = qx + (px - qx) * b; sy[k] = qy + (py - qy) * b; sz[k] = qz + (pz - qz) * b; k += 1; } // exactly at each step
@@ -474,43 +376,62 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
       }
       lean();
     }
-    const spin = 3.6 * prog * prog + 0.12 * Math.sin(way * 0.35), tip = 0.42 * smooth(0.06, 0.24, prog), cs = Math.cos(spin), sn = Math.sin(spin), ct = Math.cos(tip), st = Math.sin(tip);
-    const c0 = Math.round(CORE * (SP - 1)), mx = sx[c0] * drawn, my = sy[c0] * drawn; // the ball sets off along the way it will swim
-    const opened = smooth(0.33, 0.4, T) * (1 - 0.94 * Math.max(0, Math.sin(way * 0.9) ** 40)); // it wakes, and blinks
+    const opened = smooth(0.2, 0.25, T) * (1 - 0.94 * Math.max(0, Math.sin(way * 0.9) ** 40)); // it wakes, and blinks
     const wings = [smooth(0.46, 0.7, T) + 0.18 * smooth(0.7, 0.98, T), smooth(0.58, 0.82, T) + 0.12 * smooth(0.8, 1, T), smooth(0.74, 0.95, T)], fan = smooth(0.4, 0.85, T);
-    const pearl = clamp((T - 0.925) / 0.062), part = apart(pearl); // the pearl's own division
-    const body = 0.62 + 0.28 * smooth(0.1, 0.27, prog); // the more of them, the less they shine through one another
+    { // the view: on the middle of all of it, wings and tail too, and a little farther off if it would not fit
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const see = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+      for (let i = 0; i < SP; i += 6) see(sx[i], sy[i]);
+      see(sx[0] + tx[0] * 0.23 * big, sy[0] + ty[0] * 0.23 * big); for (const e of [-1, 0, 1]) { const l = 0.32 * fan * big, dx = -tx[SP - 1], dy = -ty[SP - 1]; see(sx[SP - 1] + (dx * (1 - 0.5 * e * e) - dy * e * 0.85) * l, sy[SP - 1] + (dy * (1 - 0.5 * e * e) + dx * e * 0.85) * l); }
+      for (let w = 0; w < 2; w += 1) for (const e of [-1, 1]) { const k = Math.round(WING[w] * (SP - 1)), l = (0.06 + [0.4, 0.3][w] * wings[w]) * big * e; see(sx[k] - ty[k] * l, sy[k] + tx[k] * l); }
+      const fit = Math.min(1, (hx * 0.97) / ((x1 - x0) / 2 / eye.k), (hy * 0.97) / ((y1 - y0) / 2 / eye.k)), q = jump ? 1 : 1 - Math.exp(-sec / 1.6);
+      eye.x += ((x0 + x1) / 2 - eye.x) * q; eye.y += ((y0 + y1) / 2 - eye.y) * q; eye.k += (fit - eye.k) * (jump ? 1 : 1 - Math.exp(-sec / 3));
+      for (let i = 0; i < SP; i += 1) { sx[i] -= eye.x; sy[i] -= eye.y; }
+    }
+    // where on the screen a point of the body is: s back from the neck, x across
+    const P = { x: 0, y: 0, z: 0, dx: 1, dy: 0 };
+    const place = (at, x) => {
+      const fu = (at / LONG) * (SP - 1), k = Math.max(0, Math.min(SP - 2, Math.floor(fu))), f = Math.max(0, Math.min(1, fu - k)), on = fu < 0 ? -at * big : 0;
+      let dx = tx[k] + (tx[k + 1] - tx[k]) * f, dy = ty[k] + (ty[k + 1] - ty[k]) * f; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; P.dx = dx; P.dy = dy;
+      P.x = sx[k] + (sx[k + 1] - sx[k]) * f + dx * on - dy * x * big; P.y = sy[k] + (sy[k + 1] - sy[k]) * f + dy * on + dx * x * big; P.z = sz[k] + (sz[k + 1] - sz[k]) * f;
+    };
     let n = 0;
-    for (let i = 0; i < CELLS; i += 1) {
-      const c = S[i], b = BODY[i];
-      if (b.part === 14) { const f = (b.k + way * 0.0035) % 1; b.u = 0.06 + 0.8 * f; b.z = girth(b.u) + 0.004; b.fit = smooth(0, 0.05, f) * smooth(1, 0.95, f) * (0.35 + 0.65 * girth(b.u) / 0.092); } // carried slowly down it, and round again
-      const grown = i >= COME, g = grown ? smoother(b.from, b.from + b.over, T) : 1;
-      if (grown ? g < 0.002 : prog < birth[i]) { c.r = 0; continue; }
-      let bx = 0, by = 0, bz = 0, br;
-      if (grown) br = 0;
-      else if (i < BORN) { // in the ball, slowly turning
-        where(i, prog);
-        const x = spot[0] * ball, y = spot[1] * ball, z = spot[2] * ball, z1 = z * cs - x * sn;
-        bx = x * cs + z * sn; by = y * ct - z1 * st; bz = y * st + z1 * ct; br = ball * sizeOf(i, prog);
-      } else { // a stranger, swimming in from the dark on a curling way
-        const a = rnd(i, 1) * TAU, far = (1 - smoother(0, 0.16, prog - birth[i])) * (Math.hypot(hx, hy) + 0.1);
-        const curl = a + far * 1.6, rest = ball * (0.35 + 0.75 * rnd(i, 10)); // each settles at its own depth
-        bx = Math.cos(curl) * (far + rest); by = Math.sin(curl) * (far + rest); bz = ball * (rnd(i, 4) - 0.5);
-        br = 0.0085 + 0.0075 * rnd(i, 12);
+    // its skin: from the first cell down the family, each to where it now is on its way from its mother's place to its own
+    const old = cellsAt(t), long_ = along(old), form = smooth(2, 4.2, old), pig = smooth(40, 66, t), hard = smooth(50, 63, t), fat = 1 + 0.55 * smooth(30, 44, t) * (1 - smooth(60, 104, t)), solid = 0.74 + 0.26 * smooth(16, 48, t), mid0 = 0.3 * LONG;
+    const show = (id, f, k, twin) => {
+      const N = FAMILY[id], a = N.at, o = N.mum < 0 ? null : FAMILY[N.mum].at, r = 0.22 * 2 ** (-N.depth / 3) * (1 - form) + N.r * form, l = 1 + (N.long - 1) * form, m = smooth(0.5, 1, f);
+      a.s = o ? o.s + (N.s - o.s) * k : N.s; a.x = o ? o.x + (N.x - o.x) * k : N.x; a.z = o ? o.z + (N.z - o.z) * k : N.z; a.nx = o ? o.nx + (N.nx - o.nx) * k : N.nx;
+      a.r = o ? o.r + (r - o.r) * k : r; a.long = o ? o.long + (l - o.long) * k : l; a.seed = o ? o.seed + (N.seed - o.seed) * m : N.seed; a.tint = o ? o.tint + (N.tint - o.tint) * m : N.tint;
+      for (let q = 0; q < 3; q += 1) a.ink[q] = o ? o.ink[q] + (N.ink[q] - o.ink[q]) * k : N.ink[q];
+      if (t > N.start) {
+        const g = clamp((t - N.start) / N.lasts), h = smoother(0.1, 0.94, g);
+        show(N.kids[0], g, h, true); const c = S[n - 1]; show(N.kids[1], g, h, true); const d = S[n - 1];
+        if (g < 1 && N.start + N.lasts < 50 && FAMILY[N.kids[0]].start > t && FAMILY[N.kids[1]].start > t) for (const [e, w] of [[c, d], [d, c]]) { // parting: each knows where its twin is
+          const ex = (w.x - e.x) / e.r, ey = (w.y - e.y) / e.r, cs = Math.cos(e.turn), sn = Math.sin(e.turn); e.bx = (cs * ex + sn * ey) / e.long; e.by = -sn * ex + cs * ey; e.f = Math.max(g, 1e-4); e.axis = Math.atan2(e.by, e.bx + (e === c ? -1e-5 : 1e-5));
+        }
+        return;
       }
-      const w = grown ? 1 : smoother(DELAY[i], DELAY[i] + 0.17, prog);
-      let long = 1, light = 1;
-      if (jump) c.turn = 0;
-      if (w > 0) {
-        // its place on the serpent
-        const e = w, fu = (CORE + (b.u - CORE) * e) * (SP - 1), k = Math.min(SP - 2, Math.floor(fu)), f = fu - k; // it travels along the spine to its place
-        let ox = sx[k] + (sx[k + 1] - sx[k]) * f, oy = sy[k] + (sy[k + 1] - sy[k]) * f;
-        const oz = sz[k] + (sz[k + 1] - sz[k]) * f;
-        let dx = tx[k] + (tx[k + 1] - tx[k]) * f, dy = ty[k] + (ty[k + 1] - ty[k]) * f; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+      const u = a.s / LONG, back = 1 - N.head; if (form > 0.99 && back > 0.5 && a.z < -0.55 * girth(u)) { S[n].r = 0; S[n].f = 0; n += 1; return; } // under the others
+      const c = S[n]; n += 1;
+      place(mid0 + (a.s - mid0) * long_, a.x * fat * (1 + 0.05 * back * Math.sin(u * 26 - wave)));
+      c.x = P.x; c.y = P.y; c.z = P.z * 0.4 + a.z - Math.max(0, u) * 0.2; c.r = a.r * big * (N.leaf ? 1 : 1.1) * fat; c.long = 1 + (a.long - 1) / fat; c.turn = Math.atan2(P.dy, P.dx) + Math.PI; c.nx = -P.dy * a.nx; c.ny = P.dx * a.nx; c.f = 0;
+      const dim = 1 - 0.45 * hard * back * (0.5 - 0.5 * Math.max(-1, Math.min(1, a.z / girth(u))));
+      c.light = dim * (1 + 0.35 * (1 - smooth(70, 110, t)) * pig) * (0.80 + 0.66 * ear[8 + Math.max(0, Math.min(11, Math.floor(u * 12)))]); c.solid = solid; c.seed = a.seed; c.kind = -hard; c.open = 1; c.moult = smoother(0.55 + 0.25 * rnd(id, 5), 0.68 + 0.25 * rnd(id, 5), T);
+      const two = a.tint < 0.5 ? 0 : 1, tk = a.tint * 2 - two; for (let q = 0; q < 3; q += 1) { const j = JELLY[two][q] + (JELLY[two + 1][q] - JELLY[two][q]) * tk; c.ink[q] = j + (a.ink[q] - j) * pig; }
+      const band = Math.sin(u * 9 - slide * 6); c.shine = 0.35 * (1 - pig) + pig * 0.7 * (0.45 + 0.4 * song + (0.25 + 0.5 * song) * Math.max(0, band) ** 3);
+    };
+    show(0, 1, 1);
+    // and all that grows out of it
+    for (let i = COME; i < CELLS; i += 1) {
+      const b = BODY[i];
+      if (b.part === 14) { const f = (b.k + way * 0.0035) % 1; b.u = 0.06 + 0.8 * f; b.z = girth(b.u) + 0.004; b.fit = smooth(0, 0.05, f) * smooth(1, 0.95, f) * (0.35 + 0.65 * girth(b.u) / 0.092); } // carried slowly down it, and round again
+      const g = smoother(b.from, b.from + b.over, T);
+      if (g < 0.002) continue;
+      const c = S[n]; n += 1;
+      let light = 0.92 + 0.3 * ear[8 + (i % 12)];
+      {
         let along = b.ahead, side = b.x, tn = 0, dip = b.nx;
         const beat = Math.sin(b.w ? flap * 2 - 0.9 : flap - 0.3) * (0.5 + 1.1 * (b.w ? ear[6] : ear[2]));
-        if (b.part === 0) side *= 1 + 0.05 * Math.sin(b.u * 26 - wave); // muscle, running down it
-        else if (b.part === 4) { // the tongue: it flickers out with its channel
+        if (b.part === 4) { // the tongue: it flickers out with its channel
           const out = 0.35 + 0.65 * ear[20], at = (v) => [b.ahead + out * 0.105 * v, 0.03 * out * Math.max(0, v - 0.6) ** 1.2 * 2 + 0], sway = 0.012 * Math.sin(wave * 2 + b.k * 3) * b.k * out;
           const [a, x] = at(b.k), [a2, x2] = at(b.k + 0.02); along = a; side = b.side * x + sway; tn = b.side * Math.atan2(x2 - x, a2 - a);
         } else if (b.part === 5) { const o = 0.95 + 0.1 * Math.sin(way * 1.2 - b.k * 7); tn = Math.PI - b.turn * o * 1.3; const reach = b.r * b.long * 0.8 * g; side += Math.sin(tn) * reach; along += Math.cos(tn) * reach; }
@@ -546,72 +467,29 @@ export function buildSerpent(THREE, scene, U, prelude, heard = new Float32Array(
         } else if (b.part === 16) { // a gill, breathing
           const a = 1.75 + 0.36 * b.q + 0.2 * ear[7] + 0.35 * b.k + 0.08 * Math.sin(wave - b.k * 2 - b.q), L = (0.125 - 0.012 * b.q) * b.k; tn = a + b.w * 0.62;
           const R = b.r * b.long * 0.7; side = b.side * (0.036 + Math.sin(a) * L + Math.sin(tn) * R); along = b.ahead + Math.cos(a) * L + Math.cos(tn) * R; tn *= b.side;
-        } else if (b.part === 12) { // the pearl, floating before it
-          along = b.ahead + 0.012 * Math.sin(way * 0.7); side = 0.016 * Math.sin(way * 0.5 + 1); tn = 0;
-          const r0 = b.r * shrink(part), away = (b.k ? 0.5 : -0.5) * part * r0; side += away * 0.94; along += away * 0.34;
         } else tn = b.turn;
-        if (b.part <= 1) tn += Math.PI;
-        const nx = -dy, ny = dx; // to its left
-        const away = grown ? 0 : Math.sin(Math.PI * w) ** 2 * 0.03, heading = Math.atan2(dy, dx) + tn;
-        // from the ball's own shape to the body's, both carried by the spine
-        const sm = mx - sx[c0], sn2 = my - sy[c0];
-        along *= big; side *= big;
-        ox += (sm + bx) * (1 - e) + (dx * along + nx * side) * e + away * Math.cos(i * 2.4 + w * 4);
-        oy += (sn2 + by) * (1 - e) + (dy * along + ny * side) * e + away * Math.sin(i * 2.4 + w * 4);
-        bx = ox - mx; by = oy - my;
-        bz = bz * (1 - e) + (oz * 0.4 + b.z - b.u * 0.2) * e;
-        const full = b.r * 1.1 * big * g * (b.part === 12 ? shrink(part) : b.part === 14 ? b.fit : 1);
-        br += (full - br) * e;
-        long = 1 + (b.long - 1) * e;
-        G.x = nx * dip * e; G.y = ny * dip * e;
-        const off = Math.atan2(Math.sin(heading - c.turn), Math.cos(heading - c.turn));
-        c.turn += off * (jump || grown || e > 0.999 ? 1 : 1 - Math.exp((-sec * 5 * e) / (1.001 - e)));
+        place(b.u * LONG, 0);
+        const baby = b.part === 2 && !b.third ? fat ** 1.4 : 1; if (baby > 1) side *= fat; // the young have large eyes
+        c.x = P.x + (P.dx * along - P.dy * side) * big; c.y = P.y + (P.dy * along + P.dx * side) * big; c.z = P.z * 0.4 + b.z - b.u * 0.2;
+        c.r = b.r * 1.1 * baby * big * g * (b.part === 14 ? b.fit : 1); c.long = b.long; c.turn = Math.atan2(P.dy, P.dx) + tn; c.nx = -P.dy * dip; c.ny = P.dx * dip;
         if (b.part === 18) light = 0.75 + 0.75 * ear[3]; // the heart: it lights with its channel
         else if (b.part === 17) light = 0.5 + 1.1 * Math.max(0, Math.sin(beats * Math.PI * 0.5 - b.k * 9)) ** 4 * (0.35 + 0.65 * live); // a light runs down the line, once in four beats
-        if (b.part === 0) light = 1 - e * 0.45 * (0.5 - 0.5 * (b.z / girth(b.u)));
-      } else { G.x = 0; G.y = 0; }
-      c.nx = G.x; c.ny = G.y;
-      c.x = bx + mx; c.y = by + my; c.z = bz; c.r = br; c.long = long; c.light = light; c.w = w;
-      c.solid = body + (1 - body) * w;
-      // those wholly behind the others need not be drawn
-      const hidden = b.part === 0 && w > 0.99 ? b.z < -0.55 * girth(b.u) : i < BORN && w === 0 && prog > 0.29 && bz < -0.35 * ball && bx * bx + by * by < 0.45 * ball * ball;
-      if (hidden) c.r = 0; else n += 1;
-    }
-    // far to near
-    order.sort((a, b) => (S[a].r === 0) - (S[b].r === 0) || S[a].z - S[b].z);
-    const ballLight = 1 - smooth(0.4, 0.6, prog);
-    for (let k = 0; k < n; k += 1) {
-      const i = order[k], c = S[i], b = BODY[i], w = c.w, own = nature[i], g = i < COME ? drift(i, prog) : 1, tint = own.tint + own.dt * g;
-      const deep = ballLight * 0.8 * clamp(0.55 - c.z / Math.max(0.02, ball * 1.9)) * smooth(0.13, 0.24, prog);
-      at.setXYZW(k, c.x, c.y, c.z, c.r);
-      // a skin of scales hardens from the head back, and later a second, finer one after it
-      const skin = b.part <= 1 ? smoother(0.27 + 0.1 * b.u, 0.38 + 0.1 * b.u, T) : 1, moult = smoother(0.6 + 0.17 * b.u, 0.68 + 0.17 * b.u, T);
-      is.setXYZW(k, own.seed + own.ds * g, moult, b.kind > 1 ? 2 + w : b.kind < 0 ? b.kind * skin * w : b.kind * w, c.solid);
-      const two = tint < 0.5 ? 0 : 1, tk = tint * 2 - two;
-      for (let q = 0; q < 3; q += 1) young[q] = BALL[two][q] + (BALL[two + 1][q] - BALL[two][q]) * tk;
-      const band = Math.sin((b.u + (b.part > 0 && b.part < 5 ? -b.ahead * 0.5 : 0) + b.k * 0.05) * 9 - slide * 6), wet = b.shine * (1 + (b.kind > 1 ? 0.6 * ear[23] : 0)) * (0.45 + 0.4 * song + (0.25 + 0.5 * song) * Math.max(0, band) ** 3);
-      inkA.setXYZW(k, young[0] + (b.ink[0] - young[0]) * w, young[1] + (b.ink[1] - young[1]) * w, young[2] + (b.ink[2] - young[2]) * w, 0.35 + (wet - 0.35) * w);
-      how.setXYZW(k, c.turn, c.long, c.light * (1 - deep), b.third ? opened * smooth(0.76, 0.8, T) : opened);
-      // still parting from a twin?
-      let twin = -1, f = 0;
-      if (i < BORN && prog < 0.42) {
-        if (i && (f = phase(mum[i], level[i], prog)) < 1) twin = mum[i];
-        else for (let q = level[i] + 1; q < DIVIDE.length; q += 1) if ((f = phase(i, q, prog)) > 0 && f < 1) { twin = i + (1 << q); break; }
       }
-      if (twin >= 0) {
-        // the axis they part along, seen from where we are
-        const lead = Math.max(prog, birth[Math.max(i, twin)] + 0.5 * LASTS[level[Math.max(i, twin)]]);
-        where(twin, lead); const ax = spot[0], ay = spot[1], az = spot[2];
-        where(i, lead);
-        const x = ax - spot[0], y = ay - spot[1], z = az - spot[2];
-        bro.setXYZW(k, (S[twin].x - c.x) / c.r, (S[twin].y - c.y) / c.r, Math.max(f, 1e-4), Math.atan2(y * ct - (z * cs - x * sn) * st, x * cs + z * sn));
-      } else if (b.part === 12 && pearl > 0 && pearl < 1) {
-        const o = S[i + (b.k ? -1 : 1)]; bro.setXYZW(k, (o.x - c.x) / c.r, (o.y - c.y) / c.r, Math.max(pearl, 1e-4), Math.atan2(o.y - c.y, o.x - c.x));
-      } else bro.setXYZW(k, c.nx, c.ny, 0, 0);
+      c.light = light; c.solid = 1; c.f = 0; c.seed = own[i]; c.kind = b.kind; c.moult = smoother(0.6 + 0.17 * b.u, 0.68 + 0.17 * b.u, T); c.open = b.third ? opened * smooth(0.76, 0.8, T) : opened;
+      for (let q = 0; q < 3; q += 1) c.ink[q] = b.ink[q];
+      const band = Math.sin((b.u + (b.part < 5 ? -b.ahead * 0.5 : 0) + b.k * 0.05) * 9 - slide * 6); c.shine = b.shine * (1 + (b.kind > 1 ? 0.6 * ear[23] : 0)) * (0.45 + 0.4 * song + (0.25 + 0.5 * song) * Math.max(0, band) ** 3);
+    }
+    list.length = 0; for (let k = 0; k < n; k += 1) if (S[k].r > 0) list.push(S[k]);
+    list.sort((a, b) => a.z - b.z); // far to near
+    n = list.length;
+    for (let k = 0; k < n; k += 1) {
+      const c = list[k];
+      at.setXYZW(k, c.x, c.y, c.z, c.r); is.setXYZW(k, c.seed, c.moult, c.kind, c.solid); how.setXYZW(k, c.turn, c.long, c.light, c.open); inkA.setXYZW(k, c.ink[0], c.ink[1], c.ink[2], c.shine);
+      if (c.f > 0) bro.setXYZW(k, c.bx, c.by, c.f, c.axis); else bro.setXYZW(k, c.nx, c.ny, 0, 0);
     }
     for (const a of [at, is, bro, how, inkA]) a.needsUpdate = true;
     geo.instanceCount = n;
+    return eye;
   }
-  frame.cells = S; // for the checks
   return frame;
 }

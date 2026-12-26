@@ -4,7 +4,7 @@
 // so bone axes are the world's: +Z forward, left on +X. Arms down from the T-pose: LeftArm z negative.
 import { fetchData } from "../core/util.js";
 
-export const XBOT_V = 2; // data/sunshine version: bump with sunshine.js when the bake changes
+export const XBOT_V = 3; // data/sunshine version: bump with sunshine.js when the bake changes
 
 let data = null;
 

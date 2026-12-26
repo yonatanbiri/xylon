@@ -1,0 +1,2 @@
+sun.jpg, made by analysis/sun-bake.py from pictures of 25 December 2026 at 304 and 171 angstroms.
+Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. https://sdo.gsfc.nasa.gov (public domain)

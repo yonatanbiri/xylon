@@ -4,6 +4,7 @@
 // The kick is the projectionist pressing the dish: the inks squeeze out from under the press and flow back;
 // the bass drives the flow, the pads turn the dyes, the hats stir the fine eddies.
 export default {
+  still: 1,
   name: "Liquid Light",
   scale: 1.0,
   fs: /* glsl */ `

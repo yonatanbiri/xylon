@@ -1,90 +1,14 @@
 # XYLON
 
-An audio-reactive visualizer for the XYLON mix (90s goa / psytrance, 29 tracks, 1:52:50), built for a ceiling projection.
+An audio-reactive visualizer for the XYLON mix (90s goa / psytrance, 29 tracks, 1:56:20), built for a ceiling projection.
 
 **Run:** double-click `start.command`, or run `python3 server.py` and open http://127.0.0.1:8765. The server serves this folder, plus the mix at `/mixV3.wav` with byte ranges so seeking works: the site's master `../mixtape V3 - xylon.wav`, or the plain render `../mixtape V3.wav` if the master is missing. `PORT=8766 python3 server.py` runs a second copy.
 
-## Layout
+## Where things are
 
-```
-index.html            the page: stage, corners, ident card, dock, Visuals and Tracks panels
-server.py             static server with range requests
-start.command         double-click launcher
-styles/
-  tokens.css          type, spacing, ink levels, sizes, timings: change the look here
-  base.css            reset, .label, .time
-  components.css      icon-btn, range, switch, panel, list, btn
-  layout.css          stage, corners, ident, dock and timeline, panels, overlay
-src/
-  main.js             wires the app and UI together; opens on Prism V2
-  core/               no DOM, no drawing
-    app.js            the frame loop: levels -> rest -> look.frame -> tracks -> "tick";
-                      steps the resolution down if a device can't keep up
-    audio.js          playback straight from <audio> (keeps going locked or in the background),
-                      pause/play fades, stall recovery, the listening copy, sync nudge ([ ] { } \)
-    music.js          precomputed music map (kicks, bands, sections, drops, tempo), and the
-                      texture it stands in with where there is no listening copy (Safari, Firefox)
-    listen.js         live analyser + music map -> the levels every look reads
-    spectrum.js       24 log bands from the live FFT (or from the map)
-    accents.js        each band against its own recent level: what just changed, instant attack (Prism, Ember and Canopy lock to the hits with it)
-    tracks.js         track list and current track
-    settings.js       per-look slider settings (saved), CONTROLS mapping
-    drive.js          Dynamic mode: the music drives the slider values
-    sigil.js          the point net sampled from assets/sigil.jpg
-    util.js           clamp, smoothstep, store, formatTime, fetchData (retries)...
-    clips.js          per-track clips: a track's opening played by its look (Electric Universe: Ember)
-    log.js            the event log: errors, playback, stream, tracks, looks, slow frames
-  gfx/
-    three-stage.js    the one shared Three.js renderer of the V2s (made on the first pick, kept), the
-                      beat helper (thump, kicks, energy, drop), springs, freeScene
-    flavour.js        per-track colour flavour, blended on track change
-    inks.js           OKLCH UV inks and analogous ink sets
-    space.js          Relic's flight: dust, nebula, warp streaks
-    deep-sky.js       Relic's background: deep-space scenes after photographs, drawn procedurally
-    planets.js        passing planets and moons (eleven surfaces, each one varied) and the stars
-    xbot.js           the X Bot body (Sunshine's dancer), fetched once and shared: Holy Men, Relic's pilot
-  looks/
-    index.js          the Visuals menu: order, controls, defaults per look; each look's module loads
-                      only when it is picked, and the rest are fetched quietly once the first is up
-    prism-v2.js       Prism V2
-    ember-v2.js       Ember V2: a field of glowing tiles that morph from one pagan relief to the next
-    pagan/            Ember's library: deities.js, more.js (figures drawn as code), reliefs.js (the atlas),
-                      order.js (the cleanest morph order, computed offline)
-    canopy-v2.js      Canopy V2: sailing a sunset sea toward the sun; the sky plays the music
-    relic-v2.js       Relic V2: a lit sculpture flying through deep space, a tiny pilot in a glass core
-    relic/shapes.js   Relic's endless shape families
-    fold-v2.js        Fold V2
-    portal-v2.js      Portal V2: the geodesic dome seen from below, hanging overhead (K.U.R.O. palette)
-    holy-men.js       Holy Men: the sleeve as a scene: a chrome man beneath a giant scanned head worn by 200 men
-    holy/place.js     where everything stands, in the sleeve's own pixels; the arch as mirrors and glass see it
-    holy/man.js       the chrome man (holy/relief.js: his fine modelling); holy/studio.js: the light he reflects
-    holy/arch.js      the arch's fibres; holy/glass.js: the pink spheres; holy/bolts.js: the electricity
-    holy/scan.js      Holy Men's head: the scan, its skin in the sleeve's colours, the change from man to man
-    holy/men.js       the 200 men as numbers, and how each reshapes the scan
-    sunshine.js       Sunshine: a 3D dance floor after the California Sunshine cover (own renderer): four
-                      patterned mannequins dancing motion capture locked to the kick, in formations
-                      that change with the phrases; two PA stacks whose drivers move like a real
-                      system's; leaping dolphins; a day cycle. P walks you onto the floor (W A S D,
-                      mouse to look)
-    sunshine/world.js Sunshine's scene: sky, floor, speakers, dolphins, skins, lights, day cycle
-    archive/          the V1s (Prism and Canopy in swarm.js, Ember, Relic, Portal, Fold, with
-                      points-gl.js), open only with ?v1
-  ui/                 dom, icons, chrome (auto-hide, panels), timeline, transport,
-                      volume, playlist, ident, visuals panel, overlay, keys,
-                      session (lock screen and media keys), pull (pull to refresh),
-                      logview (the event log on screen, #log), loading (the seed that
-                      grows with the download, ~10 s of the mix; the stream status after a play)
-data/                 tracks.json, music.json/bin, envelope.json/bin; sunshine/ (body and dances, baked)
-vendor/three/         Three.js r188 (MIT), for the V2s, Holy Men and Sunshine
-assets/sigil.jpg      the point source for the V1 point looks and Relic
-analysis/             offline scripts that build data/ from the WAV
-research/             canopy board, VJ art board, stage and mapping notes
-archive/legacy-app/   the previous app and every restore-v* build, untouched
-```
-
-## Adding a look
-
-Write `src/looks/<name>.js` exporting `create<Name>(app)`, returning `{ look, frame(levels), resize, play, track, key, dispose }` (a 3D look draws through `threeStage(app)`, see `portal-v2.js`). Parts only that look uses go in a folder named after it. Then add an entry to `ALL` in `src/looks/index.js` with the sliders it uses, its Reset defaults and `load: () => import("./<name>.js").then((m) => m.create<Name>)`. A track that should open with it gets a line in `CLIPS` (`src/core/clips.js`).
+- `ARCHITECTURE.md`: how it is built, every folder, how to add a look or a scene.
+- `AGENTS.md`: how to work on it (checks, taste, publishing); `CLAUDE.md` points there.
+- `NARRATIVE.md`: the film, track by track.
 
 ## Playback
 
@@ -131,23 +55,20 @@ sample positions as the plain render, so the map fits both.
 
 ## Credits
 
-Sunshine is made after the cover of *California Sunshine* (Miko & Har-El). Its dancers move to motion
-capture from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from
-NSF EIA-0196217), in the BVH conversion by B. Hahne (cgspeed). The body is Mixamo's X Bot (Adobe), baked
-into `data/sunshine` by `analysis/sunshine-bake.mjs`. 3D by Three.js (MIT licence, `vendor/three/LICENSE`).
-The speakers work like a Funktion-One Evo 6 system (bands from Funktion-One's published specifications).
+3D by Three.js (MIT, `vendor/three/LICENSE`). Each folder in `data/` that holds other people's work has a `CREDITS.txt`.
 
-Holy Men's head is made from "Infinite, 3D Head Scan" by Lee Perry-Smith (Infinite-Realities, ir-ltd.net), licensed
-under CC BY 3.0, based on a work at www.triplegangers.com; changed here (see `data/holy/CREDITS.txt`), baked by
-`analysis/holy-bake.py`. The chrome man's body comes from MakeHuman's base mesh (CC0), baked by
-`analysis/holy-man-bake.mjs`; the studio he reflects is "Studio Small 09" from Poly Haven (CC0).
-Juno's head of faces is made from the 3D scan "Head of Buddha" (1998.22), Fralin Museum of Art, University of
-Virginia (CC0, https://doi.org/10.18130/V3/NCPOAE), unwrapped and baked by `analysis/juno-unwrap.mjs` and
-`analysis/juno-bake.mjs` (see `data/juno/CREDITS.txt`).
-Ever Rest's cave, Tetragrammaton's temple and Four Dimensional's valley use CC0 scans from Poly Haven, CC0 silhouettes
-from PhyloPic, CC0 photographs from the Cleveland Museum of Art and public elevation data (Terrain Tiles on AWS, by
-Mapzen, from SRTM and others); each is listed in `data/cave`, `data/temple` and `data/desert` (`CREDITS.txt`).
-The stars over Whirlrain of Fire are the Yale Bright Star Catalogue's (see `data/sky/CREDITS.txt`).
+- **Dancers** (Age of Innocence, Breathe, Seratonin Sunrise): recorded routines from the AIST++ Dance Motion Dataset, Google LLC,
+  CC BY 4.0, changed here (R. Li, S. Yang, D. A. Ross, A. Kanazawa, ICCV 2021; S. Tsuchida, S. Fukayama, M. Hamasaki, M. Goto, ISMIR 2019).
+- **Bodies**: MakeHuman's base mesh and shapes (CC0): the shadow dancers, the outlined dancer, the chrome man of Desert Storm, the figure of
+  Polivoks. The robots of Breathe are Mixamo's X Bot (Adobe). That scene is made after the cover of *California Sunshine* (Miko & Har-El);
+  its speakers follow Funktion-One's published specifications for the Evo 6.
+- **Holy Men's head**: "Infinite, 3D Head Scan" by Lee Perry-Smith (Infinite-Realities, ir-ltd.net), CC BY 3.0, based on a work at
+  www.triplegangers.com, changed here. His studio is "Studio Small 09", Poly Haven (CC0).
+- **Juno's head**: "Head of Buddha" (1998.22), Fralin Museum of Art, University of Virginia (CC0, https://doi.org/10.18130/V3/NCPOAE).
+- **Ever Rest's cave, Tetragrammaton's temple, Four Dimensional's valley**: scans from Poly Haven (CC0), silhouettes from PhyloPic (CC0 or
+  public domain), sculptures from the Cleveland Museum of Art (CC0), elevation from Terrain Tiles on AWS (Mapzen, from SRTM and others).
+- **The sun**: NASA/SDO and the AIA, EVE and HMI science teams. **The moon**: NASA's Scientific Visualization Studio, CGI Moon Kit.
+  **The stars** over Whirlrain of Fire: the Yale Bright Star Catalogue.
 
 ## Hosting (xylon.live)
 

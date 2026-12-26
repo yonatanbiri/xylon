@@ -1,16 +1,18 @@
 import { PRELUDE } from "../sleeves.js";
 import { spectrum } from "../../core/spectrum.js";
+import { SUN, arches, journey } from "./sun.js";
 
 // The valley (Elixir, "Four Dimensional"; the sleeve's desert sunset): we race, level and smooth, down the middle of a
 // great desert valley at dusk, over a flat stony floor, between two ranges of mountains, toward the last light at its end.
 // The sky is a desert dusk's: clear layers of colour (apricot, rose and turquoise, then gold and violet, then ember and
-// indigo) with long thin bands of high cloud lying level across it. The sun is far off and hardly a thing at all: a few
-// level slices of light in the haze, as a low sun breaks up over hot ground, each slice as long as its channel is loud.
+// indigo) with long thin bands of high cloud lying level across it. The sun is far off, small and solid, low in the haze.
 // The mountains are real: the Eilat mountains on the right and Edom's on the left, from public elevation data
 // (data/desert, analysis/desert-bake.py), red sandstone in level beds over pale granite, cut by gullies running down every
 // slope, their shadows worked out over the land itself; farther ranges stand paler and bluer in the dust. The ground is two
-// scanned desert floors. Through the track the light sinks and goes from gold to ember.
-// On the music: the sun's slices and the cloud bands are the spectrum, the lows nearest the horizon; the same channels warm
+// scanned desert floors. The light goes from gold to ember, and from the middle
+// of the track on the sun grows until it stands huge behind the mountains, we lift off the valley and fall into it, and for the last
+// twenty-five seconds fly close over its surface, under its arches (sun.js).
+// On the music: the cloud bands are the spectrum, the lows nearest the horizon; the same channels warm
 // the slopes; each kick warms the light and pulls us on faster. Nothing here shakes, swells or zooms.
 
 const CW = 768, CH = 1088, STEP = 40, LIFT = 2.35; // the elevation strip (points across, along; metres apart), and how much it is heightened
@@ -23,12 +25,15 @@ const COMMON = /* glsl */ `
 uniform float uCh[24], uFlow, uGo, uAlong, uGlowK, uWave[4];
 // each kick sends a swell of the sun's light out along the valley toward us: over the floor and up both ranges. far: metres ahead, on a log scale
 float swell(float far) { float s = 0.0, l = log(far + 6.0); for (int i = 0; i < 4; i++) { float w = (l - (10.2 - uWave[i] * 9.0)) / 0.62; s += exp(-w * w) * exp(-uWave[i] * 1.1); } return s * uLive; }
-const float HOR = -0.15, FOC = 1.6, EYE = 1.75; // the horizon, the lens, the eye's height over the ground
+uniform float uHor, uEyeH, uMood;
+#define HOR uHor
+#define EYE uEyeH
+const float FOC = 1.6; // the horizon, the eye's height over the ground, the lens
 float bandAt(float t) { float x = clamp(t, 0.0, 1.0) * 23.0; int i = int(min(22.0, floor(x))); return mix(uCh[i], uCh[i + 1], x - float(i)); }
-vec3 mood(vec3 a, vec3 b, vec3 c) { float t = uProg * 2.0; return t < 1.0 ? mix(a, b, smoothstep(0.0, 1.0, t)) : mix(b, c, smoothstep(1.0, 2.0, t)); }
+vec3 mood(vec3 a, vec3 b, vec3 c) { float t = uMood * 2.0; return t < 1.0 ? mix(a, b, smoothstep(0.0, 1.0, t)) : mix(b, c, smoothstep(1.0, 2.0, t)); }
 vec3 hazeCol() { return mood(vec3(0.98, 0.72, 0.52), vec3(0.93, 0.50, 0.46), vec3(0.62, 0.26, 0.42)); }
 vec3 sunCol() { return mood(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.52, 0.22), vec3(1.0, 0.34, 0.15)); }
-float sunY() { return HOR + mix(0.075, -0.03, smoothstep(0.0, 0.97, uProg)); }
+float sunY() { return HOR + mix(0.075, 0.02, smoothstep(0.0, 0.97, uMood)); }
 `;
 
 const VS = /* glsl */ `
@@ -76,7 +81,7 @@ void main() {
   float shade = smoothstep(0.15, 0.85, f.a) * (0.55 + 0.45 * smoothstep(0.04, 0.30, g0)), nl = max(0.0, dot(n, L)) * shade, a = atan(vW.x, max(vW.z - uAlong, 1.0));
   float play = bandAt(0.08 + abs(a) * 0.95);
   vec3 sky = mood(vec3(0.34, 0.38, 0.60), vec3(0.36, 0.20, 0.52), vec3(0.17, 0.11, 0.38));
-  vec3 c = rock * (sunCol() * smoothstep(0.03, 0.95, nl) * (1.60 + 0.75 * play + 1.7 * swell(vFar)) * mix(1.0, 0.66, uProg) + sky * (0.16 + 0.50 * f.b) * (0.55 + 0.45 * n.y));
+  vec3 c = rock * (sunCol() * smoothstep(0.03, 0.95, nl) * (1.60 + 0.75 * play + 1.7 * swell(vFar)) * mix(1.0, 0.66, uMood) + sky * (0.16 + 0.50 * f.b) * (0.55 + 0.45 * n.y));
   c *= 0.50 + 0.56 * f.b;
   // the air: every range farther off is paler and bluer, and the dust lies thick along their feet
   float air = 1.0 - exp(-vFar / 26000.0 - vFar / 15000.0 * exp(-h / 230.0));
@@ -92,12 +97,13 @@ export default {
   still: 1,
   uniforms: {
     uCh: () => new Float32Array(24), uWave: () => new Float32Array([9, 9, 9, 9]), uFlow: 0, uGo: 0, uPace: 0, uAlong: START, uGlowK: 0,
-    uNear: null, uNearN: null, uWide: null,
+    uNear: null, uNearN: null, uWide: null, uSun: null, uHor: -0.15, uEyeH: 1.75, uMood: 0, uHere: 0, uLow: 0, uSpace: 0, uSunT: 0, uAt: (T) => new T.Vector3(0, 0, 30), uFore: (T) => new T.Vector3(0, 0, -1), uUp: (T) => new T.Vector3(0, 1, 0),
   },
   build(THREE, scene, U, state) {
     const own = scene.children[0].material.uniforms, at = (f) => new URL(`../../../data/desert/${f}`, import.meta.url).href;
     const pic = (f) => { const t = new THREE.TextureLoader().load(at(f)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.colorSpace = THREE.NoColorSpace; return t; };
-    own.uNear.value = pic("near.jpg"); own.uNearN.value = pic("near-n.jpg"); own.uWide.value = pic("wide.jpg");
+    own.uNear.value = pic("near.jpg"); own.uNearN.value = pic("near-n.jpg"); own.uWide.value = pic("wide.jpg"); own.uSun.value = pic("../sun/sun.jpg"); own.uSun.value.wrapS = own.uSun.value.wrapT = THREE.ClampToEdgeWrapping;
+    state.arches = arches(THREE, PRELUDE.replace("varying vec2 vUv;", "") + COMMON, { ...U, ...own }, scene);
     const pause = () => new Promise((r) => setTimeout(r, 0));
     (async () => {
       const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = at("heights.png"); });
@@ -147,7 +153,7 @@ export default {
       state.stretches = [0, 1].map(() => { // the stretch we are in, and the one after it
         const g = new THREE.BufferGeometry(), uTile = { value: new THREE.Vector2(0, 1) };
         g.setAttribute("position", geo.attributes.position); g.setIndex(geo.index);
-        const mat = new THREE.ShaderMaterial({ uniforms: { ...U, uCh: own.uCh, uFlow: own.uFlow, uGo: own.uGo, uAlong: own.uAlong, uGlowK: own.uGlowK, uWave: own.uWave, uForm: { value: form }, uTile }, vertexShader: HEAD + COMMON + VS, fragmentShader: HEAD + COMMON + ROCK_FS, side: THREE.DoubleSide, toneMapped: false });
+        const mat = new THREE.ShaderMaterial({ uniforms: { ...U, uCh: own.uCh, uFlow: own.uFlow, uGo: own.uGo, uAlong: own.uAlong, uGlowK: own.uGlowK, uWave: own.uWave, uHor: own.uHor, uEyeH: own.uEyeH, uMood: own.uMood, uForm: { value: form }, uTile }, vertexShader: HEAD + COMMON + VS, fragmentShader: HEAD + COMMON + ROCK_FS, side: THREE.DoubleSide, toneMapped: false });
         const mesh = new THREE.Mesh(g, mat);
         mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.visible = false;
         scene.add(mesh);
@@ -172,16 +178,21 @@ export default {
     own.uGo.value += sec * own.uPace.value;
     const goal = START + RUN * U.uProg.value, now = own.uAlong.value;
     own.uAlong.value = Math.abs(goal - now) > 4000 ? goal : now + sec * live * (RUN / LENGTH) + (goal - now) * Math.min(1, sec * 0.5);
+    // where the journey stands, by the track's own clock (held to it gently, so no frame can jump)
+    const clock = U.uProg.value * LENGTH; state.t = state.t === undefined || Math.abs(clock - state.t) > 1 ? clock : state.t + sec * live + (clock - state.t) * Math.min(1, sec * 0.8);
+    const j = journey(state.t), c = Math.cos(j.phi), s = Math.sin(j.phi), ct = Math.cos(j.tilt), st = Math.sin(j.tilt); own.uMood.value = Math.min(1, state.t / 150);
+    own.uHor.value = j.hor; own.uEyeH.value = j.high; own.uHere.value = j.here; own.uLow.value = j.low; own.uSpace.value = j.space; own.uSunT.value += sec * (0.05 + 0.95 * live) * (0.5 + 0.35 * state.kick);
+    own.uAt.value.set(0, s * j.far, c * j.far); own.uFore.value.set(0, -ct * s + st * c, -ct * c - st * s); own.uUp.value.set(0, st * s + ct * c, st * c - ct * s); if (state.arches) state.arches.visible = j.low > 0.01;
     (state.stretches || []).forEach(({ g, mesh, uTile }, i) => {
       const k = Math.floor(own.uAlong.value / TILE) + i, back = k % 2 === 1, a = Math.max(0, Math.floor((own.uAlong.value - k * TILE) / STEP) + 4), b = Math.min(CH - 1, Math.ceil((own.uAlong.value + SEE - k * TILE) / STEP));
-      mesh.visible = b > a;
+      mesh.visible = b > a && own.uHor.value > -3.4;
       if (b <= a) return;
       uTile.value.set((back ? k + 1 : k) * TILE, back ? -1 : 1);
       const from = back ? CH - 1 - b : a, to = back ? CH - 1 - a : b;
       g.setDrawRange(state.rows[from], state.rows[to] - state.rows[from]);
     });
   },
-  fs: `${COMMON}${/* glsl */ `
+  fs: `${COMMON}${SUN}${/* glsl */ `
 uniform sampler2D uNear, uNearN, uWide;
 uniform float uPace;
 // a stone passing this fast is drawn along its way for a third of a frame, as a camera sees it, so the floor streams and never flickers
@@ -203,19 +214,13 @@ vec3 heaven(vec2 p) {
   vec3 lit = mix(sc, mood(vec3(1.0, 0.52, 0.42), vec3(1.0, 0.34, 0.34), vec3(0.90, 0.17, 0.24)), smoothstep(0.1, 0.8, hgt)), dim = layers(y + 0.18) * 0.72;
   c = mix(c, mix(dim, lit * (0.86 + 0.5 * band), under * (0.35 + 0.65 * band)), cl * thin * (0.42 + 0.45 * band));
   c += lit * pow(cl, 3.0) * under * thin * band * 0.22;
-  // the sun: a few level slices of light, far off in the haze, never a disc: each as long as its channel is loud, drifting apart
-  // and thinning as it sinks
-  float sy = sunY() + 0.012, glow = 0.0, core = 0.0, px = 2.0 / min(uRes.x, uRes.y) / uZoom;
-  if (abs(p.x) < 0.14 && p.y < sy + 0.09) for (int i = 0; i < 9; i++) {
-    float k = float(i), v = bandAt((k + 0.5) / 9.0), at = sy - 0.026 + 0.0088 * k * (1.0 + 0.10 * k * uProg) + 0.0012 * sin(uTime * 0.5 + k * 1.7), chord = sqrt(max(0.02, 1.0 - pow((k - 3.6) / 5.4, 2.0)));
-    float len = 0.046 * chord * (0.40 + 1.15 * v + 0.12 * sin(k * 2.4 + uTime * 0.23)), x = abs(p.x + 0.004 * sin(k * 3.1 + uTime * 0.31)), th = 0.0024 * (0.6 + 0.9 * v) * (1.0 - 0.055 * k);
-    float bar = smoothstep(len + 0.020, len - 0.012, x) * exp(-pow(max(0.0, abs(p.y - at) - px * 0.3) / (th + px * 0.45), 2.0)); core = max(core, bar * step(HOR, at) * (0.70 + 0.5 * v));
-  }
+  // the sun's glow in the haze, round where it stands
+  float sy = sunY() + 0.012, glow = 0.0;
   vec2 s = p - vec2(0.0, sy); float sr = length(s * vec2(0.62, 1.0));
   glow = exp(-sr / 0.050) * 0.55 + exp(-sr / 0.19) * (0.30 + 0.42 * uGlowK) + exp(-sr / 0.62) * 0.18 + exp(-y / 0.030) * exp(-abs(p.x) / 0.8) * 0.34;
   c = mix(c, hazeCol(), exp(-y * 11.0) * 0.55);
   c += sc * glow * (1.0 + 0.25 * uDrop);
-  return mix(c, mix(vec3(1.0, 0.95, 0.80), sc * 1.15, 0.15 + 0.5 * uProg) * 1.15, sat(core));
+  return c;
 }
 vec3 ground(vec2 p) {
   float dy = HOR - p.y, t = EYE / max(dy, 1e-4);
@@ -239,7 +244,7 @@ vec3 ground(vec2 p) {
   vec3 n = normalize(vec3(m.x * 0.75, 1.0, m.y * 0.75)), L = normalize(vec3(-p.x * 0.8, 0.30, 1.0));
   float nl = max(0.0, dot(n, L)) / 0.30, toward = exp(-abs(p.x) / (0.16 + dy * 0.9));
   vec3 sky = mood(vec3(0.62, 0.50, 0.70), vec3(0.52, 0.30, 0.58), vec3(0.28, 0.15, 0.44));
-  vec3 c = alb * (mix(sky, vec3(dot(sky, vec3(0.333))), 0.35) * 0.72 + mix(sunCol(), vec3(1.0, 0.80, 0.58), 0.45) * min(nl, 2.4) * (0.24 + 0.54 * toward + (0.34 + 0.95 * toward) * swell(far)) * mix(1.0, 0.55, uProg));
+  vec3 c = alb * (mix(sky, vec3(dot(sky, vec3(0.333))), 0.35) * 0.72 + mix(sunCol(), vec3(1.0, 0.80, 0.58), 0.45) * min(nl, 2.4) * (0.24 + 0.54 * toward + (0.34 + 0.95 * toward) * swell(far)) * mix(1.0, 0.55, uMood));
   // toward the horizon the air takes it
   vec3 dusk = mix(hazeCol() * 0.86, sky * 0.95, smoothstep(0.1, 1.2, abs(p.x)) * 0.6) + sunCol() * 0.30 * exp(-abs(p.x) * 3.0);
   c = mix(c, dusk, 1.0 - exp(-far / 1100.0));
@@ -249,7 +254,10 @@ vec3 scene(vec2 p0) {
   vec2 s = vec2(0.0, HOR), p = s + (p0 * 2.0 - s) / uZoom;
   float px = 2.0 / min(uRes.x, uRes.y) / uZoom, over = sat((p.y - HOR) / px + 0.5);
   if (over <= 0.0) return ground(p);
-  vec3 c = heaven(vec2(p.x, max(p.y, HOR)));
+  vec2 up_ = vec2(p.x, max(p.y, HOR)); vec3 c = uSpace < 1.0 ? heaven(up_) : vec3(0.0); c = mix(c, vec3(0.020, 0.003, 0.002), uSpace);
+  if (uHere > 0.0) { // the sun, veiled where it stands low in the valley's air
+    vec4 s = sunAt(up_); float veil = (1.0 - uSpace) * smoothstep(18.0, 5.0, length(uAt)) * (0.10 + 0.62 * exp(-(up_.y - HOR) * 5.0)); c = c * (1.0 - s.a * uHere) + mix(s.rgb, hazeCol() * mix(0.4, 1.0, s.a) * max(s.r, s.a * 0.7), veil) * uHere;
+  }
   return over >= 1.0 ? c : mix(ground(vec2(p.x, HOR - px * 0.5)), c, over);
 }
 `}`,

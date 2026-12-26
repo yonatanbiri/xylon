@@ -1,6 +1,5 @@
 Tetragrammaton's temple
 
-Stone: "Rock Surface" scan, Poly Haven (polyhaven.com), CC0.
 Reliefs: modelled after photographs from the Cleveland Museum of Art's open access collection (CC0), by analysis/temple-relief.mjs:
   Nataraja, Shiva as the Lord of Dance (1930.331), https://www.clevelandart.org/art/1930.331
   Triad (1948.459), https://www.clevelandart.org/art/1948.459

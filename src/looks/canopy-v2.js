@@ -11,6 +11,7 @@
 // glow softly; the bass lifts the swell; the clouds float at the track's tempo; a drop brightens the light
 // over a second or two. The Dynamic look's pumping (glow, zoom, motion, colour) is smoothed
 // over seconds. Pause: the clouds and the waves slow to a drift.
+// Future Prophecy's "Vertigo" sails on from here: the sea becomes a river, rapids and a mountain of falls (canopy/ride.js).
 import { threeStage, createBeat, freeScene } from "../gfx/three-stage.js";
 import { createFlavour } from "../gfx/flavour.js";
 import { driveLook } from "../core/drive.js";
@@ -43,6 +44,7 @@ void main() {
 
 const FS = /* glsl */ `
 precision highp float;
+uniform sampler2D uRiver; uniform float uRide, uHigh, uYaw;
 uniform vec2 uRes;
 uniform float uT, uTravel, uDrift, uWave, uPortal, uSwell, uKick, uBass, uHats, uEnergy, uLive, uGlow, uSat, uZoom;
 uniform float uDrop, uWarm, uMotion, uSixteenth, uBillow, uSail, uRoll, uPitch, uMount;
@@ -210,7 +212,7 @@ void main() {
   // horizon breathes rather than sways)
   float cr = cos(uRoll), sr = sin(uRoll);
   vec2 q0 = vec2(p0.x, p0.y - HOR);
-  p0 = vec2(cr * q0.x + sr * q0.y, -sr * q0.x + cr * q0.y) + vec2(0.0, HOR + uPitch);
+  p0 = vec2(cr * q0.x + sr * q0.y, -sr * q0.x + cr * q0.y) + vec2(uYaw, HOR + uPitch);
   vec2 p = SUN + (p0 - SUN) / uZoom;
   vec3 c;
   if (p.y >= HOR) {
@@ -220,7 +222,7 @@ void main() {
     // and it reflects the sky (Fresnel: a mirror at a glance far off, dark and deep looking down)
     float dy = HOR - p.y;
     vec3 dir = normalize(vec3(p.x, -dy, FOC));
-    float t = 1.0 / -dir.y;
+    float t = uHigh / -dir.y;
     vec2 xz = dir.xz * t;
     float foot = length(fwidth(xz));
     xz.y += uSail; // sailing toward the sun: the sea flows toward us
@@ -244,6 +246,8 @@ void main() {
     // haze where the sea meets the sky
     c = mix(c, vec3(0.95, 0.7, 0.8), exp(-dy * 45.0) * 0.35);
   }
+  // Vertigo's river and its cliffs (canopy/ride.js), a picture of their own, laid over the sky and the sea
+  if (uRide > 0.001) { vec4 f = texture2D(uRiver, vUv); c = c * (1.0 - f.a) + f.rgb; }
   c *= uGlow;
   c += vec3(1.0, 0.6, 0.4) * uDrop * 0.05 * exp(-length(p - SUN) * 2.0);
   float lum = dot(c, vec3(0.3, 0.55, 0.15));
@@ -292,7 +296,7 @@ export function createCanopyV2(app) {
     const U = {
       uRes: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uTravel: { value: 0 }, uDrift: { value: 0 }, uWave: { value: 0 }, uKick: { value: 0 }, uPortal: { value: 0.5 }, uSwell: { value: 0 },
       uBass: { value: 0 }, uHats: { value: 0 }, uEnergy: { value: 0 }, uLive: { value: 0 }, uGlow: { value: 1 }, uSat: { value: 1 }, uZoom: { value: 1 },
-      uDrop: { value: 0 }, uWarm: { value: 0.5 }, uMotion: { value: 1 }, uSixteenth: { value: 0 }, uBillow: { value: 0 }, uSail: { value: 0 }, uRoll: { value: 0 }, uPitch: { value: 0 }, uMount: { value: 0 },
+      uDrop: { value: 0 }, uWarm: { value: 0.5 }, uMotion: { value: 1 }, uSixteenth: { value: 0 }, uBillow: { value: 0 }, uSail: { value: 0 }, uRoll: { value: 0 }, uPitch: { value: 0 }, uMount: { value: 0 }, uRiver: { value: null }, uRide: { value: 0 }, uYaw: { value: 0 }, uHigh: { value: 1 },
       uBands: { value: new Float32Array(24) }, uLead: { value: 0 }, uShine: { value: 0 },
       uSkyDeep: { value: new THREE.Vector3(...MOODS.sunset[0]) }, uSkyViolet: { value: new THREE.Vector3(...MOODS.sunset[1]) }, uSkyMag: { value: new THREE.Vector3(...MOODS.sunset[2]) },
       uSkyFire: { value: new THREE.Vector3(...MOODS.sunset[3]) }, uSkyHaze: { value: new THREE.Vector3(...MOODS.sunset[4]) },
@@ -421,6 +425,11 @@ export function createCanopyV2(app) {
     // the mountains: first seen after a minute at sea, nearest after about six
     const mt = Math.max(0, Math.min(1, (atSea - 60) / 300));
     U.uMount.value = mt * mt * (3 - 2 * mt);
+    // Vertigo: the sea becomes a river, and the river goes over the edge, with us on it
+    if (fp != null && !world.asked) { world.asked = true; import("./canopy/ride.js").then((m) => { if (alive && world) { world.ride = m.createRide(world.THREE, U); U.uRiver.value = world.ride.rt.texture; } }).catch(() => {}); }
+    const on = fp != null && world.ride ? world.ride.frame(st.renderer, L, sec, live, fp) : null;
+    U.uRide.value = on ? 1 : 0; U.uHigh.value = on ? on.high : 1;
+    U.uYaw.value = on ? on.yaw : 0; if (on) { U.uRoll.value = on.roll; U.uPitch.value = -on.pitch; U.uZoom.value = 1; }
     st.renderer.render(world.scene, world.camera);
   }
 
@@ -438,7 +447,7 @@ export function createCanopyV2(app) {
     dispose() {
       alive = false;
       if (st) st.show(false);
-      if (world) freeScene(world.scene);
+      if (world) { freeScene(world.scene); world.ride?.dispose(); }
       world = null;
     },
   };

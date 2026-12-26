@@ -3,6 +3,7 @@
 // moon in a violet night. The light through them shifts colour as they turn; the veins carry a pulse of
 // light out from the root on each kick, the bass bends the sheets, the pads warm the moon.
 export default {
+  still: 1,
   name: "Membrane",
   scale: 1.0,
   fs: /* glsl */ `

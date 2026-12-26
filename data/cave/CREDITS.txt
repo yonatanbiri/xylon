@@ -1,6 +1,6 @@
 Ever Rest's cave
 
-Rock: "Rock Pitted Mossy" scan, Poly Haven (polyhaven.com), CC0.
+Rock: "Rock Boulder Dry" and "Rock Wall 02" scans, Poly Haven (polyhaven.com), CC0; packed by analysis/rock-bake.py.
 Animals: silhouettes from PhyloPic (phylopic.org), all CC0 or public domain, turned into distance maps by analysis/cave-bake.py:
   Bos bison, by Patricia Holroyd (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/d65f6782-5a32-4b77-8448-4081bf1dfa02
   Bos bison, by Tracy Heath (https://creativecommons.org/publicdomain/zero/1.0/) https://www.phylopic.org/images/d44d834e-1c32-4a08-a5d5-f30139de4450
