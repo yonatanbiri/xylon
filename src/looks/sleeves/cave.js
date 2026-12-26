@@ -14,7 +14,10 @@ import { createShade, SHADE, FIGURES } from "./dancer.js";
 // one touches it, it stops and stays, cut into it: the oldest engravings there are.
 // The pigments are the sleeve's colours, measured one by one (INK below). The rock is a scan (Poly Haven, CC0),
 // the animals are PhyloPic's (CC0), the people, hands, fish and lizard are drawn in analysis/cave-bake.py.
-// On the music: the kick is where the feet land, and sends a gleam from the light out through the painted lines;
+// The view is the dancer's own head as recorded: it jumps when they jump, and nothing is added to it.
+// On the wall of the others the light leaps on every kick and the dark between grows through the track, until the cave is lit like a
+// techno club: one white flash a kick, pitch black between; when the kick stops, the warm light comes back.
+// On the music: the kick sends a gleam from the light out through the painted lines;
 // each drawing, and each depth of the great one, is lit by one of the 24 channels; the shaft, its pool and the light on the walls are one light, and swell together.
 const FLOOR = -1.7, NU = 400, ROUND = 800, SPOTS = 28, GENS = 5, DRAWINGS = SPOTS * GENS, TAU = Math.PI * 2;
 const rnd = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -39,7 +42,7 @@ const plan = (a) => RAD * (1 + 0.34 * fbm(Math.sin(a) * 1.3 + 5, 2, Math.cos(a) 
 const swell = (x, y, z, floor) => (floor ? 0.30 * fbm(x * 0.22, 0, z * 0.22, 3) : 5.2 * fbm(x * 0.062 + 3, y * 0.075, z * 0.062, 3) + 1.15 * fbm(x * 0.21 + 9, y * 0.30, z * 0.21, 3) + 0.22 * fbm(x * 0.8, y * 0.8 + 4, z * 0.8, 2));
 
 const GLSL = /* glsl */ `
-uniform vec3 uEye, uFire, uFireCol; uniform mat3 uCam; uniform mat4 uShadeAt; uniform sampler2D uShade; uniform float uFlame, uWide, uShaft, uDust, uEar[24], uWave[4]; uniform vec2 uShadeK; uniform float uClear, uStage, uReveal, uBare;
+uniform vec3 uEye, uFire, uFireCol; uniform mat3 uCam; uniform mat4 uShadeAt; uniform sampler2D uShade; uniform float uFlame, uWide, uShaft, uDust, uEar[24], uWave[4]; uniform vec2 uShadeK; uniform vec3 uFlare; uniform float uBlack, uClear, uStage, uReveal, uBare;
 const vec3 INK[12] = vec3[12](vec3(0.145,0.086,0.039), vec3(0.314,0.188,0.082), vec3(0.412,0.302,0.133), vec3(0.580,0.388,0.137), vec3(0.647,0.596,0.180), vec3(0.412,0.365,0.333),
   vec3(0.651,0.627,0.604), vec3(0.671,0.792,0.345), vec3(0.773,0.455,0.149), vec3(0.867,0.859,0.843), vec3(0.298,0.184,0.322), vec3(0.553,0.300,0.200));
 vec3 ink(float k) { vec3 c = INK[int(clamp(k + 0.5, 0.0, 11.0))]; return c * c * (0.3 + 0.7 * c); } // to light
@@ -100,15 +103,20 @@ vec3 lit(vec3 base, vec3 p, vec3 n, vec3 g, float ao, float cav, float gloss, fl
   float nl = max(dot(n, L), 0.0) * smoothstep(-0.15, 0.25, dot(g, L)), sh = mix(mix(0.05, 0.02, uStage), 1.0, max(shadow(p), lifted));
   vec3 V = normalize(uEye - p), H = normalize(L + V);
   vec3 fire = uFireCol * uFlame / (max(2.6, 0.42 * uWide * uWide) + d2) * mix(1.0, 0.22, smoothstep(0.12, 0.95, p.y / max(uWide, 6.0)) * smoothstep(5.0, 12.0, uWide)); // the heights stay dark
+  // on the wall of the many (uStage) the light falls between the kicks and leaps on each (uFlare.x): strongest straight ahead and near the floor, where it comes
+  // from. The two grow apart through the track (uFlare.y): at first a wall that brightens, at the end all but darkness, and a blaze. What comes from every side
+  // does not leap with it, so the shadows are pale between kicks and deep on them. With no kick for a while (uFlare.z) it burns steadily
+  float mid = pow(max(0.0, dot(normalize(p.xz - uFire.xz), -normalize(uCam[2].xz))), 14.0) * exp(-max(0.0, p.y + 1.5) * 0.10), deep = uFlare.y;
+  float burst = mix(1.0, mix(mix(0.78, 0.16, deep) + uFlare.x * (mix(0.26, 0.74, deep) + mix(0.40, 1.45, deep) * mid), 1.0, uFlare.z), uStage), round_ = mix(1.0, mix(mix(0.90, 0.34, deep) - 0.12 * uFlare.x, 0.75, uFlare.z), uStage); fire *= burst;
   float k = ao * mix(0.55, 1.0, cav);
   float sun = fallen(p) * uShaft; vec3 b = uFire - p; float b2 = dot(b, b); // what the pool sends round the cave comes from every side
   vec3 day = vec3(0.034, 0.029, 0.026) * (0.35 + 0.65 * uReveal) + vec3(1.0, 0.88, 0.68) * sun * 1.9 * (max(n.y, 0.0) + 0.04) + vec3(1.0, 0.74, 0.46) * uShaft * 24.0 / (150.0 + b2);
-  return base * (fire * (nl * sh * mix(0.6, 1.0, cav) + (0.11 + 0.05 * smoothstep(5.0, 14.0, uWide)) * k * mix(0.6, 1.0, sh)) + day * k) + fire * gloss * pow(max(dot(n, H), 0.0), 26.0) * sh * nl * 0.09;
+  return base * (fire * (nl * sh * mix(0.6, 1.0, cav) + (0.11 + 0.05 * smoothstep(5.0, 14.0, uWide)) * k * mix(0.6, 1.0, sh) * round_ / burst) + day * k * round_) + fire * gloss * pow(max(dot(n, H), 0.0), 26.0) * sh * nl * 0.09;
 }
 vec3 airy(vec3 c, vec3 p) { return mix(c, vec3(0.115, 0.066, 0.034), 1.0 - exp(-length(p - uEye) / 150.0)) + vec3(1.0, 0.80, 0.54) * shaft(p) * uShaft * 0.021; } // the air of a very large place
 float line(float d, float w, float px) { return smoothstep(w + px * 0.75, w - px * 0.75, d) * min(1.0, 2.2 * w / px); }
 float gleam(vec3 p) { float far = length(p - uFire) * min(1.0, 6.0 / uWide), g = 0.0; for (int i = 0; i < 4; i++) g += exp(-pow((far - 4.0 - uWave[i] * 15.0) / 1.1, 2.0)) * exp(-uWave[i] * 2.2); return g * uLive; }
-vec3 show(vec3 c) { return pow(aces(c * 0.92), vec3(0.4545)); }
+vec3 show(vec3 c) { return pow(aces(c * 0.92 * uBlack), vec3(0.4545)); } // (uBlack: in the club, how much of anything is seen at all)
 #endif
 `;
 const CLIP = /* glsl */ `
@@ -250,7 +258,7 @@ void main() {
   float sun = fallen(vP) * uShaft, up = dot(n, normalize(vec3(0.15, 1.0, 0.1))), rim = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 L = uFire - vP; float d2 = dot(L, L); L /= sqrt(d2);
   vec3 c = base * (vec3(1.0, 0.88, 0.68) * sun * 1.15 * smoothstep(-0.25, 1.0, up) + vec3(1.0, 0.36, 0.20) * sun * 0.20 * smoothstep(-0.6, 0.1, up) * smoothstep(0.5, -0.1, up) + uFireCol * uFlame / (0.42 * uWide * uWide + d2) * (0.10 + 0.55 * max(dot(n, L), 0.0)) + vec3(0.10, 0.075, 0.055) * uShaft * (0.7 + 0.3 * n.y));
   c += vec3(1.0, 0.82, 0.58) * (pow(max(dot(n, normalize(v + vec3(0.0, 1.0, 0.0))), 0.0), 34.0) * 0.13 * (0.5 + fine) + rim * 0.07) * sun;
-  float near = smoothstep(0.20, 0.36, distance(vP, uEye)); if (near < 0.004) discard;
+  float near = smoothstep(0.20, 0.36, distance(vP, uEye)) * smoothstep(0.36, 0.52, x); if (near < 0.004) discard;
   gl_FragColor = vec4(show(c * (0.62 + 0.38 * near)), near);
 }`;
 
@@ -351,7 +359,7 @@ export default {
     const at = (f) => new URL(`../../../data/cave/${f}`, import.meta.url).href;
     const pic = (f, srgb) => new THREE.TextureLoader().loadAsync(at(f)).then((t) => { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = srgb ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.anisotropy = 4; return t; });
     const own = {
-      uEye: { value: new THREE.Vector3(0, 0, -4) }, uFire: { value: new THREE.Vector3(0, FLOOR + 0.8, -7) }, uFireCol: { value: new THREE.Vector3() }, uCam: { value: new THREE.Matrix3() }, uFlame: { value: 0.8 }, uEar: { value: new Array(24).fill(0) },
+      uEye: { value: new THREE.Vector3(0, 0, -4) }, uFire: { value: new THREE.Vector3(0, FLOOR + 0.8, -7) }, uFireCol: { value: new THREE.Vector3() }, uCam: { value: new THREE.Matrix3() }, uFlame: { value: 0.8 }, uFlare: { value: new THREE.Vector3() }, uBlack: { value: 1 }, uEar: { value: new Array(24).fill(0) },
       uShade: { value: null }, uShadeK: { value: new THREE.Vector2(3, 1.2) }, uWide: { value: 26 }, uShaft: { value: 1 }, uDust: { value: 0 }, uFlow: { value: 0 }, uReveal: { value: 1 }, uBare: { value: 1 }, uCut: { value: null }, uCutAt: { value: new THREE.Matrix4() }, uFig: { value: Array.from({ length: FIGURES }, () => new THREE.Vector4()) }, uCutOn: { value: 0 }, uTurn: { value: 0 }, uInto: { value: 0 }, uFull2: { value: null }, uWho2: { value: null }, uClear: { value: 0 }, uStage: { value: 0 }, uShadeAt: { value: new THREE.Matrix4() }, uWave: { value: [9, 9, 9, 9] }, uWhole: { value: 0 }, uBig: { value: null }, uFull: { value: null }, uWho: { value: null }, uFour: { value: new THREE.Vector4() }, uPaint: { value: new Array(DRAWINGS).fill(0) }, uRock: { value: null }, uRockN: { value: null }, uShapes: { value: null },
     };
     Object.assign(state, { own, hi: new Float32Array(24).fill(0.3), lo: new Float32Array(24), m: new THREE.Matrix4(), e: new THREE.Euler(0, 0, 0, "YXZ") });
@@ -451,10 +459,10 @@ export default {
       mesh(rock_(hall), rockMat, 1);
       mesh(draw, new THREE.ShaderMaterial({ ...pass("attribute vec4 aI, aA; attribute vec2 aQ; attribute vec3 aB; varying vec3 vP, vN; varying vec4 vI; varying vec2 vQ; flat varying vec4 vA; flat varying vec3 vB; void main() { vP = position; vN = normal; vI = aI; vQ = aQ; vA = aA; vB = aB; gl_Position = clip(position + normalize(uEye - position) * (0.05 + 0.035 * length(uEye - position))); }", DRAW_FS), side: THREE.DoubleSide, transparent: true, depthWrite: false }), 2);
       if (state.dancer) { // what they see of themselves: their own arms
-        own.uShift = { value: new THREE.Vector3() }; own.uGrown = { value: 0 }; state.arms = state.dancer.arms(new THREE.ShaderMaterial({ uniforms: { ...uniforms, uShift: own.uShift, uGrown: own.uGrown }, side: THREE.DoubleSide, transparent: true,
+        own.uShift = { value: new THREE.Vector3() }; own.uGrown = { value: 0 }; const arm = (more) => state.dancer.arms(new THREE.ShaderMaterial({ ...more, uniforms: { ...uniforms, uShift: own.uShift, uGrown: own.uGrown }, side: THREE.DoubleSide, transparent: true,
           vertexShader: `#include <common>\n#include <skinning_pars_vertex>\n#undef PI\n${HEAD}${GLSL}${CLIP}uniform vec3 uShift; varying vec3 vP, vN, vR; void main() {\n#include <skinbase_vertex>\n#include <beginnormal_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n vR = position; vN = objectNormal; vP = transformed + uShift; vec4 c = clip(vP); c.z = -c.w + 0.02 * ((3.03 / 2.97) * c.w - 2.0 * 3.0 * 0.03 / 2.97 + c.w); gl_Position = c; }`, // always before the rock, and cut off cleanly where it passes behind the eye,
           fragmentShader: `#define FRAG\n${HEAD}${GLSL}${ARM_FS}` }));
-        state.arms.renderOrder = 90; scene.add(state.arms);
+        const first = arm({ colorWrite: false }); state.arms = new THREE.Group(); state.arms.add(first, arm({})); first.renderOrder = 89; state.arms.children[1].renderOrder = 90; scene.add(state.arms); // first how deep it lies, then its colour: where it thins out near the eye, its far side does not show through
       }
       state.ready = true;
     })().catch((e) => console.error("cave", e));
@@ -480,15 +488,14 @@ export default {
     state.b += (sec / beatLen) * live; state.b += (U.uBeats.value - state.b) * (1 - Math.exp(-sec * 5));
     state.prog += (prog - state.prog) * (1 - Math.exp(-sec * 1.5));
     const b = state.b + state.from, soft = (k, v, s) => (state[k] = (state[k] ?? v) + (v - (state[k] ?? v)) * (1 - Math.exp(-sec / s)));
-    const amp = soft("amp", live * (1 - step01(0.95, 0.985, state.prog)) * (0.05 + 0.2 * U.uHeat.value) * (1 - 0.75 * U.uCalm.value) * U.uMotion.value, 1.4);
-    const hop = amp * Math.sin(Math.PI * b) ** 2 * (1 + 0.35 * Math.sin((Math.PI * b) / 4) ** 2), side = Math.sin(Math.PI * b), t = (state.t = (state.t || 0) + sec * live);
+    const t = (state.t = (state.t || 0) + sec * live);
     // round and round the shaft of light, at its edge, turning all the while but lingering with it behind them; at the end up to a wall
     const p = Math.min(1, state.prog), stage = second ? 1 : 0, last = step01(0.90, 0.985, p), in_ = step01(0.015, 0.05, p) * (1 - last), DIST = plan(WALL), ring = DIST - 7.6 + 2.7 * step01(1.60, 1.90, state.prog); // at the very end a little nearer
     const phi = (TAU + WALL) * step01(0.04, 0.95, p), rho0 = 0.9 + 0.7 * Math.sin((b * TAU) / 150), rho = rho0 + (ring - rho0) * last;
-    const lap = 4 * TAU * step01(0.02, 1, Math.max(0, Math.min(1, (p - 0.03) / 0.845))), yaw = Math.PI - phi + lap - 0.80 * Math.sin(lap) + (0.16 * Math.sin((b * TAU) / 64 + 0.6) + 0.08 * Math.sin((b * TAU) / 43)) * in_ + amp * 0.35 * side;
-    const fx = Math.sin(yaw), fz = Math.cos(yaw), over = 0.7 * Math.sin((b * TAU) / 90) * in_ + amp * 0.75 * side, spot = around(phi, rho, 0), eye = own.uEye.value.set(spot[0] - fz * over, -0.04 + hop, spot[2] + fx * over);
-    const pitch = 0.10 + 0.05 * (1 - in_) + 0.09 * Math.sin((b * TAU) / 58) * in_ - amp * 0.22 * Math.cos(TAU * b);
-    state.e.set(pitch, yaw + Math.PI, -amp * 0.22 * side);
+    const lap = 4 * TAU * step01(0.02, 1, Math.max(0, Math.min(1, (p - 0.03) / 0.845))), yaw = Math.PI - phi + lap - 0.80 * Math.sin(lap) + (0.16 * Math.sin((b * TAU) / 64 + 0.6) + 0.08 * Math.sin((b * TAU) / 43)) * in_;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), over = 0.7 * Math.sin((b * TAU) / 90) * in_, spot = around(phi, rho, 0), eye = own.uEye.value.set(spot[0] - fz * over, -0.04, spot[2] + fx * over);
+    const pitch = 0.10 + 0.05 * (1 - in_) + 0.09 * Math.sin((b * TAU) / 58) * in_;
+    state.e.set(pitch, yaw + Math.PI, 0);
     own.uCam.value.setFromMatrix4(state.m.makeRotationFromEuler(state.e));
     // the one light: the pool under the opening. The shaft, the pool and what the pool throws on the walls rise, swell and answer the kick as one,
     // and the shadow is thrown from there and nowhere else. It comes up slowly out of the dark
@@ -496,7 +503,12 @@ export default {
     own.uFire.value.set(0, LAMP - 0.42 * last, CZ); own.uReveal.value = step01(0.0, 0.045, p); own.uDust.value = t; own.uFlow.value = b;
     own.uShaft.value = glow * (1 - 0.4 * last); own.uFlame.value = glow * 1.06 * 26 * 26 * (1 + 0.45 * last);
     own.uStage.value = last;
-    own.uFireCol.value.set(1, 0.67, 0.37); // as warm as the rock it comes back from
+    {
+      const k = L.sinceKick ?? 9, quiet = Math.max(soft("quiet", k > 0.75 ? 1 : 0, 0.8), 1 - live, second ? step01(1.945, 1.962, state.prog) : 0); // (from 3:30 it stays steady, though the kick is back just before Breathe: the light there is the one Breathe opens in) own.uFlare.value.set(Math.min(1, (k + 0.012) / 0.052) * Math.exp(-Math.max(0, k - 0.040) / 0.14) * live, second ? step01(1.02, 1.60, state.prog) : 0, quiet);
+      // and then the cave is a club: the light goes white and hard, one flash on each kick, and between them it is pitch black (from 2:00, wholly by 2:35, until the kick stops)
+      const club = second ? step01(1.535, 1.70, state.prog) * (1 - quiet) : 0, flash = Math.min(1, (k + 0.016) / 0.024) * (k < 0.075 ? 1 : Math.exp(-(k - 0.075) / 0.045));
+      own.uBlack.value = 1 - club + club * 1.12 * flash; own.uFlare.value.x += club * (flash - own.uFlare.value.x) * 0.8; own.uFireCol.value.set(1, 0.67 + 0.29 * club, 0.37 + 0.60 * club); // (else as warm as the rock it comes back from)
+    }
     if (state.dancer) {
       // the score, read a little ahead: a move begins before its note, is at its height on it, and dies away after; so nothing snaps, and nothing is late
       // in the middle of the light the pool lies all round them; what stands on the rock ahead is thrown by the part of it at their back
@@ -504,20 +516,22 @@ export default {
       const lamp = (state.lamp ||= own.uFire.value.clone()).set(eye.x - Math.sin(state.back) * 5.2, LAMP, eye.z - Math.cos(state.back) * 5.2).lerp(own.uFire.value, last);
       const spot_ = (state.spot ||= own.uFire.value.clone()).copy(eye); // where they stand; the view may lean from it
       const hits = (state.hits ||= new Float32Array(24)), wave = (x) => (x < 0 ? (x < -0.16 ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * x) / 0.16)) : (1 + x / 0.13) * Math.exp(-x / 0.13)), stepOn = Math.max(wave(L.sinceKick ?? 9), wave(-(L.toKick ?? 9))) * live;
-      const still = soft("still", Math.max(1 - live, step01(0.965, 0.99, state.prog) * (1 - step01(1.012, 1.045, state.prog))), 0.7); state.dancer.update(b, eye, yaw, FLOOR, sec, still, state.prog - 1); // as the picture widens they stand a while, and then lead the dance
+      const still = soft("still", Math.max(1 - live, step01(0.965, 0.99, state.prog) * (1 - step01(1.012, 1.045, state.prog))), 0.7); if (!state.arms) state.dancer.update(b, spot_, yaw, FLOOR, sec, still, state.prog - 1); // as the picture widens they stand a while, and then lead the dance
       if (second && state.score && L.now !== undefined) {
         const S = state.score, N = S.length >> 2, now = L.now - 1091 + 0.014, when = (i) => (S[i * 4] + S[i * 4 + 1] * 256) / 250;
         let lo = 0, hi = N; while (lo < hi) { const m = (lo + hi) >> 1; if (when(m) < now - 0.9) lo = m + 1; else hi = m; }
         hits.fill(0);
         for (; lo < N && when(lo) < now + 0.16; lo += 1) { const c = S[lo * 4 + 2], v = Math.min(1, 1.25 * (S[lo * 4 + 3] / 255) ** 1.5) * wave(now - when(lo)) * live; if (v > hits[c]) hits[c] = v; }
       } else if (second) for (let k = 0; k < 24; k += 1) hits[k] = ear[k] * 0.7 * live;
-      // through their eyes: the view goes where the dancing head goes, down with it and turned a little with it, but with the shake of it taken out
+      // through their eyes: the view is where the dancer's head is. It rises when they jump, drops when they go down, and stays when they stay; nothing is added.
+      // Only the tremble is smoothed away, and since smoothing is late, the head is read as much ahead: so the view and the shadow move as one
       if (state.arms) {
-        const E = state.dancer.eyes((state.eyes ||= { at: own.uFire.value.clone(), yaw: 0, pitch: 0, roll: 0 }), yaw), w = (1 - last) * (1 - 0.85 * still), g = (state.view ||= { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
-        const goal = { x: E.at.x - eye.x, y: Math.max(-0.75, E.at.y - eye.y), z: E.at.z - eye.z, yaw: Math.abs(E.yaw) < 1.6 ? 0.5 * Math.max(-0.75, Math.min(0.75, E.yaw)) : 0, pitch: 0.35 * Math.max(-0.7, Math.min(0.5, E.pitch)), roll: 0.22 * Math.max(-0.8, Math.min(0.8, E.roll)) };
-        for (const [k, tau] of [["x", 0.22], ["y", 0.22], ["z", 0.22], ["yaw", 0.45], ["pitch", 0.40], ["roll", 0.40]]) { const m = (state.mid ||= {}), a = jump ? 1 : 1 - Math.exp(-sec / tau); m[k] = (m[k] ?? 0) + (goal[k] * w - (m[k] ?? 0)) * a; g[k] += (m[k] - g[k]) * a; } // twice over: no edge is left in it
+        const T = 0.055, R = 0.15, at_ = (k, ahead) => state.dancer.ahead((state[k] ||= { at: own.uFire.value.clone(), yaw: 0, pitch: 0, roll: 0 }), b + (ahead / beatLen) * live, spot_, yaw, FLOOR, still, state.prog - 1), E = at_("eyes", 2 * T), F = at_("turns", 2 * R), w = (1 - last) * (1 - 0.85 * still), g = (state.view ||= { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
+        const goal = { x: E.at.x - eye.x, y: Math.max(-0.95, E.at.y - eye.y), z: E.at.z - eye.z, yaw: Math.abs(F.yaw) < 1.6 ? 0.5 * Math.max(-0.75, Math.min(0.75, F.yaw)) : 0, pitch: 0.35 * Math.max(-0.7, Math.min(0.5, F.pitch)), roll: 0.22 * Math.max(-0.8, Math.min(0.8, F.roll)) };
+        for (const [k, tau] of [["x", T], ["y", T], ["z", T], ["yaw", R], ["pitch", R], ["roll", R]]) { const m = (state.mid ||= {}), a = jump ? 1 : 1 - Math.exp(-sec / tau); m[k] = (m[k] ?? 0) + (goal[k] * w - (m[k] ?? 0)) * a; g[k] += (m[k] - g[k]) * a; } // twice over: no edge is left in it
+        state.dancer.update(b, spot_, yaw, FLOOR, sec, still, state.prog - 1); state.dancer.eyes(E, yaw);
         eye.x += g.x; eye.y += g.y; eye.z += g.z; own.uShift.value.set(eye.x - E.at.x, eye.y - E.at.y, eye.z - E.at.z).add(state.ahead ||= own.uFire.value.clone()); state.ahead.set(fx * 0.13, -0.05, fz * 0.13); own.uGrown.value = p;
-        state.e.set(pitch * (1 - 0.3 * w) + g.pitch, yaw + g.yaw + Math.PI, -amp * 0.22 * side * (1 - w) + g.roll); own.uCam.value.setFromMatrix4(state.m.makeRotationFromEuler(state.e));
+        state.e.set(pitch * (1 - 0.3 * w) + g.pitch, yaw + g.yaw + Math.PI, g.roll); own.uCam.value.setFromMatrix4(state.m.makeRotationFromEuler(state.e));
         state.arms.visible = last < 0.6 && !second;
       }
       const way = (state.way ||= own.uFire.value.clone()).set(fx, 0, fz), q = state.prog - 1;

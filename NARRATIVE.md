@@ -15,9 +15,9 @@ Four things come back all the way through:
 
 ## Part one: the body
 
-**[1. Untitled](narrative/01-untitled.md)** (0:00). The opening of the film. It has no place of its own yet: for now the glass kaleidoscope (Prism) plays it.
+**[1. Untitled](narrative/01-untitled.md)** (0:00). *The way through.* Pitch black, and far off a speck: a hundred paper-thin sheets, one behind another, each opening turned a little further. We walk to it, the bass takes hold, and we are inside. Its end is never seen.
 
-**[2. Longbaceglider On Solstice](narrative/02-longbaceglider-on-solstice.md)** (Paradise Connection, 0:47). *Liquid light.* Sixties projector glass: dyes folding under oil, the kick pressing the dish. Pure colour, no subject yet: the eye warming up.
+**[2. Longbaceglider On Solstice](narrative/02-longbaceglider-on-solstice.md)** (Paradise Connection, 0:47). *The glider.* The lines of the vortex close up into something alive: a huge winged creature in the dark. Each low hit is a beat of its wings. We follow, meet its face, and ride down on its back.
 
 **[3. Cow Den](narrative/03-cow-den.md)** (Kundalini, 6:41). *The grove.* Night, moss, tall mushrooms with candy caps and gills glowing from below. Spores rise. The first place with a ground to stand on.
 
@@ -53,13 +53,13 @@ Four things come back all the way through:
 
 ## Part four: across the world
 
-**[17. Sadhu](narrative/17-sadhu.md)** (Bamboo Forest, 1:03:37). *The bamboo grove.* Mist, green and gold, a morning. Air after the pressure.
+**[17. Sadhu](narrative/17-sadhu.md)** (Bamboo Forest, 1:03:37). *The broken glass.* A wall of black glass, broken open, each splinter holding a sky. It all but closes, bursts on the drop, and we go through wall after wall toward a planet, until night comes over it.
 
 **[18. Goa Generator](narrative/18-goa-generator.md)** (Infinite Zen, 1:07:38). *The night sea.* A boat, a full moon, a path of gold on the water; now and then a craft passes silently into the moon. The moon sinks through the whole track, sets, and we go down into the sea after it, toward a red light.
 
 **[19. One Love](narrative/19-one-love.md)** (Electric Universe, 1:10:21). *Ember.* The red light opens into a field of glowing tiles out of which old gods and idols press up and sink back.
 
-**[20. Painful Stories](narrative/20-painful-stories.md)** (Mindsphere, 1:14:20). *The whirl.* Chrome ribbons round a heart of white-gold light, tightening on the kick.
+**[20. Painful Stories](narrative/20-painful-stories.md)** (Mindsphere, 1:14:20). *The land.* Low flight through a country of black steps with light along their edges. Each kick is a swell that runs away down the valley; at each drop the land stands up higher, to a canyon.
 
 **[21. The Secret](narrative/21-the-secret.md)** (Earthbound, 1:19:13). *The lift.* Straight up an endless steel shaft, one landing a bar. Pure anticipation.
 
@@ -81,20 +81,14 @@ Four things come back all the way through:
 
 **[29. Specimen](narrative/29-specimen.md)** (Xervana, 1:51:04). *The first cell.* A drop of water under a microscope, one cell. It divides, and divides, and is one creature all along: scales on the first drop, limb after limb, wings on the second. It never stops growing, to the last sound.
 
-## Where the opening has to lead
-
-The first 47 seconds have no scene of their own yet. They hand over to coloured dyes on glass, and they open a film that ends in a single cell growing without end. So the opening wants one subject, near darkness, very little colour, something that begins and does not yet become, and a way *in* that lands in liquid colour.
-
 ## Where it stands
 
 | | Tracks |
 |---|---|
-| Builds by the track's own clock, first second to last | 4, 5, 7, 8, 9, 11, 14, 18, 22, 27, 28, 29 |
+| Builds by the track's own clock, first second to last | 1, 2, 4, 5, 7, 8, 9, 11, 14, 17, 18, 20, 22, 27, 28, 29 |
 | Opens or ends on the clock, plays freely between | 6, 10, 19, 24, 25 |
-| Answers the music, but does not build | 2, 3, 12, 13, 15, 16, 17, 20, 21, 23, 26 |
-| Has no scene yet | 1 |
+| Answers the music, but does not build | 3, 12, 13, 15, 16, 21, 23, 26 |
 
 Sync, still to mend:
 
-- **2, Longbaceglider, and 23, Alfalfa:** most of each has a broken beat, and nothing in the picture lands on it.
-- **1, Untitled:** no clip is set, so coming back to it keeps the last track's visual.
+- **23, Alfalfa:** most of it has a broken beat, and nothing in the picture lands on it.

@@ -17,7 +17,8 @@
 import { LOOKS } from "../looks/index.js";
 
 const CLIPS = [
-  { artist: "Paradise Connection", title: "Longbaceglider On Solstice", look: "sleeves", name: "liquid", length: 354 },
+  { title: "Untitled", look: "sleeves", name: "vortex", length: 47 }, // (track 1 has no artist)
+  { artist: "Paradise Connection", title: "Longbaceglider On Solstice", look: "sleeves", name: "glider", length: 354 },
   { artist: "Kundalini", title: "Cow Den", look: "sleeves", name: "spores", length: 402 },
   { artist: "Mystica", title: "Ever Rest (Mystica Mix)", look: "sleeves", name: "cave", length: 288 },
   { artist: "Mystica", title: "Age of Innocence (Part 1)", look: "sleeves", name: "cave", length: 222 },
@@ -32,10 +33,10 @@ const CLIPS = [
   { artist: "Space Tribe", title: "Tantra Mantra", look: "sleeves", name: "tantra", length: 208 },
   { artist: "Holymen", title: "Desert Storm", look: "holy-men", name: "storm", length: 266 },
   { artist: "Ohm Mind", title: "Doors of Imagination", look: "fold-v2", name: "track", length: 157 },
-  { artist: "Bamboo Forest", title: "Sadhu", look: "sleeves", name: "bamboo", length: 241 },
+  { artist: "Bamboo Forest", title: "Sadhu", look: "sleeves", name: "splinters", length: 241 },
   { artist: "Infinite Zen", title: "Goa Generator (Live Mix)", look: "zen", name: "moon", length: 163 },
   { artist: "Electric Universe", title: "One Love", look: "ember-v2", name: "sleeve", length: 22 },
-  { artist: "Mindsphere", title: "Painful Stories", look: "sleeves", name: "cyclone", length: 293 },
+  { artist: "Mindsphere", title: "Painful Stories", look: "sleeves", name: "terrace", length: 293 },
   { artist: "Earthbound", title: "The Secret", look: "sleeves", name: "shaft", length: 241 },
   { artist: "Elixir", title: "Four Dimensional", look: "sleeves", name: "playa", length: 251 },
   { artist: "Amanite FX", title: "Alfalfa", look: "sleeves", name: "cabinet", length: 206 },
@@ -65,7 +66,7 @@ export function installClips(app) {
       return;
     }
     app.clip = { ...clip, start: track.start, progress: () => (app.audio.position() - track.start) / clip.length };
-    if (app.clip.progress() < 1 && app.look && app.look.id !== clip.look) app.setLook(clip.look);
+    if (app.look && app.look.id !== clip.look) app.setLook(clip.look); // (also when we land far into the track, after its clip)
   });
 }
 

@@ -101,7 +101,7 @@ export function createApp({ stage, audioEl }) {
     const look = lookById(id) || LOOKS[0];
     if (app.look === look) return;
     app.switching = !!app.engine; // a switch, not the page's first look (that one rises out of the loader)
-    if (app.engine) { dissolve(); app.engine.dispose(); }
+    if (app.engine) { if (!(app.dive && look.id === "ember-v2")) dissolve(); app.engine.dispose(); } // (out of the dive it is the same field going on: a melt would lay a still copy over it)
     lookStart = performance.now();
     app.look = look;
     judged();

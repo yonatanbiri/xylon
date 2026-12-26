@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { tracks, moments, clock } from "./moments.mjs";
 const root = new URL("../", import.meta.url), at = (f) => new URL(f, root), write = process.argv.includes("--write"), NEAR = 1.6;
-const clips = [...readFileSync(at("src/core/clips.js"), "utf8").matchAll(/artist: "([^"]*)", title: "([^"]*)", look: "([^"]*)", name: "([^"]*)"/g)].map(([, artist, title, look, name]) => ({ artist, title, look, name }));
+const clips = [...readFileSync(at("src/core/clips.js"), "utf8").matchAll(/(?:artist: "([^"]*)", )?title: "([^"]*)", look: "([^"]*)", name: "([^"]*)"/g)].map(([, artist, title, look, name]) => ({ artist, title, look, name }));
 const sec = (s) => s.split(":").reduce((a, b) => a * 60 + +b, 0), files = readdirSync(at("narrative/")).filter((f) => /^\d\d-.*\.md$/.test(f)); let bad = 0;
 const say = (f, m) => { bad += 1; console.log(`${f}: ${m}`); };
 for (const t of tracks) {

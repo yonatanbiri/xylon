@@ -1,36 +1,42 @@
 <!-- facts: written by analysis/narrative.mjs -->
 # 1. Untitled
 
-In the mix: 0:00 to 0:47, 0:47 long, 151 bpm. Scene: [src/looks/prism-v2.js](../src/looks/prism-v2.js).
+In the mix: 0:00 to 0:47, 0:47 long, 151 bpm. Scene: [src/looks/sleeves/vortex.js](../src/looks/sleeves/vortex.js).
 
 Kick: none at 0:00 to 0:22, 0:28 to 0:47. Drops: none.
 <!-- /facts -->
 
-The opening of the whole film. It has no place of its own yet.
+Pitch black, and far off a speck: a way through, made of sheets as thin as paper, one behind another, each opening turned a little further. We walk toward it for the whole track and go in.
 
 ## What happens
 
 Times are from the start of the track.
 
-- **0:00** Until its scene is made, the glass kaleidoscope (Prism) turns here, small on black.
-- **0:22** *the kick returns*: a short run of kicks, the first of the film.
-- **0:28** *the kick stops*: sound without a beat, up to the change at 0:47.
+- **0:00** Pitch black. Before the film is started there is only the play sign, with the speck breathing behind it.
+- **0:00.8** The first sound: a corner of the speck lights, far away.
+- **0:05.6, 0:12** The flutters run through it.
+- **0:09** The first big hit: the whole mouth lights, still tiny.
+- **0:28** *the kick stops*: only the approach goes on.
+- **0:26, 0:32, 0:35** Single bass notes. Each finds it nearer and lit deeper: ice at the mouth, then indigo, magenta, gold.
+- **0:38** The bass comes to stay and takes hold of us: from here we are pulled in.
+- **0:46** Inside. Its end is never seen: it is dark down there. How it ends belongs to track 2.
 
 ## What the music moves
 
-- Prism's own answers to the kick, the melody, the pads and the hats (see 13, Diu).
+- The 24 channels: each sheet is one of them. When it sounds, light is struck at one point of the sheet's line and runs both ways round it, and from sheet to sheet inward, for as long as the sound lasts.
+- In silence it falls back to almost nothing.
+- The camera has a timetable of its own and never follows the music.
 
 ## Colours
 
-Black, with small glints of glass.
+Black. Ice blue at the mouth, indigo, magenta, and gold deep inside.
 
 ## In and out
 
-In: from nothing, the first second of the film. Out: into the coloured dyes of Longbaceglider.
+In: from nothing. Out: the plain melt for now; the real one will be made with track 2's scene.
 
 ## Is it in sync?
 
-- **To do.** No clip is set for this track. On a first visit it is Prism; if you come back to it from another track, it keeps that track's visual.
-- What the scene needs: one subject, near darkness, something that begins, six seconds of kick at 0:22 to answer, and a way into liquid colour at 0:47.
+- **Locked**: the light is read from the track itself (`data/vortex/sound.bin`, made by `analysis/hear.mjs`), and each sound and its light start within 0.08 s of each other.
 
-<!-- scene: src/looks/prism-v2.js -->
+<!-- scene: src/looks/sleeves/vortex.js -->

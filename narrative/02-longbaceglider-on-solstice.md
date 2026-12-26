@@ -1,39 +1,45 @@
 <!-- facts: written by analysis/narrative.mjs -->
 # 2. Longbaceglider On Solstice (Paradise Connection)
 
-In the mix: 0:47 to 6:41, 5:54 long, 121 bpm. Scene: [src/looks/sleeves/liquid.js](../src/looks/sleeves/liquid.js).
+In the mix: 0:47 to 6:41, 5:54 long, 121 bpm. Scene: [src/looks/sleeves/glider.js](../src/looks/sleeves/glider.js).
 
 Kick: none at 0:00 to 0:21, 0:38 to 0:45, 0:50 to 5:54. Drops: none.
 <!-- /facts -->
 
-A sixties oil-and-water light show, seen on the projector glass. No subject: the eye warming up on pure colour.
+What was at the end of the vortex: something alive. A huge winged creature made of the lines we fell through, gliding alone in the dark.
 
 ## What happens
 
 Times are from the start of the track.
 
-- **0:00** The dyes already fill the picture and fold into each other, with clear drops of oil floating through.
-- **0:21** *the kick returns*: the dish is pressed on each kick; the inks squeeze out from the middle and flow back.
-- **0:38** *the kick stops*: only the flow is left.
-- **0:45** *the kick returns* for five seconds, the last plain kicks of the track.
-- **0:50** *the kick stops*: from here to the end the beat is a broken one and the dyes only flow.
+- **0:00** Still the vortex: its last lines go by us, on the same path and at the same pace.
+- **0:04 to 0:13** The rest of the lines open along the top, come down like wings and close up into the creature, its brow first, its tips last.
+- **0:16** It is whole, far ahead, flying away from us. We follow.
+- **0:38** *the kick stops*: only the plain kick. The low hits go on, and the wings with them.
+- **0:45** *the kick returns*, for five seconds.
+- **0:50** *the kick stops* for good: from here only the broken beat, and it is the one the wings follow.
+- **0:40 on** Threads of light begin to hang behind the wing tips, one by one.
+- **1:30 on** Finer lines wake between the first ones, then ribs across the wings.
+- **2:00** We are beside it. **2:40** ahead of it. **3:20** we look it in the face. **4:35** we are above it.
+- **5:08** We come down behind its head, and ride. It turns down toward the clouds, and what is under them.
 
 ## What the music moves
 
-- Kick: the press in the middle of the dish.
-- Bass: the warmth of the lamp. Pads: turn the dyes round their colours. Hats: stir the fine eddies.
+- The low hits: seven in every four seconds, off the plain grid, at the same places each time (`data/glider/beat.json`). Each is one beat of the wings, from the spine out to the tips, with a light that runs along with it.
+- The 24 channels: each has a line along the wings, lit by its own sound from the body outward (`data/glider/sound.bin`).
+- The threads behind the wings are where the wing edges were: the last beats, drawn.
+- The clouds below show only where its light falls.
 
 ## Colours
 
-Magenta, orange, yellow, red, cyan blue and violet, with dark lines where two dyes meet.
+From the record's sleeve, only its colours: cyan at the body, blue, violet, hot red, orange, gold at the tips. Black all round.
 
 ## In and out
 
-In: melts over the opening. Out: crossfades into the night grove of Cow Den.
+In: no cut, the vortex's own lines become it. Out: crossfades into the night grove of Cow Den, as we go down.
 
 ## Is it in sync?
 
-- **Weak.** For the last five minutes nothing in the picture lands on the beat. The low hits are there in the sound, off the plain grid, and the scene does not hear them.
-- It does not build: minute five looks like minute one.
+- **Yes.** The light jumps within 40 ms of each low hit and is half as strong again at its height; the wings start on the same moment.
 
-<!-- scene: src/looks/sleeves/liquid.js -->
+<!-- scene: src/looks/sleeves/glider.js -->

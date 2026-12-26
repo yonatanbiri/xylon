@@ -84,9 +84,10 @@ export default {
 | from → to | how |
 |---|---|
 | Age of Innocence → Breathe | the eye goes into one engraving until its pattern is the robot's skin (`uInto` in cave.js), the look dissolves (`dissolve()` in app.js), Sunshine draws back from that robot's chest (`OPENING` in sunshine.js) |
+| Untitled → Longbaceglider | the vortex's own sheets go on in glider.js (same formula, same pace: `sheet()`), and close up into the creature |
 | Polivoks → Tetragrammaton → Juno | through the third eye, whose frames turn into the hall's gates, down the hall, up the stairs: `MOUTHS`, `climb.js` (`way`: one camera for both) |
 | Juno → Whirlrain of Fire | the fire scene opens early, far away in the dark |
-| Goa Generator → One Love | the moon sets and we sink after it toward the red disc |
+| Goa Generator → One Love | the moon stands half in the sea and we dive along its path; below is One Love's own field, already running (`app.dive`), so the look changes with no melt |
 | No Escape → Spiritual Chaos | the relic crashes; one star becomes the Portal (`relic/crash.js`, `gfx/sky-arrival.js`) |
 
 Any other look change melts over 1.7 s; scenes within Sleeves crossfade.

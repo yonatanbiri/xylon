@@ -31,7 +31,7 @@ Near black, with pink, violet, teal, amber and green caps.
 
 ## In and out
 
-In: crossfades from the dyes. Out: the last drop opens the cave.
+In: crossfades as the glider goes down to the ground. Out: the last drop opens the cave.
 
 ## Is it in sync?
 

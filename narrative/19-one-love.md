@@ -29,7 +29,7 @@ Ember red and orange on violet.
 
 ## In and out
 
-In: out of the sea. Out: melts into the chrome whirl.
+In: out of the sea. Out: melts into the land of steps.
 
 ## Is it in sync?
 

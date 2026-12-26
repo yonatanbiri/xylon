@@ -24,7 +24,8 @@ Times are from the start of the track.
 
 ## What the music moves
 
-- Kick: where the feet land; it also sends a gleam from the light out through the painted lines, and lifts the light a little.
+- The view: it is the head of a real dancer in a recorded dance, and nothing is added. It rises when they jump, drops when they go down, and stays when they stay, in step with their shadow.
+- Kick: sends a gleam from the light out through the painted lines, and lifts the light a little.
 - The 24 channels: each lights its own drawings, and its own depth of the great one.
 - Pads and bass: the warmth of the shaft and its pool.
 

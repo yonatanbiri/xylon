@@ -105,6 +105,8 @@ export async function createShade(THREE) {
   return {
     // through their own eyes: where the eyes are and which way the head is turned (yaw, pitch, roll, over the way they face)
     eyes(out, yaw) { const [y0, z0] = body.person.skull; head.updateWorldMatrix(true, false); out.at.copy(brow.set(0, y0 - 0.02, z0 + 0.09).applyMatrix4(head.matrixWorld)); head.getWorldQuaternion(look); ey.setFromQuaternion(look, "YXZ"); out.yaw = Math.atan2(Math.sin(ey.y - yaw), Math.cos(ey.y - yaw)); out.pitch = ey.x; out.roll = ey.z; return out; },
+    // the same, a little ahead in the dance (what is drawn is set again by update)
+    ahead(out, b, eye, yaw, floor, rest, q) { this.update(b, eye, yaw, floor, 0, rest, q, true); return this.eyes(out, yaw); },
     // and their own arms, from the shoulder down, to be drawn in the cave itself
     arms(material) {
       const g = body.meshes[0].geometry, I = g.attributes.skinIndex, W = g.attributes.skinWeight, X = g.index, keep = [], arm = (v) => { let w = 0; for (let j = 0; j < 4; j += 1) if (I.getComponent(v, j) >= 16) w += W.getComponent(v, j); return w > 0.6; };
@@ -139,15 +141,15 @@ export async function createShade(THREE) {
     },
     texture: rt.texture, matrix: new THREE.Matrix4(), near: 3, wide: 1.2,
     // b: the beat clock; eye: where they stand; yaw: the way they face; floor; rest: 1 standing easy; q: how far through the second track
-    update(b, eye, yaw, floor, sec, rest = 0, q = -1) {
+    update(b, eye, yaw, floor, sec, rest = 0, q = -1, bare = false) {
       solo.play(b, now, h); const hold = ease(0.875, 0.922, q); if (hold > 0) { rest *= 1 - hold; dance(data, SOLO, SOLO_LAST, was, h2); for (let j = 0; j < N; j += 1) now[j].slerp(was[j], hold); h.multiplyScalar(1 - hold); }
-      give(now, b, KNEES * (1 - rest) * (1 - Math.max(0, hold)), tq_);
+      give(now, b, KNEES * ease(0, 0.03, q) * (1 - rest) * (1 - Math.max(0, hold)), tq_); // (alone, in the first track, they only do what the dancer did)
       const m = rest * rest * (3 - 2 * rest);
       for (let i = 0; i < N; i += 1) A[i].quaternion.slerpQuaternions(now[i], easy[i], m);
       A[0].position.set(0, 0, 0); body.root.rotation.y = yaw; body.root.position.set(0, 0, 0); body.root.updateMatrixWorld(true);
       const low = reach(body, at), c = Math.cos(yaw), n = Math.sin(yaw), k = 0.7 * (1 - m);
       body.root.position.set(eye.x + (h.x * c + h.z * n) * k, floor - low + h.y * (1 - m), eye.z + (h.z * c - h.x * n) * k); body.root.updateMatrixWorld(true);
-      for (const s of swinging) { // hair: pulled back by the way they move, springing after
+      if (!bare) for (const s of swinging) { // hair: pulled back by the way they move, springing after
         s.on.getWorldPosition(at);
         if (!s.at || s.at.distanceTo(at) > 0.6) s.at = at.clone();
         const dt = Math.max(1e-3, sec);

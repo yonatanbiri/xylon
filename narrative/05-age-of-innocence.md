@@ -23,6 +23,8 @@ Times are from the start of the track.
 ## What the music moves
 
 - Kick: every dancer's step and the give in the knees.
+- Kick, the light: it falls between kicks and leaps on each one, strongest straight ahead, and the shadows go deep as it hits. The two grow apart all through the track: at 0:14 the wall only brightens, by 2:00 it is almost dark between kicks and blazes on them.
+- Kick, the club: from 2:00, wholly by 2:35, the same cave is lit like a techno club. One hard white flash on each kick, pitch black between them, never more than one a kick (2.35 a second). With no kick, from 3:29, the warm light comes back and burns steadily.
 - The score: once they are cut, each figure is lit by the notes of its own channel, struck on the moment they sound.
 
 ## Colours

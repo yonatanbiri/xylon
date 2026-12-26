@@ -105,6 +105,7 @@ uniform sampler2D uCoast, uRock;
 uniform vec2 uMoon;
 uniform sampler2D uFace;
 uniform vec4 uShip; uniform vec3 uShipGo, uShipUp; // the saucer: where it is from our eye and how much of it shows; how far it goes in this frame; which way is up in it
+uniform float uNose; // how far the head is turned down, in the dive (radians)
 uniform float uIn, uRush; // seconds since we broke the water (under 0: not yet), and how far its froth has streamed by
 uniform float uEyeH, uLine, uDeep, uFall, uDiscR, uDiscY, uDiscLit, uDiscTurn; // the dive: the eye over the water, the waterline up the picture, how deep (0..1), the way fallen; the disc below
 uniform vec3 uMoonTint; uniform vec2 uTurn, uAir; // the face's turn (cos, sin); how much the air flattens the disc, and how much it ripples it
@@ -280,6 +281,13 @@ vec4 saucer(vec3 ro, vec3 rd, float ang) { // ro: from our eye
   }
   return vec4(sum, cover) * 0.25 * uShip.w;
 }
+// the crests of the sea, the same ones however near we come: finer and finer ones join as the pixels can hold them
+float crests(vec2 xz, float foot) {
+  float s = vn(vec2(xz.x * 0.5, xz.y * 2.2 + uWave * 0.4)) * 0.7 + vn(vec2(xz.x * 1.2, xz.y * 5.5 + uWave * 0.5)) * 0.3, by = smoothstep(0.012, 0.0015, foot); s = 0.5 + (s - 0.5) * mix(1.0, 0.22, by);
+  vec2 q = vec2(xz.x, xz.y - ${((CLIP_LEN - DIVE) * SPEED).toFixed(1)}), w = q + 0.05 * vec2(vn(q * 3.1 + uWave * 0.2), vn(q * 3.1 + 7.0 - uWave * 0.2)); // the small ones wander a little (told from where the dive begins, so that they stay sharp)
+  float k = 3.2, tall = 3.6; for (int i = 0; i < 9; i++) { float f = k * tall * foot, on = smoothstep(0.55, 0.14, f) * smoothstep(0.006, 0.045, f); if (on > 0.0) { float a = 0.42 * sin(float(i) * 2.4 + 0.7), ca = cos(a), sa = sin(a); vec2 z = vec2(ca * w.x + sa * w.y, (ca * w.y - sa * w.x) * tall) * k; z += 0.35 * sin(z.yx * 1.3 + float(i)); s += (vn(z + vec2(float(i) * 3.7, uWave * (0.6 + 0.2 * float(i)))) - 0.5) * 0.46 * on; } k *= 1.95; tall = mix(tall, 1.7, 0.22); } // (close to, the great ones are only slopes, and the small ones carry the light)
+  return s;
+}
 // under the sea at night: the surface's last shimmer over us, then only the dark, specks drifting up past us, and
 // far below the red dome with a dark X turning in it that One Love opens on
 vec3 under(vec2 p) {
@@ -289,11 +297,11 @@ vec3 under(vec2 p) {
   // the water itself: soft clouds of it coming up past us from where we are going
   float m = 0.0;
   for (int i = 0; i < 3; i++) { float k = fract(uFall * 0.045 + float(i) / 3.0); m += fbm(d * mix(3.4, 0.7, k) + vec2(float(i) * 13.7, float(i) * 5.1)) * (0.5 - 0.5 * cos(6.2832 * k)) / 1.5; }
-  c *= 0.35 + 1.5 * smoothstep(0.25, 0.75, m);
+  c *= (0.35 + 1.5 * smoothstep(0.25, 0.75, m)) * mix(0.55, 1.0, smoothstep(0.0, 2.0, uIn)); // as dark as the sea above it when we break in
   float top = smoothstep(0.1, 1.15, p.y) * day * day * day; // the surface from below
   vec2 sp = vec2(p.x, 1.0 / (1.9 - min(p.y, 1.5)) * 1.6); sp += 0.25 * (vec2(fbm(sp * 2.0 + uT * 0.11), fbm(sp * 2.0 + 9.0 - uT * 0.13)) - 0.5);
-  float sh = 1.0 - abs(2.0 * fbm(sp * vec2(2.2, 5.0) + vec2(uT * 0.10, uT * 0.17)) - 1.0) * 1.25;
-  c += vec3(0.30, 0.34, 0.52) * top * pow(max(sh, 0.0), 3.0) * 0.8;
+  float sh = smoothstep(0.42, 0.85, crests(sp * vec2(1.1, 0.9), 0.004)); // the same crests, from below, and the moon through them
+  c += mix(vec3(0.11, 0.13, 0.23), vec3(0.95, 0.66, 0.34) * uMoonTint, 0.8 * exp(-p.x * p.x * 2.2)) * top * (0.10 + sh);
   // specks, near and far, each going by at its own pace
   for (int i = 0; i < 4; i++) {
     float fi = float(i), k = fract(uFall * 0.055 + fi * 0.25), z = mix(5.0, 0.35, k);
@@ -305,8 +313,8 @@ vec3 under(vec2 p) {
   if (uIn > 0.0) {
     float thick = exp(-uIn * 0.85), body = 0.0, seen = 0.0; vec2 up = vec2(p.x, p.y + 0.75); // it opens out and upward from where we are bound
     for (int i = 0; i < 4; i++) { float fi = float(i), k = fract(uRush * 0.30 + fi * 0.25), z = mix(3.6, 0.42, k), w = 0.5 - 0.5 * cos(6.2832 * k); vec2 q = up * z * 2.3 + vec2(fi * 11.7, fi * 5.3); q += 0.35 * (vec2(vn(q * 2.1 + uT), vn(q * 2.1 + 7.0 - uT)) - 0.5); body += (vn(q) * 0.45 + vn(q * 2.3 + 3.0) * 0.30 + vn(q * 5.7) * 0.17 + vn(q * 12.0) * 0.10) * w * 0.5; }
-    float froth = smoothstep(1.02 - 0.95 * thick, 1.30 - 0.70 * thick, body + 0.32) * smoothstep(0.0, 0.05, uIn);
-    c = mix(c, mix(vec3(0.10, 0.13, 0.30), vec3(0.62, 0.68, 0.88), smoothstep(0.35, 0.85, body)), froth * 0.92);
+    float froth = smoothstep(1.02 - 0.70 * thick, 1.34 - 0.58 * thick, body + 0.32) * smoothstep(0.0, 0.05, uIn);
+    c = mix(c, mix(vec3(0.05, 0.065, 0.16), mix(vec3(0.17, 0.20, 0.35), vec3(0.85, 0.60, 0.34) * uMoonTint, 0.62 * exp(-p.x * p.x * 3.0 - uIn * 0.8)), smoothstep(0.35, 0.85, body)), froth * 0.80); // lit by the moon we left above
     float left = smoothstep(9.0, 0.5, uIn);
     for (int i = 0; i < 6; i++) {
       float fi = float(i), v = uRush * 0.24 + fi / 6.0, k = fract(v), z = mix(5.5, 0.5, k); vec2 q = up * z * 2.6 + vec2(fi * 13.3 + 0.12 * sin(uT * 3.0 + fi * 2.0), fi * 7.9 + floor(v) * 3.7), id = floor(q); float big = h21(id + 2.2), on = step(1.0 - 0.75 * left * left, h21(id + floor(v)));
@@ -333,7 +341,9 @@ void main() {
   float ang = px / FOC;
   float dy = HOR - p.y;
   vec3 eye = vec3(uShore, uEyeH, uSail); // uShore: a narrow screen sails closer in, so the coast is still seen
-  vec3 dir = yaw(normalize(vec3(p.x, -dy, FOC)));
+  vec3 dir = normalize(vec3(p.x, -dy, FOC));
+  if (uNose > 0.0) { float cn = cos(uNose), sn_ = sin(uNose); dir.yz = vec2(dir.y * cn - dir.z * sn_, dir.z * cn + dir.y * sn_); dy = dir.y >= 0.0 ? -1e-4 : min(4.0, FOC * -dir.y / max(dir.z, 0.05)); } // a real turn of the head: the water keeps its shape straight below us
+  dir = yaw(dir);
   float at;
   if (dy <= 0.0) {
     vec2 s = toSky(dir);
@@ -382,9 +392,10 @@ void main() {
     glit *= mix(mix(0.92, 0.35 + 1.25 * smoothstep(0.3, 0.72, far), still), 0.3 + 1.35 * smoothstep(0.25, 0.75, sn), nearLines);
     vec3 gold = mix(vec3(1.0, 0.78, 0.45), GOLD, smoothstep(0.0, 0.3, dy));
     c += gold * glit * uLight * uMoonTint;
-    if (uIn > -2.5) { // as we fall toward it: the last light of the sky lies along its ripples, and they come up at us
-      vec2 w = xz * vec2(1.0, 1.5) + 0.25 * vec2(vn(xz * 1.7 + uWave * 0.3), vn(xz * 1.7 + 9.0)); float l1 = 1.0 - abs(2.0 * fbm(w * 1.3 + vec2(0.0, uWave * 0.10)) - 1.0), l2 = 1.0 - abs(2.0 * fbm(w * 4.7 + vec2(3.0, uWave * 0.16)) - 1.0);
-      c += vec3(0.20, 0.23, 0.40) * (0.42 * pow(l1, 4.0) * smoothstep(1.2, 0.1, foot) + 0.38 * pow(l2, 4.0) * smoothstep(0.35, 0.03, foot) + 0.10 * l1) * smoothstep(-2.5, -1.3, uIn);
+    if (uIn > -2.5) { // as we fall toward it: the moon's path stays under us, on the same crests, breaking into smaller and smaller pieces
+      float near = smoothstep(-2.5, -1.5, uIn), cr_ = crests(xz, foot), off = rel.x - rel.y * M.x / M.z, wide = 0.10 + 0.34 * t, line = smoothstep(0.50, 0.78, cr_), path = exp(-off * off / (wide * wide));
+      vec3 lit = gold * uMoonTint * path * (0.05 + 1.05 * line * (0.45 + 0.55 * vn(xz * 2.3 + uWave * 0.3))) * (1.0 + 1.1 * smoothstep(0.72, 1.02, cr_)) * max(uLight, 0.70), sky = vec3(0.105, 0.120, 0.215) * uSkyLift * (0.10 + 0.75 * line * line);
+      c = mix(c, max(c, body * 0.62 + sky + lit), near);
     }
     c = mix(c, SKY_HOR * 0.8 * uSkyLift, exp(-dy * 70.0) * 0.3 * (1.0 - rl)); // the seam where the sea meets the sky
     float in_ = land(eye, dir, t, ang, 100, at);
@@ -394,7 +405,7 @@ void main() {
     vec2 s = (vUv - 0.5) * vec2(2.0 * uRes.x / uRes.y, 2.0);
     float tear = fbm(vec2(s.x * 2.6, uT * 2.2)) - 0.5, fine = fbm(vec2(s.x * 9.0 + 4.0, s.y * 5.0 - uT * 6.0)) - 0.5, e = s.y - (uLine + 0.55 * tear + 0.22 * fine + 0.10 * s.x * s.x);
     c = mix(c, under(s), smoothstep(0.03, -0.03, e));
-    c = mix(c, vec3(0.52, 0.58, 0.80), smoothstep(0.16, 0.0, abs(e + 0.05)) * smoothstep(-0.28, 0.30, fine + 0.18) * 0.75);
+    c = mix(c, mix(vec3(0.15, 0.18, 0.31), vec3(0.95, 0.62, 0.32) * uMoonTint, 0.75 * exp(-s.x * s.x * 5.0)), smoothstep(0.16, 0.0, abs(e + 0.05)) * smoothstep(-0.28, 0.30, fine + 0.18) * 0.75);
   }
   c *= uGlow * uFade;
   float lum = dot(c, vec3(0.3, 0.55, 0.15));
@@ -437,7 +448,7 @@ export function createZen(app) {
     const U = {
       uRes: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uWave: { value: 0 }, uSwell: { value: 0.6 }, uChop: { value: 0.5 }, uCalm: { value: 0 },
       uHalo: { value: 1 }, uLight: { value: 1 }, uGlow: { value: 1 }, uSat: { value: 1 }, uZoom: { value: 1 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uRoll: { value: 0 },
-      uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uSail: { value: 0 }, uShore: { value: 0 }, uEyeH: { value: 1 }, uLine: { value: -2 }, uIn: { value: -1 }, uRush: { value: 0 }, uDeep: { value: 0 }, uFall: { value: 0 }, uDiscR: { value: 0.01 }, uDiscY: { value: -0.5 }, uDiscLit: { value: 0 }, uDiscTurn: { value: 0 }, uCoast: { value: makeCoast(THREE) }, uRock: { value: makeRock(THREE) }, uTwinkle: { value: 1 },
+      uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uSail: { value: 0 }, uShore: { value: 0 }, uEyeH: { value: 1 }, uLine: { value: -2 }, uIn: { value: -1 }, uNose: { value: 0 }, uRush: { value: 0 }, uDeep: { value: 0 }, uFall: { value: 0 }, uDiscR: { value: 0.01 }, uDiscY: { value: -0.5 }, uDiscLit: { value: 0 }, uDiscTurn: { value: 0 }, uCoast: { value: makeCoast(THREE) }, uRock: { value: makeRock(THREE) }, uTwinkle: { value: 1 },
       uMoon: { value: new THREE.Vector2(...MOON) }, uMoonTint: { value: new THREE.Vector3(1, 1, 1) }, uTurn: { value: new THREE.Vector2(1, 0) }, uAir: { value: new THREE.Vector2(1, 0) }, uFace: { value: face }, uShip: { value: new THREE.Vector4(0, 0, 0, 0) }, uShipGo: { value: new THREE.Vector3() }, uShipUp: { value: new THREE.Vector3(0, 1, 0) }, uCraft: { value: 0 }, uLamp: { value: new THREE.Vector3() },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, depthTest: false, depthWrite: false, toneMapped: false });
@@ -516,7 +527,7 @@ export function createZen(app) {
     // the clip, over the whole track: the moon starts high and sinks into the sea by its end
     const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
     const low0 = -MOON_R * 0.35; // the moon's centre as its last light goes
-    const setY = -MOON_R * 1.8; // set: wholly under the sea
+    const setY = -MOON_R * 0.12; // half in the sea as we go down: its light is on the water we fall into
     const cp = clipProgress(app, "zen", "moon");
     let from = 1;
     let y;
@@ -545,7 +556,7 @@ export function createZen(app) {
     const dive = cp === null ? 0 : Math.max(0, cp * CLIP_LEN - (CLIP_LEN - DIVE));
     // a real dive: a breath up, over the top and down, the sea coming at us; it closes over us at IN
     const IN = 2.5, u_ = Math.min(1, dive / IN), under = smooth((dive - IN + 0.12) / 0.55), way = smooth((dive - 4) / (DIVE - 4.2));
-    if (dive > 0) { U.uEyeH.value = Math.max(0.06, 1 + 1.15 * u_ - 2.1 * u_ * u_); U.uPitch.value += 0.10 * Math.sin(Math.min(1, u_ * 1.6) * Math.PI) - 2.25 * smooth((u_ - 0.18) / 0.82); } else U.uEyeH.value = 1;
+    if (dive > 0) { U.uEyeH.value = Math.max(0.06, 1 + 1.15 * u_ - 2.1 * u_ * u_); U.uPitch.value += 0.10 * Math.sin(Math.min(1, u_ * 1.6) * Math.PI); U.uNose.value = 1.32 * smooth((u_ - 0.16) / 0.84); } else { U.uEyeH.value = 1; U.uNose.value = 0; }
     U.uLine.value = dive > 0 ? -1.75 + 3.9 * under : -2;
     U.uIn.value = dive - IN; U.uRush.value += dive > IN - 0.3 ? sec * live * (0.35 + 3.4 * Math.exp(-Math.max(0, dive - IN) * 0.75)) : 0;
     U.uDeep.value = smooth((dive - 3) / 11);

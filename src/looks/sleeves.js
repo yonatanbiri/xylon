@@ -19,17 +19,17 @@ import { ride } from "./sleeves/climb.js";
 // which scene each track opens (by track number); tracks with a world elsewhere (Holy Men, Zen, Ember) and
 // the intro have none, and show the next track's scene if Sleeves is picked by hand
 export const SLEEVES = {
-  2: "liquid", 3: "spores", 4: "cave", 5: "cave", 6: "temple", 7: "chakra", 8: "corridor", 9: "gilded",
-  10: "firewhirl", 11: "pearls", 12: "fronds", 13: "blossom", 14: "tantra", 16: "fronds", 17: "bamboo",
-  20: "cyclone", 21: "shaft", 22: "playa", 23: "cabinet", 24: "chrome", 25: "torii", 26: "membrane",
+  1: "vortex", 2: "glider", 3: "spores", 4: "cave", 5: "cave", 6: "temple", 7: "chakra", 8: "corridor", 9: "gilded",
+  10: "firewhirl", 11: "pearls", 12: "fronds", 13: "blossom", 14: "tantra", 16: "fronds", 17: "splinters",
+  20: "terrace", 21: "shaft", 22: "playa", 23: "cabinet", 24: "chrome", 25: "torii", 26: "membrane",
   27: "vertigo", 28: "outline", 29: "specimen",
 };
 const LOADERS = {
-  liquid: () => import("./sleeves/liquid.js"), spores: () => import("./sleeves/spores.js"), cave: () => import("./sleeves/cave.js"),
+  vortex: () => import("./sleeves/vortex.js"), terrace: () => import("./sleeves/terrace.js"), glider: () => import("./sleeves/glider.js"), liquid: () => import("./sleeves/liquid.js"), spores: () => import("./sleeves/spores.js"), cave: () => import("./sleeves/cave.js"),
   smoke: () => import("./sleeves/smoke.js"), temple: () => import("./sleeves/temple.js"), chakra: () => import("./sleeves/chakra.js"),
   corridor: () => import("./sleeves/corridor.js"), gilded: () => import("./sleeves/gilded.js"), firewhirl: () => import("./sleeves/firewhirl.js"),
   pearls: () => import("./sleeves/pearls.js"), fronds: () => import("./sleeves/fronds.js"), blossom: () => import("./sleeves/blossom.js"),
-  tantra: () => import("./sleeves/tantra.js"), bamboo: () => import("./sleeves/bamboo.js"), cyclone: () => import("./sleeves/cyclone.js"),
+  tantra: () => import("./sleeves/tantra.js"), bamboo: () => import("./sleeves/bamboo.js"), splinters: () => import("./sleeves/splinters.js"), cyclone: () => import("./sleeves/cyclone.js"),
   shaft: () => import("./sleeves/shaft.js"), playa: () => import("./sleeves/playa.js"), cabinet: () => import("./sleeves/cabinet.js"),
   chrome: () => import("./sleeves/chrome.js"), torii: () => import("./sleeves/torii.js"), membrane: () => import("./sleeves/membrane.js"),
   vertigo: () => import("./sleeves/vertigo.js"), outline: () => import("./sleeves/outline.js"), specimen: () => import("./sleeves/specimen.js"),
