@@ -1,0 +1,12 @@
+skin.gz
+  The surface of a real cumulus cloud, cut from the "Walt Disney Animation Studios Cloud Data Set"
+  (c) 2017 Disney Enterprises, Inc. https://disneyanimation.com/resources/clouds
+  Licence: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
+  It was modelled from a photograph by Kevin Udy (Colorado Clouds Blog), CC BY-SA 3.0,
+  https://coclouds.com/436/cumulus/2012-07-26/
+  Changes: analysis/cloud-skin.py measured the distance to the cloud's surface, flattened it into a
+  sheet of 512 x 512 points and 27 depths, and sewed it so that it repeats.
+  skin.gz is shared under the same licence, CC BY-SA 3.0.
+
+noise.bin
+  Made here by analysis/cloud-noise.mjs.

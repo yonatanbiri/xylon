@@ -19,7 +19,7 @@ Four things come back all the way through:
 
 **[2. Longbaceglider On Solstice](narrative/02-longbaceglider-on-solstice.md)** (Paradise Connection, 0:47). *The glider.* The lines of the vortex close up into something alive: a huge winged creature in the dark. Each low hit is a beat of its wings. We follow, meet its face, and ride down on its back.
 
-**[3. Cow Den](narrative/03-cow-den.md)** (Kundalini, 6:41). *The grove.* Night, moss, tall mushrooms with candy caps and gills glowing from below. Spores rise. The first place with a ground to stand on.
+**[3. Cow Den](narrative/03-cow-den.md)** (Kundalini, 6:41). *The cloud.* Night over a black plain, one star, and a wisp of cloud with a light inside. Its billows and its lights are the twenty-four channels; it climbs on every drop, until day finds the top of it while the ground is still dark.
 
 **[4. Ever Rest](narrative/04-ever-rest.md)** (Mystica, 13:23). *The cave.* We are the dancer. One round opening far above, one shaft of light, and on the rock in front of us our own shadow. The paintings on the walls move on as we watch: finger marks, animals, people, geometry, until one great drawing covers everything and redraws itself into the next. At the end we walk up to the wall.
 
@@ -85,9 +85,9 @@ Four things come back all the way through:
 
 | | Tracks |
 |---|---|
-| Builds by the track's own clock, first second to last | 1, 2, 4, 5, 7, 8, 9, 11, 14, 17, 18, 20, 21, 22, 27, 28, 29 |
+| Builds by the track's own clock, first second to last | 1, 2, 3, 4, 5, 7, 8, 9, 11, 14, 17, 18, 20, 21, 22, 27, 28, 29 |
 | Opens or ends on the clock, plays freely between | 6, 10, 19, 24, 25 |
-| Answers the music, but does not build | 3, 12, 13, 15, 16, 23, 26 |
+| Answers the music, but does not build | 12, 13, 15, 16, 23, 26 |
 
 Sync, still to mend:
 

@@ -36,7 +36,7 @@ From the record's sleeve, only its colours: cyan at the body, blue, violet, hot 
 
 ## In and out
 
-In: no cut, the vortex's own lines become it. Out: crossfades into the night grove of Cow Den, as we go down.
+In: no cut, the vortex's own lines become it. Out: crossfades into the night of Cow Den.
 
 ## Is it in sync?
 

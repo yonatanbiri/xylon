@@ -19,7 +19,7 @@ import { LOOKS } from "../looks/index.js";
 const CLIPS = [
   { title: "Untitled", look: "sleeves", name: "vortex", length: 47 }, // (track 1 has no artist)
   { artist: "Paradise Connection", title: "Longbaceglider On Solstice", look: "sleeves", name: "glider", length: 354 },
-  { artist: "Kundalini", title: "Cow Den", look: "sleeves", name: "spores", length: 402 },
+  { artist: "Kundalini", title: "Cow Den", look: "sleeves", name: "cloud", length: 402 },
   { artist: "Mystica", title: "Ever Rest (Mystica Mix)", look: "sleeves", name: "cave", length: 288 },
   { artist: "Mystica", title: "Age of Innocence (Part 1)", look: "sleeves", name: "cave", length: 222 },
   { artist: "Mini Spacer", title: "Breathe", look: "sunshine", name: "track", length: 295 },
