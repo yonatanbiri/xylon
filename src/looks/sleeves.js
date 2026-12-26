@@ -221,7 +221,9 @@ export function createSleeves(app) {
   // retina screen), laid in with the sharp upscale in COMPOSE_FS
   function sizeFor(entry, rt) {
     const v = app.view;
-    const k = Math.min(v.dpr / v.quality, entry.mod.scale || 1.25) * v.quality; // its own resolution, and a step less whenever the app takes one
+    // its own resolution, and a step less whenever the app takes one. The scale is set for a laptop's window: a phone's has a
+    // quarter of the area and is held close, so it is drawn finer there, for less than the laptop's work, and never coarser than 1
+    const small = Math.max(1, Math.sqrt((0.6 * 1440 * 900) / (v.width * v.height))), full = Math.min(v.dpr / v.quality, (entry.mod.scale || 1.25) * small), k = Math.max(Math.min(1, full), full * v.quality);
     const w = Math.max(2, Math.round(v.width * k));
     const h = Math.max(2, Math.round(v.height * k));
     const samples = entry.mod.samples || 0; // smooth edges for a scene built of meshes

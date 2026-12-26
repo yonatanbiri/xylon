@@ -1,6 +1,6 @@
 # Working on XYLON
 
-Start here, whichever agent you are. Then read `ARCHITECTURE.md` (how it fits together) and `NARRATIVE.md` (what the film tells, track by track).
+Start here, whichever agent you are. Then read `ARCHITECTURE.md` (how it fits together) and `NARRATIVE.md` (what the film tells; one file per track in `narrative/`).
 
 ## Run and look
 

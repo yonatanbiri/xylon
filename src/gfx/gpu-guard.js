@@ -2,8 +2,9 @@
 // browser restarts: after that no page gets WebGL at all, and every look draws black. A crash comes from a
 // frame the GPU cannot finish (a stall the system watchdog kills) and shows to the page as a lost context.
 // So XYLON keeps itself from being the cause, and says clearly when the browser has already given up:
-//   - a lost context is held (so it can come back) and counted, across reloads of the tab;
-//   - each loss, and each stall (a frame over 0.6 s with the page in view and the look past its first
+//   - a lost context is held (so it can come back) and counted, across reloads of the tab. One lost while the page is
+//     out of sight, being left or just come back is not a crash: phones drop them whenever you change apps;
+//   - each loss, and each stall (a frame over 0.6 s with the page in view and the look and the track past their first
 //     seconds, so shader compiles are not counted), steps the resolution down for the rest of the session;
 //   - a second loss within ten minutes goes to safe mode: the lowest resolution and Zen, the lightest look,
 //     so the picture keeps going without giving the GPU the third crash;
@@ -21,6 +22,13 @@ let gl = null;
 let notice = null;
 let stalls = 0;
 let lastStall = -1e9;
+let away = -1e9; // when the page was last out of sight or being left
+if (typeof document !== "undefined") {
+  const gone = () => { away = performance.now(); };
+  document.addEventListener("visibilitychange", gone);
+  window.addEventListener("pagehide", gone);
+  window.addEventListener("pageshow", gone);
+}
 
 const losses = () => {
   try {
@@ -54,6 +62,7 @@ export function watchCanvas(canvas, renderer) {
   gl = renderer.getContext();
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault(); // so the context can be restored
+    if (document.hidden || performance.now() - away < 3000) return log("gpu-context-dropped", { look: app && app.look && app.look.id });
     const list = losses();
     list.push(Date.now());
     remember(list);

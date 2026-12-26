@@ -263,9 +263,9 @@ vec3 summit(vec2 p) {
   if (e.y > 0.0 && t < 200.0 && abs(q.x) < 7.0 && q.z > -7.0) { // the floor
     float px = t * 0.78 / uFocus * 0.68 / min(uRes.x, uRes.y), py = px / max(0.05, -d.y), ahead = max(0.0, e.z - q.z), way = ${(MOUTH + EDGE).toFixed(3)} - q.z;
     const float cell = ${STEP}; float lane = floor(q.x / cell + 0.5), lx = abs(q.x - lane * cell), lz = abs(way - floor(way / cell + 0.5) * cell), fade = smoothstep(95.0, 30.0, t);
-    vec2 a1 = rolled(min(23.0, abs(lane) * 3.0), ahead), k = rolled(0.0, ahead); float g1 = line(lx, 0.0032, px), g2 = line(lz, 0.0030, py) * smoothstep(0.30, 0.08, py), halo = exp(-lx * lx / 0.0016), kick = k.y * k.y, p1 = abs(lane) < 0.5 ? 3.4 * kick : abs(lane) < 1.5 ? 1.6 * kick : 1.2 * pow(a1.y, 1.5) * uDuck * mix(0.35, 1.0, uPart.y);
-    const vec3 GOLD = vec3(1.0, 0.60, 0.10), AMBER = vec3(1.0, 0.30, 0.03), HOT = vec3(1.0, 0.86, 0.55);
-    c = ((mix(GOLD, HOT, sat(a1.y)) * (g1 + 0.10 * halo) * p1 + mix(GOLD, HOT, 0.6) * g2 * 2.4 * kick) * uLive + AMBER * g1 * 0.018) * fade * 1.5 * exp(-pow(t / 78.0, 1.7)) * uFade * smoothstep(0.5, 9.0, length(q.xz));
+    vec2 a1 = rolled(6.0 + abs(lane) * 6.0, ahead), k = rolled(0.0, ahead); float g1 = line(lx, 0.0032, px), g2 = line(lz, 0.0030, py) * smoothstep(0.30, 0.08, py), halo = exp(-lx * lx / 0.0016), kick = k.y * k.y, p1 = abs(abs(lane) - 3.0) < 0.5 ? 4.6 * kick : 1.6 * pow(a1.y, 1.5) * uDuck * step(abs(lane), 2.5);
+    const vec3 GOLD = vec3(1.0, 0.43, 0.06), AMBER = vec3(1.0, 0.27, 0.03), HOT = vec3(1.0, 0.49, 0.10);
+    c = ((mix(AMBER, HOT, abs(lane) > 2.5 ? 1.0 : 0.0) * (g1 + 0.10 * halo) * p1 + mix(GOLD, HOT, 0.6) * g2 * 2.4 * kick) * uLive + AMBER * g1 * 0.018 * step(abs(lane), 3.5)) * fade * 1.5 * exp(-pow(t / 78.0, 1.7)) * uFade * smoothstep(0.5, 9.0, length(q.xz));
     // polished: the head stands in it upside down, soft and dim
     vec3 r = vec3(d.x, -d.y, d.z); float s = max(0.0, dot(vec3(0.0, 4.2, 0.0) - q, vec3(r.x, 0.0, r.z)) / max(1e-4, dot(r.xz, r.xz))); vec3 at = q + r * s; float fres = 0.05 + 0.6 * pow(1.0 - sat(-d.y), 4.0);
     c += vec3(1.0, 0.24, 0.03) * fres * 0.42 * (exp(-at.x * at.x / 0.80) * smoothstep(6.9, 4.4, at.y) * smoothstep(2.9, 4.4, at.y));

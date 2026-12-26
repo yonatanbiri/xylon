@@ -46,6 +46,7 @@ src/looks/            one file per look, parts in a folder of the same name; ind
 src/ui/               ident, dock, timeline, panels, keys, lock screen, event log
 data/                 tracks, music map, scores, baked models and textures; CREDITS.txt beside what needs one
 analysis/             offline scripts that make data/ (Node or plain Python 3)
+narrative/            a file per track: what happens when, what the music moves, whether it is in sync
 ```
 
 ## Which look plays which track
@@ -95,5 +96,7 @@ Any other look change melts over 1.7 s; scenes within Sleeves crossfade.
 - Everything is placed from the time as heard, so a seek or a jump lands on the same picture as playing there.
 - Kick-driven things are instant; slow things are eased over seconds. The camera never follows the music.
 - 60 fps at 1440x900 and device pixel ratio 2 on a laptop.
+- On a phone a scene is drawn finer than its `scale` says (`sizeFor` in sleeves.js) and never under one pixel per CSS pixel. A context lost while the page is out of sight is not counted as a crash (gpu-guard.js).
+- When a scene's moments change, change its file in `narrative/` and run `node analysis/narrative.mjs`: it compares them with the real drops and kick gaps. `node analysis/moments.mjs <track>` prints those; look there before giving a scene a time.
 - When a baked file in `data/` changes, raise the version constant (`V`) in the module that fetches it.
 - `fwidth` and derivatives work only in fragment shaders. Never raise a possibly negative number to a power: one bad vertex shows as a white chip.

@@ -1,9 +1,10 @@
 // A track's score: every note and hit in it, by the 24 channels of the live spectrum (src/core/spectrum.js), so a
 // look can play them on the very frame they sound instead of guessing them from the analyser.
-//   node analysis/score.mjs "../mixtape V3.wav" <from s> <to s> <out.bin>
-// out.bin: 4 bytes a note, in order of time: Uint16 time since <from> in 4 ms steps, Uint8 channel, Uint8 strength.
+//   node analysis/score.mjs "../mixtape V3.wav" <from s> <to s> <out.bin> [steps a second, 250]
+// out.bin: 4 bytes a note, in order of time: Uint16 time since <from> in those steps (4 ms ones reach 262 s: a longer track
+// takes 200 a second, which reaches 327, and its scene sets state.per to the same), Uint8 channel, Uint8 strength.
 import fs from "node:fs";
-const [, , wav, from_, to_, out] = process.argv, from = +from_, to = +to_, fd = fs.openSync(wav, "r"), head = Buffer.alloc(4096); fs.readSync(fd, head, 0, 4096, 0);
+const [, , wav, from_, to_, out, per_] = process.argv, per = +(per_ || 250), from = +from_, to = +to_, fd = fs.openSync(wav, "r"), head = Buffer.alloc(4096); fs.readSync(fd, head, 0, 4096, 0);
 let off = 12, sr = 0, data = 0; while (off < 4088) { const id = head.toString("ascii", off, off + 4), len = head.readUInt32LE(off + 4); if (id === "fmt ") { sr = head.readUInt32LE(off + 12); if (head.readUInt16LE(off + 22) !== 16 || head.readUInt16LE(off + 10) !== 2) throw new Error("expects 16-bit stereo"); } if (id === "data") { data = off + 8; break; } off += 8 + len + (len & 1); }
 const HOP = Math.round(sr * 0.004), pad = 4096, n = Math.ceil((to - from) * sr) + 2 * pad, raw = Buffer.alloc(n * 4); fs.readSync(fd, raw, 0, raw.length, data + (Math.round(from * sr) - pad) * 4);
 const x = new Float32Array(n); for (let i = 0; i < n; i += 1) x[i] = (raw.readInt16LE(i * 4) + raw.readInt16LE(i * 4 + 2)) / 65536;
@@ -24,5 +25,5 @@ for (let b = 0; b < 24; b += 1) {
   const near = found.map(([f]) => { const t = f * 0.004; let d = 9; for (const k of kicks) if (Math.abs(t - k) < Math.abs(d)) d = t - k; return d; }).filter((d) => Math.abs(d) < 0.045).sort((p, q) => p - q), late = b > 3 && b < 7 ? 0.015 : near.length > 40 ? near[near.length >> 1] : 0; // (4 to 6 carry the bass line, which runs between the kicks)
   for (const [f, s] of found) notes.push([Math.max(0, f * 0.004 - late), b, s]); report.push(`${b}: ${found.length}, ${((near[near.length >> 1] || 0) * 1000).toFixed(0)} ms`);
 }
-notes.sort((a, b) => a[0] - b[0]); const B = Buffer.alloc(notes.length * 4); notes.forEach(([t, b, s], i) => { B.writeUInt16LE(Math.min(65535, Math.round(t * 250)), i * 4); B[i * 4 + 2] = b; B[i * 4 + 3] = Math.round(s * 255); }); fs.writeFileSync(out, B);
+notes.sort((a, b) => a[0] - b[0]); const B = Buffer.alloc(notes.length * 4); notes.forEach(([t, b, s], i) => { const at = Math.round(t * per); if (at > 65535) throw new Error("too long for this many steps a second"); B.writeUInt16LE(at, i * 4); B[i * 4 + 2] = b; B[i * 4 + 3] = Math.round(s * 255); }); fs.writeFileSync(out, B);
 console.log(`${notes.length} notes, ${(notes.length / (to - from)).toFixed(1)} a second, ${kicks.length} kicks\nchannel: notes, middle distance from the kick\n${report.join("\n")}`);

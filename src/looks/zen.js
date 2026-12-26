@@ -10,7 +10,8 @@
 // breakdown calms the sea to a mirror and a drop brings the moonlight up over a second or two. The view
 // drifts a little with the phrases. Its clip is the whole of track 18: the moon
 // stands high from the first moment and, as the track goes on, sinks slowly toward the water, warming and
-// swelling as it nears it, its path growing long, and sets into the sea as the track ends. It never rises
+// swelling as it nears it, its path growing long, and sets into the sea as the track ends. It is always the same face, as in life,
+// but the face turns clockwise on the way down, and low over the water the air flattens it and makes its edge waver. It never rises
 // out of the sea: if Zen plays on, the scene dips to black and comes back with the moon high. Before the track is
 // over we have gone down into the sea after it: twenty seconds of falling through the dark toward a far red light.
 import { createEmberV2 } from "./ember-v2.js";
@@ -22,6 +23,7 @@ import { clipProgress } from "../core/clips.js";
 
 const MOON = [-0.02, 1.25]; // the moon above the horizon, in screen units (half the height = 1)
 const MOON_R = 0.082;
+const TURN = 1.25; // how far its face turns between its height and the sea (70 degrees, as at our latitude)
 const CLIP_LEN = 163; // track 18, Goa Generator: the clip is the whole track
 const DIVE = 20; // over its last seconds the moon has set, and we go down into the sea after it, toward One Love's red disc (ember-v2.js)
 const OPEN = 3; // the scene fades up from black over this many seconds
@@ -105,7 +107,7 @@ uniform sampler2D uFace;
 uniform vec4 uShip; uniform vec3 uShipGo, uShipUp; // the saucer: where it is from our eye and how much of it shows; how far it goes in this frame; which way is up in it
 uniform float uIn, uRush; // seconds since we broke the water (under 0: not yet), and how far its froth has streamed by
 uniform float uEyeH, uLine, uDeep, uFall, uDiscR, uDiscY, uDiscLit, uDiscTurn; // the dive: the eye over the water, the waterline up the picture, how deep (0..1), the way fallen; the disc below
-uniform vec3 uMoonTint;
+uniform vec3 uMoonTint; uniform vec2 uTurn, uAir; // the face's turn (cos, sin); how much the air flattens the disc, and how much it ripples it
 varying vec2 vUv;
 const float HOR = -0.5;   // the horizon, a quarter up from the bottom
 const float FOC = 1.7;
@@ -149,10 +151,14 @@ vec3 heaven(vec2 s, bool disc, float px) {
       * smoothstep(0.08, 0.35, s.y) * smoothstep(0.25, 0.6, d) * uSkyLift;
   }
   if (disc) {
-    // the moon: bright, a warm rim, faint maria and craters, crisp edged
-    float md = d / uMoonR;
+    // the moon: bright, a warm rim, faint maria and craters, crisp edged. It always shows us the same face, but the face turns as
+    // it goes down the sky; and low over the sea the air presses it flat and runs across it in thin wavering layers
+    float lay = s.y / uMoonR, deep_ = exp(-max(0.0, s.y) / 0.10);
+    dm.x += uAir.y * uMoonR * (0.055 * (vn(vec2(lay * 7.0 - uT * 0.22, uT * 0.35)) - 0.5) + 0.030 * (vn(vec2(lay * 19.0 + uT * 0.30, uT * 0.6 + 5.0)) - 0.5)) * (0.35 + 0.65 * deep_);
+    dm.y = dm.y / uAir.x + uAir.y * uMoonR * 0.045 * (vn(vec2(lay * 5.0 - uT * 0.30, 3.0 + uT * 0.25)) - 0.5) * deep_;
+    float md = length(dm) / uMoonR;
     if (md < 1.2) {
-      vec2 q = dm / uMoonR;
+      vec2 q = dm / uMoonR; q = vec2(uTurn.x * q.x - uTurn.y * q.y, uTurn.y * q.x + uTurn.x * q.y);
       float m = moonFace(q); vec3 face = mix(vec3(0.50, 0.335, 0.165), vec3(1.0, 0.845, 0.555), smoothstep(0.40, 1.02, m)); // in the gold its path lies in on the water: its seas are the darker gold
       float edge = smoothstep(1.0, 1.0 - 1.4 * px / uMoonR, md);
       col = mix(col, face * uMoonTint * 1.04, edge);
@@ -432,7 +438,7 @@ export function createZen(app) {
       uRes: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uWave: { value: 0 }, uSwell: { value: 0.6 }, uChop: { value: 0.5 }, uCalm: { value: 0 },
       uHalo: { value: 1 }, uLight: { value: 1 }, uGlow: { value: 1 }, uSat: { value: 1 }, uZoom: { value: 1 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uRoll: { value: 0 },
       uFade: { value: 0 }, uSkyLift: { value: 1 }, uMoonR: { value: MOON_R }, uSail: { value: 0 }, uShore: { value: 0 }, uEyeH: { value: 1 }, uLine: { value: -2 }, uIn: { value: -1 }, uRush: { value: 0 }, uDeep: { value: 0 }, uFall: { value: 0 }, uDiscR: { value: 0.01 }, uDiscY: { value: -0.5 }, uDiscLit: { value: 0 }, uDiscTurn: { value: 0 }, uCoast: { value: makeCoast(THREE) }, uRock: { value: makeRock(THREE) }, uTwinkle: { value: 1 },
-      uMoon: { value: new THREE.Vector2(...MOON) }, uMoonTint: { value: new THREE.Vector3(1, 1, 1) }, uFace: { value: face }, uShip: { value: new THREE.Vector4(0, 0, 0, 0) }, uShipGo: { value: new THREE.Vector3() }, uShipUp: { value: new THREE.Vector3(0, 1, 0) }, uCraft: { value: 0 }, uLamp: { value: new THREE.Vector3() },
+      uMoon: { value: new THREE.Vector2(...MOON) }, uMoonTint: { value: new THREE.Vector3(1, 1, 1) }, uTurn: { value: new THREE.Vector2(1, 0) }, uAir: { value: new THREE.Vector2(1, 0) }, uFace: { value: face }, uShip: { value: new THREE.Vector4(0, 0, 0, 0) }, uShipGo: { value: new THREE.Vector3() }, uShipUp: { value: new THREE.Vector3(0, 1, 0) }, uCraft: { value: 0 }, uLamp: { value: new THREE.Vector3() },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, depthTest: false, depthWrite: false, toneMapped: false });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -557,6 +563,8 @@ export function createZen(app) {
     U.uMoonR.value = r;
     const warm = 1 - Math.min(1, h / 0.7);
     U.uMoonTint.value.set(1, 1 - 0.38 * warm, 1 - 0.66 * warm);
+    const turn = TURN * ((MOON[1] - y) / (MOON[1] - setY) - 0.35), low = 1 - smooth(h / 0.55); // clockwise, as it sets in our half of the world
+    U.uTurn.value.set(Math.cos(turn), Math.sin(turn)); U.uAir.value.set(1 - 0.17 * low, low);
     U.uSkyLift.value = 0.55 + 0.45 * Math.min(1, h * 1.2);
 
     // the saucer: out from behind us as a peak lands, low over the water to the horizon, then up and into the moon

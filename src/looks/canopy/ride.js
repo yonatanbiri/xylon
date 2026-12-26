@@ -2,22 +2,25 @@ import { HEARD, pastOf, listen, DT } from "../sleeves/notes.js";
 import { fetchData } from "../../core/util.js";
 
 // The ride (Future Prophecy, "Vertigo"): we are on the water, eyes just over it. The sunset sea draws in to a river between wild
-// cliffs, the river to rapids; where the track loses its kick for six seconds the water goes to glass and ends in an edge, and
-// when the kick comes back we go over it and are poured down the mountain, steeper than a stair, to the end of the track.
+// cliffs. The track loses its kick twice, and both times the water goes to glass and ends in an edge; when the kick comes back we
+// go over it. The first (1:22 to 1:32) is a small fall, into rapids that only get faster and steeper; the second (4:08 to 4:17) is
+// the great one, and we are poured down the mountain, steeper than a stair, to the end of the track.
 // The way is written against the track's clock (WAY), so any moment of it can be come to at once. The camera only follows the
 // water. What is played is in the river: a wave stands wherever we shall be on a kick, a chute wherever a bar begins, and each of
 // the 24 channels lights its own strand of the current as it sounds, running away down the river ahead of us.
 // Drawn to a picture of its own (premultiplied) which canopy-v2 lays over its sky and sea.
 const A = 6091, LEN = 295, BEAT = 60 / 144, N = 256;
-const SHORE = 455; // the land begins here, so far along the way: it stands on the horizon from the first second, so far off that it is hardly there, and grows without a break until we sail in between
+const SHORE = 340; // the land begins here, so far along the way: it stands on the horizon from the first second, so far off that it is hardly there, and grows without a break until we sail in between
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const way = (list, t) => { let i = 0; while (i < list.length - 2 && list[i + 1][0] <= t) i += 1; const [a, x] = list[i], [b, y] = list[i + 1]; return x + (y - x) * sm(a, b, t); };
+// the kick, in the track's own seconds (node analysis/moments.mjs 27): when it stops and when it comes back
+const STILL = 81.7, OVER = 91.7, HUSH = 248.2, FALL = 256.7;
 const WAY = {
-  pace: [[0, 2], [30, 5], [80, 7], [110, 7], [165, 10], [179, 6], [185.5, 7], [194, 25], [215, 32], [240, 42], [270, 52], [295, 58]], // eye heights a second: faster and faster to the end
-  slope: [[0, 0], [95, 0], [125, 0.07], [168, 0.13], [177, 0.01], [185.4, 0.02], [190, 0.80], [194, 0.90], [250, 1.0], [295, 1.0]], // how far down for each step on
-  half: [[0, 150], [40, 120], [105, 17], [165, 11], [180, 14], [192, 11], [250, 14], [295, 15]], // half the river's width
-  wall: [[0, 3], [40, 8], [110, 34], [165, 52], [186, 40], [200, 58], [295, 66]], // how high the cliffs stand
-  wild: [[0, 0], [70, 0.05], [115, 0.35], [168, 0.62], [178, 0.04], [185.5, 0.05], [189, 1], [295, 1]], // how broken the water is
+  pace: [[0, 2], [28, 5.5], [70, 8], [STILL + 1, 5.5], [OVER, 6], [96, 14], [104, 11], [160, 15], [242, 25], [250, 8], [FALL, 9], [264, 32], [276, 46], [295, 60]], // eye heights a second: faster and faster, but for the two still waters
+  slope: [[0, 0], [OVER - 0.3, 0.01], [94, 0.55], [97, 0.45], [101, 0.07], [130, 0.11], [190, 0.22], [240, 0.34], [249, 0.01], [FALL - 0.2, 0.02], [261, 0.82], [265, 0.94], [295, 1.05]], // how far down for each step on
+  half: [[0, 150], [36, 110], [80, 20], [OVER, 14], [98, 13], [112, 15], [180, 12], [244, 10.5], [252, 15], [263, 11], [295, 15]], // half the river's width
+  wall: [[0, 3], [36, 9], [80, 30], [OVER, 38], [130, 41], [200, 54], [244, 60], [FALL, 44], [268, 62], [295, 68]], // how high the cliffs stand
+  wild: [[0, 0], [58, 0.04], [77, 0.16], [STILL + 1.5, 0.03], [OVER, 0.04], [94.5, 0.85], [103, 0.42], [150, 0.55], [205, 0.72], [241, 0.88], [HUSH + 1.3, 0.04], [FALL, 0.05], [260, 1], [295, 1]], // how broken the water is
 };
 const NOISE = /* glsl */ `
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -35,11 +38,11 @@ export function createRide(THREE, U) {
   const own = { uAsp: { value: 1.6 }, uWay: { value: tex }, uClock: { value: 0 }, uS: { value: 0 }, uWild: { value: 0 }, uPitch: { value: 0 }, uEye: { value: 1 }, uRide: { value: 0 }, uNear: { value: 0 }, uFar: { value: 640 }, uMist: { value: 0 }, uSurge: { value: 0 }, uHit: { value: 0 }, uB: { value: 0 }, uHead: { value: 0 }, uRoll: { value: 0 }, uPast: { value: pastOf(THREE) }, uNow: { value: 0 }, uRock: { value: null }, uHaze: U.uSkyHaze, uFire: U.uSkyFire, uViolet: U.uSkyViolet, uMag: U.uSkyMag };
   const scene = new THREE.Scene(), cam = new THREE.Camera(), rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4 }), state = {}, size = new THREE.Vector2();
   new THREE.TextureLoader().load("data/cave/rock-near.jpg", (t) => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8; own.uRock.value = t; });
-  fetchData("data/vertigo/score.bin", "arrayBuffer").then((b) => (state.score = new Uint8Array(b))).catch(() => {});
+  state.per = 200; fetchData("data/vertigo/score.bin?v=2", "arrayBuffer").then((b) => (state.score = new Uint8Array(b))).catch(() => {});
   // where we are at each moment, a tenth of a second apart, and a little past the end
   const T = 10, P = new Float32Array((LEN + 60) * T + 1); for (let i = 1; i < P.length; i += 1) P[i] = P[i - 1] + way(WAY.pace, Math.min(LEN, i / T)) / T;
   const when = (s) => { let a = 0, b = P.length - 1; if (s <= 0) return s / 2; if (s >= P[b]) return b / T; while (b - a > 1) { const m = (a + b) >> 1; if (P[m] <= s) a = m; else b = m; } return (a + (s - P[a]) / (P[b] - P[a])) / T; };
-  const bend = (s, t) => sm(60, 130, t) * (13 * Math.sin(s / 83) + 6 * Math.sin(s / 37 + 1)) * (1 - 0.8 * sm(187, 200, t)) + sm(188, 204, t) * (31 * Math.sin(s / 56) + 10 * Math.sin(s / 24 + 1)); // and down the mountain it winds hard, one way and the other
+  const bend = (s, t) => sm(48, 110, t) * (13 * Math.sin(s / 83) + 6 * Math.sin(s / 37 + 1)) * (1 - 0.8 * sm(FALL + 1, FALL + 14, t)) + (0.45 * sm(120, 220, t) + 0.55 * sm(FALL + 2, FALL + 15, t)) * (31 * Math.sin(s / 56) + 10 * Math.sin(s / 24 + 1)); // it winds harder and harder in the rapids, and hardest down the mountain, one way and the other
   const grid = (nx, ny) => { const p = new Float32Array((nx + 1) * (ny + 1) * 3), ix = []; for (let j = 0; j <= ny; j += 1) for (let i = 0; i <= nx; i += 1) { const o = (j * (nx + 1) + i) * 3; p[o] = (i / nx) * 2 - 1; p[o + 1] = j / ny; if (i < nx && j < ny) { const a = j * (nx + 1) + i, b = a + nx + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); } } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setIndex(ix); return g; };
   const over = { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
   const add = (g, vs, fs, m = {}) => { const o = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: own, vertexShader: NOISE + PATH + vs, fragmentShader: NOISE + fs, side: THREE.DoubleSide, toneMapped: false, ...over, ...m })); o.frustumCulled = false; scene.add(o); return o; };
@@ -84,7 +87,7 @@ void main() {
   add(grid(170, 640), /* glsl */ `
 varying vec3 vW; varying vec4 vQ, vB; varying float vA; varying vec3 vG;
 vec3 surface(float u, float y, out vec4 q_, out vec4 b_, out float boil) {
-  float ds; vec4 a, b; at(y, ds, a, b); float x = u * a.z * 1.12, s = uS + ds, mid = 1.0 - u * u * 0.6, near = smoothstep(-3.0, 9.0, ds);
+  float ds; vec4 a, b; at(y, ds, a, b); float x = u * a.z * 1.26, s = uS + ds, mid = 1.0 - u * u * 0.6, near = smoothstep(-3.0, 9.0, ds);
   float ph = a.w + 0.10 * sin(x * 0.5 + s * 0.1) , crest = pow(max(0.0, 0.5 + 0.5 * cos(6.28318 * ph)), 2.2); // a wave wherever we shall be on a kick
   float lump = (vn(vec2(x * 0.45, s * 0.22 - uClock * 0.5)) - 0.5) * 1.5 + (vn(vec2(x * 1.1 + 4.0, s * 0.6 - uClock * 0.9)) - 0.5) * 0.6;
   boil = pow(max(0.0, 0.5 + 0.5 * cos(6.28318 * (a.w - 1.35) / 8.0)), 8.0) * smoothstep(0.6, 1.0, b.z); lump *= 1.0 + 1.5 * boil; // the foot of a fall, just after it
@@ -133,24 +136,24 @@ void main() {
   return { rt, own, state, WAY,
     frame(renderer, L, sec, live, far) { // far: how much of the track is behind us (paused, there is no music time to go by)
       const now = Math.max(0, Math.min(LEN, L.now ? L.now - A : far * LEN)), o = own; renderer.getDrawingBufferSize(size).multiplyScalar(0.8).floor(); /* everything here streams past: four fifths of the pixels are enough, and it stays smooth */ if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y);
-      const FAR = o.uFar.value = 640 - 220 * sm(95, 170, now); // how far we see: right out to the land from the open sea, less between the cliffs
+      const FAR = o.uFar.value = 640 - 220 * sm(76, 135, now); // how far we see: right out to the land from the open sea, less between the cliffs
       const jump = state.t === undefined || Math.abs(now - state.t) > 1, dt = jump ? 0 : Math.max(0, now - state.t); state.t = now; const f = Math.max(0, Math.min(1, L.beatPhase ?? 0));
       if (jump) state.b = Math.round(now / BEAT - f) + f; else { state.b += dt / BEAT; if ((L.sinceKick ?? 9) < 0.6) { const e = state.b - f; state.b -= (e - Math.round(e)) * (1 - Math.exp(-dt / 0.6)); } }
       const i = Math.min(P.length - 2, Math.floor(now * T)), s0 = P[i] + (P[i + 1] - P[i]) * (now * T - i), x0 = bend(s0, now); listen(state, o, now);
       const turn = (d) => (bend(s0 + d + 13, now) - bend(s0 + d - 13, now)) / 26; o.uHead.value = 0.5 * turn(13) + 0.5 * turn(27); o.uRoll.value = Math.max(-0.17, Math.min(0.17, (turn(30) - turn(4)) * 0.26)); // we look into the bend, and lean with it
       // the way ahead, from here: across, down, how wide, which beat we shall be there on; and how steep, how high its walls, how wild
-      const fall = (t, b) => { const w = way(WAY.wild, t), m = sm(187, 193, t), c = 0.5 + 0.5 * Math.cos((2 * Math.PI * b) / 8); return (1 - m) * (1 + 0.55 * w * Math.cos((2 * Math.PI * b) / 4)) + m * (0.38 + 2.75 * c ** 6); }; // chutes in the rapids; on the mountain a true fall on every second bar
+      const fall = (t, b) => { const w = way(WAY.wild, t), m = Math.max(0.5 * sm(165, 238, t) * (1 - sm(242, 248, t)), sm(FALL + 1.5, FALL + 7, t)), c = 0.5 + 0.5 * Math.cos((2 * Math.PI * b) / 8); return (1 - m) * (1 + 0.55 * w * Math.cos((2 * Math.PI * b) / 4)) + m * (0.38 + 2.75 * c ** 6); }; // chutes in the rapids, which turn to falls as they steepen; on the mountain a true fall on every second bar
       let y = 0, was = null; const steep = (d, t) => way(WAY.slope, t) * Math.exp(-Math.max(0, d) / 95) * fall(t, state.b + (t - now) / BEAT); let zero = 0;
       for (let k = 0; k < N; k += 1) { const v = k / (N - 1), d = v * v * FAR - 5 * (1 - v), t = Math.min(LEN + 50, when(s0 + d)), tt = Math.min(LEN, t), m = steep(d, tt), p = k * 4, r = (N + k) * 4; if (was) y -= ((m + was.m) / 2) * (d - was.d); if (was && was.d < 0 && d >= 0) zero = y + m * d; was = { d, m }; tab[p] = bend(s0 + d, tt) - x0; tab[p + 1] = y; tab[p + 2] = way(WAY.half, tt); tab[p + 3] = state.b + (t - now) / BEAT; tab[r] = m; tab[r + 1] = way(WAY.wall, tt); tab[r + 2] = way(WAY.wild, tt); tab[r + 3] = 0; }
       for (let k = 0; k < N; k += 1) tab[k * 4 + 1] -= zero; tex.needsUpdate = true;
       // we look where the water goes, a little way ahead
-      let look = 0; for (let k = 0; k < N; k += 1) { const v = k / (N - 1); if (v * v * FAR >= 13 && !look) look = (-tab[k * 4 + 1] / 13) * 0.5 + 1e-6; if (v * v * FAR >= 34) { look += (-tab[k * 4 + 1] / 34) * 0.5; break; } } state.look = jump || state.look === undefined ? look : state.look + (look - state.look) * (1 - Math.exp(-sec / (0.7 - 0.38 * sm(188, 200, now))));
-      const wild = way(WAY.wild, now); o.uPitch.value = 1.6 * state.look * 0.80; o.uEye.value = 1 + 0.75 * sm(0.2, 1, wild) + 0.35 * sm(100, 130, now); o.uS.value = s0; o.uWild.value = wild; o.uAsp.value = size.x / size.y; o.uClock.value += sec * (0.10 + 0.9 * live); o.uRide.value = sm(38, 62, now); o.uNear.value = Math.exp(-2.75 * (1 - Math.min(1, now / 84)) ** 1.25); // how far off the land looks: its height as seen grows at one steady rate
-      o.uMist.value = sm(188, 215, now) * 0.55 + 0.35 * sm(250, 275, now);
+      let look = 0; for (let k = 0; k < N; k += 1) { const v = k / (N - 1); if (v * v * FAR >= 13 && !look) look = (-tab[k * 4 + 1] / 13) * 0.5 + 1e-6; if (v * v * FAR >= 34) { look += (-tab[k * 4 + 1] / 34) * 0.5; break; } } state.look = jump || state.look === undefined ? look : state.look + (look - state.look) * (1 - Math.exp(-sec / (0.7 - 0.38 * Math.max(sm(FALL, FALL + 6, now), sm(OVER - 1, OVER + 1, now) * (1 - sm(99, 108, now))))));
+      const wild = way(WAY.wild, now); o.uPitch.value = 1.6 * state.look * 0.80; o.uEye.value = 1 + 0.75 * sm(0.2, 1, wild) + 0.35 * sm(OVER, 112, now); o.uS.value = s0; o.uWild.value = wild; o.uAsp.value = size.x / size.y; o.uClock.value += sec * (0.10 + 0.9 * live); o.uRide.value = sm(32, 54, now); o.uNear.value = Math.exp(-2.75 * (1 - Math.min(1, now / 74)) ** 1.25); // how far off the land looks: its height as seen grows at one steady rate
+      o.uMist.value = sm(FALL + 2, FALL + 16, now) * 0.55 + 0.35 * sm(FALL + 18, 290, now);
       state.surge = (state.surge || 0) + ((L.sinceKick < 0.7 ? 1 : 0) * live - (state.surge || 0)) * (1 - Math.exp(-sec / 0.8)); o.uSurge.value = state.surge; o.uB.value = state.b; state.px.value = size.y; state.go.value = way(WAY.pace, now);
       const hit = (0.5 + 0.5 * Math.cos(2 * Math.PI * Math.min(0.5, Math.max(0, f - 0.04) * 0.62))) * (f < 0.9 ? 1 : 0); state.hit = (state.hit || 0) + (hit * hit * state.surge - (state.hit || 0)) * (1 - Math.exp(-sec / 0.035)); o.uHit.value = state.hit;
       renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(null);
-      return { yaw: o.uHead.value * 1.6, roll: o.uRoll.value, pitch: o.uPitch.value, high: 1 + 70 * sm(110, 200, now) };
+      return { yaw: o.uHead.value * 1.6, roll: o.uRoll.value, pitch: o.uPitch.value, high: 1 + 70 * sm(OVER, 190, now) };
     },
     dispose() { rt.dispose(); tex.dispose(); own.uPast.value.dispose(); own.uRock.value?.dispose(); scene.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); },
   };

@@ -8,7 +8,7 @@ export const HEARD = /* glsl */ `uniform sampler2D uPast; uniform float uNow; fl
 `;
 // own: uPast and uNow; now: seconds since the score begins; returns how loud each channel is
 export function listen(state, own, now) {
-  const S = state.score, tex = own.uPast.value, past = tex.image.data, k = Math.floor(now / DT), env = (state.env ||= new Float32Array(24)), when = (i) => (S[i * 4] + S[i * 4 + 1] * 256) / 250;
+  const S = state.score, tex = own.uPast.value, past = tex.image.data, k = Math.floor(now / DT), env = (state.env ||= new Float32Array(24)), when = (i) => (S[i * 4] + S[i * 4 + 1] * 256) / (state.per || 250); // per: the steps a second its score was made with
   own.uNow.value = now / DT / STEPS; if (!S) return env;
   const N = S.length >> 2, R = STEPS * 2, raw = (state.raw ||= new Float32Array(24 * R)), row = (x) => (((x % R) + R) % R) * 24;
   if (state.k === undefined || k < state.k || k > state.k + 40) { state.k = k - STEPS; raw.fill(0); let lo = 0, hi = N; const from = state.k - FALL; while (lo < hi) { const m = (lo + hi) >> 1; if (when(m) < from * DT) lo = m + 1; else hi = m; } state.n = lo; state.r = from - 1; }

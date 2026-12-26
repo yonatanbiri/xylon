@@ -75,7 +75,7 @@ export function createApp({ stage, audioEl }) {
     perf.frames.length = 0;
     return true;
   };
-  let lookStart = 0;
+  let lookStart = 0; // when what is on the screen last changed: a new look, or a new track's scene. The seconds after it go on building it
   const baseDpr = () => Math.min(window.devicePixelRatio || 1, 2);
 
   // one look gives way to another while the mix plays: the last picture of the first stays on top and melts into the second, so
@@ -180,6 +180,7 @@ export function createApp({ stage, audioEl }) {
   const onTrack = (index, first) => {
     log("track", { index, number: app.tracks.list[index] && app.tracks.list[index].number, pos: Math.round(app.audio.position()) });
     if (judged()) resize();
+    lookStart = performance.now();
     app.engine.track(index, first);
     app.emit("track", index, first);
   };
